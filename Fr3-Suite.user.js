@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      1.0.3
+// @version      1.0.4
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  罗托姆、整轮联盟、精英首领多队复核、攻略配队对照、实战记录与图鉴猎人
@@ -28,7 +28,7 @@
 'use strict'
 const hub={};
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='1.0.3';
+hub.version='1.0.4';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -9813,7 +9813,7 @@ document.addEventListener('error',hub.fallback,true);
         <div class="cond-place">连刷只选本区道路上的本区缺图，扫描未来 500 次，优先最近缺图。非闪投球只估概率，失败后重搜。游戏仅抓新怪仍可能捕获沿途其他缺图。搜索框与模拟选项只用于单刷。</div>
         <div id="dx-farm" hidden style="flex:none;color:#82e5cb;font-size:12px"><span id="dx-report"></span> <button class="dxbtn" id="dx-halt">停止</button><button class="dxbtn" id="dx-again">继续上次</button></div>
         <div id="dx-tools"><button id="dx-run" class="dxbtn">重算</button><span id="dx-status"></span><button id="dx-prev" class="dxbtn">上一页</button><button id="dx-next" class="dxbtn">下一页</button></div>
-        <div class="cond-place">点击「刷此图鉴」自动进入章节，目标路段最后一场野遇结算后重玩，抓到即停。按存档采样计数，可能漏记。按当前天气、图鉴与遇敌树果不变估算。次数含目标，重玩窗口按从章头出发估算。普通投球随机，需开启捕获并有空位。优先补图按单次成功率 ÷ 等待次数排序。仅普通路线，不含特殊遭遇。</div>
+        <div class="cond-place">「刷此图鉴」抓到即停。「循环刷取」固定精灵和路段，已收录也可刷，刷完该路段自动重玩，不限次数，按停止结束。重复捕获可能转为糖果，沿途其他精灵按游戏设置捕获。按存档采样计数，可能漏记。按当前天气、图鉴与遇敌树果不变估算。次数含目标，重玩窗口按从章头出发估算。普通投球随机，需开启捕获并有空位。优先补图按单次成功率 ÷ 等待次数排序。仅普通路线，不含特殊遭遇。</div>
         ${buildTableShell("dx","图鉴猎人",["目标","章节 / 路段","距离 / 重玩","目标概率 / 捕获","单次成功率"])}`}
         function hunterShell(){return `
         <div class="fr3-check"></div><div id="hh-form">
@@ -11379,7 +11379,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
      const info=catchTest(seed,i,dex[id],mult);
      return {i,p,pass:info?.ok,tip:info?.tip||"投球未知"};
    }
-   return {rows,den,mult,test,weather:a.WEATHER.current(node),phase:a.DAYTIME.phase().key};
+   return {rows,reg:reg.key,den,mult,test,weather:a.WEATHER.current(node),phase:a.DAYTIME.phase().key};
  }
 
  if(plan.normal)return (function*(){
@@ -11783,7 +11783,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               <td>${esc(x.region)} · ${esc(x.title)}<div class="cond-place">路段 ${x.route} · ${esc(hub.routeLabel(x.place))} · ${esc(WX_META[x.weather]?.zh||x.weather||"常态")}</div></td>
               <td>${left} 次 · #${x.idx}<div class="cond-place">${wait?"再推进 "+wait+"–"+(left-x.first)+" 次后重玩":"现在可重玩"}<br>本章第 ${x.first}–${x.end} 次野遇</div></td>
               <td>出现 ${pct(x.p)}<div class="cond-place">投球 ${pct(x.cap)}<br>金色蔓莓果 ${pct(x.gold)}</div></td>
-              <td><span class="pill ready">${pct(x.p*x.cap)}</span><div class="cond-place">出现 × 投球</div><button class="dxbtn" type="button" data-farm="${index}">刷此图鉴</button></td></tr>`
+              <td><span class="pill ready">${pct(x.p*x.cap)}</span><div class="cond-place">出现 × 投球</div><button class="dxbtn" type="button" data-farm="${index}">刷此图鉴</button> <button class="dxbtn" type="button" data-farm="${index}" data-repeat style="color:#85edce">循环刷取</button></td></tr>`
           }).join("")||'<tr><td colspan="5">范围内没有匹配的普通野遇。可扩大次数、切换全部图鉴或等天气变化。进化、任务、特殊事件限定目标请查地图事件。</td></tr>'
         }
         function dxRun(force=false){
@@ -11844,12 +11844,12 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           function render(j,msg,write=false){
             const active=j===job
             auto.disabled=region.disabled=!!job
-            const txt=(j.chain?regions[j.chain][0]+"连刷 · 已补 "+j.caught+" 种｜":"")+j.x.name+" · "+hub.routeLabel(j.x.place)+"｜路段尝试 "+j.runs+" 次 · 遇到 "+j.met+" 只 · 投球 "+j.balls+" 次 · 重开 "+j.replays+" 次"+(j.chain?"":" · 捕获 "+j.caught)+"｜"+msg
-            panel.hidden=false;stop.hidden=!active;again.hidden=active||(!j.chain&&!!j.caught)
+            const txt=(j.repeat?"∞ 循环刷取 · ":"")+(j.chain?regions[j.chain][0]+"连刷 · 已补 "+j.caught+" 种｜":"")+j.x.name+" · "+hub.routeLabel(j.x.place)+"｜路段尝试 "+j.runs+" 次 · 遇到 "+j.met+" 只 · 投球 "+j.balls+" 次 · 重开 "+j.replays+" 次"+(j.chain?"":" · 捕获 "+j.caught)+"｜"+msg
+            panel.hidden=false;stop.hidden=!active;again.hidden=active||(!j.repeat&&!j.chain&&!!j.caught)
             if(info.textContent!==txt)info.textContent=txt
             tray.hidden=!active
             if(line.textContent!==txt)line.textContent=txt
-            if(write)try{win.localStorage.setItem(j.key,JSON.stringify({chain:j.chain,x:j.x,runs:j.runs,met:j.met,balls:j.balls,replays:j.replays,caught:j.caught}))}catch{}
+            if(write)try{win.localStorage.setItem(j.key,JSON.stringify({repeat:!!j.repeat,chain:j.chain,x:j.x,runs:j.runs,met:j.met,balls:j.balls,replays:j.replays,caught:j.caught}))}catch{}
           }
           function finish(msg){
             if(!job)return
@@ -11875,6 +11875,16 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             j.thrown=v
             if(!stamp&&(!j.stamp||a.node!==j.lastNode||b||a.chapter!==j.lastCh)){j.stamp="";j.left=0}
             j.lastNode=a.node;j.lastCh=a.chapter
+            if(j.repeat){
+              const total=caught(s,j.x.id)
+              if(total>j.initial){
+                j.caught+=total-j.initial
+                j.initial=total
+                j.met=Math.max(j.met,j.caught)
+                render(j,"已捕获，继续刷同一目标",true)
+              }else if(dirty)render(j,"记录已更新",true)
+              return
+            }
             if(caught(s,j.x.id)>j.initial||s.mons?.some(m=>base(m.id)===j.x.id&&m.uid&&!j.before.has(m.uid))){
               if(j.chain){
                 j.caught++;showProgress(s);queue(j,"已补 "+j.x.name+"，查找下一只");return
@@ -11896,6 +11906,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const a=s?.adv
             if(!a||profile(s)!==j.profile)return "存档或训练家已变化"
             if(special(a))return "已进入特殊活动"
+            if(j.repeat&&!a.capture?.on)return "循环暂停，请先开启自动捕获"
             if(a.capture?.on===false)return "请先开启自动捕获"
             if(a.unlocked!=null&&j.x.ch>Math.max(a.chapter,a.unlocked))return "目标章节尚未解锁"
             if(s.wildN<j.startN-1||caught(s,j.x.id)<j.initial)return "进度已回退"
@@ -11938,6 +11949,19 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             j.checkedOver=locationOf(a,x)==="over";j.hour=Math.floor(t/3600000)
             render(j,"下一目标 #"+x.id+" · 预计还有 "+(x.idx-start+1)+" 次野遇",true)
           }
+          function repeatPool(j,s,t){
+            const a=s.adv,x=j.x
+            if(a.chapter!==x.ch||!a.nodes?.length)return ""
+            const key=[a.chapter,a.runs,Math.floor(t/60000),j.replays].join("/")
+            if(j.poolKey===key)return ""
+            const nodes=a.nodes.filter(n=>n?.type==="wild"&&n.name===x.place&&!n.way&&!n.phenom&&!n.event&&!n.megaRaid&&!n.special)
+            if(!nodes.length)return "目标路段不可用，已停止"
+            j.outOfPool=!nodes.some(n=>forecastMaps(s,"auto",0,t,{localRoute:n}).rows.some(m=>m.id===x.id&&m.p>0))
+            if(j.outOfPool&&!j.poolKey)
+              return "当前遭遇池已没有目标，请重新选择路段"
+            j.poolKey=key
+            return ""
+          }
           function poll(){
             const j=job;if(!j)return
             try{
@@ -11961,8 +11985,12 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               record(j,s);if(job!==j||j.scanning)return
               const reason=blocked(j,s);if(reason)return finish(reason)
               const pos=locationOf(a,x)
+              if(j.repeat&&!j.verify&&!a.pending&&!a.battle&&!a.paused){
+                const why=repeatPool(j,s,t)
+                if(why)return finish(why)
+              }
               if(j.verify){
-                if(pos==="going"&&(j.from!==x.ch||a.node<j.oldNode)){
+                if(pos==="going"&&(j.from!==x.ch||a.node<j.oldNode||Number.isInteger(j.oldRuns)&&a.runs>j.oldRuns)){
                   j.verify=0;j.checkedOver=false;j.entered=true;if(j.from===x.ch)j.replays++;j.opened=false;j.tries=0;j.stamp=""
                   render(j,"已进入目标章节",true)
                 }else if(t-j.verify>6500)return finish("重玩未确认，请检查地图")
@@ -11977,7 +12005,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
                 return queue(j,"重新核对本区缺图与投球结果")
               if(pos==="loading")return render(j,"等待地图加载")
               if(pos==="absent")return finish("当前地图没有目标野遇节点，请重查时段")
-              if(pos==="going"){j.entered=true;render(j,"刷取中 · 第 "+(a.node+1)+" 步"+(j.chain&&x.idx>=s.wildN?" · 预计还差 "+(x.idx-s.wildN+1)+" 次野遇":""));return}
+              if(pos==="going"){j.entered=true;render(j,(j.outOfPool?"目标暂未出现，继续循环原路段":"刷取中")+" · 第 "+(a.node+1)+" 步"+(j.chain&&x.idx>=s.wildN?" · 预计还差 "+(x.idx-s.wildN+1)+" 次野遇":""));return}
               if(t-j.lastClick<3500)return render(j,"等待下一轮")
               if(++j.tries>28)return finish("找不到地图重玩按钮，请检查是否有弹窗")
               const map=document.querySelector("#screen-map.active")
@@ -11995,23 +12023,23 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
                 (pos==="other"&&map.querySelector('.mp-go[data-go="'+x.ch+'"]:not([disabled])'))
               if(!btn){if(!j.rowAt||t-j.rowAt>1300){row.click();j.rowAt=t}return}
               if(read()!==s||j!==job)return
-              j.from=a.chapter;j.oldNode=a.node;j.verify=t;j.lastClick=t;j.inRoute=false
+              j.from=a.chapter;j.oldNode=a.node;j.oldRuns=a.runs;j.verify=t;j.lastClick=t;j.inRoute=false
               render(j,pos==="over"?"路段已刷完，正在重玩":"正在切换章节")
               btn.click()
             }catch(e){finish("停止 · "+e.message)}
           }
-          function start(x,prev){
+          function start(x,prev,repeat=prev?.repeat===true){
             if(hub.busyRoute?.()){dx("status").textContent="请先停止其他猎捕或循环";return}
             if(job||!x)return
             const s=read(),id=profile(s)
             if(!id||!s.adv||!x.place||!Number.isInteger(x.ch)||!["kanto","johto","hoenn","sinnoh","unova","kalos"].includes(x.reg)||x.owner!==id){
               dx("status").textContent="请重新搜索当前训练家的路线";return
             }
-            const j={x,profile:id,key:historyKey(s),initial:caught(s,x.id),before:new Set((s.mons||[]).map(m=>m.uid)),startN:s.wildN,
-              lastClick:0,tries:0,runs:prev?.runs||0,met:prev?.met||0,balls:prev?.balls||0,replays:prev?.replays||0,caught:0,thrown:s.stats?.throws}
+            const j={x,repeat,profile:id,key:historyKey(s),initial:caught(s,x.id),before:new Set((s.mons||[]).map(m=>m.uid)),startN:s.wildN,
+              lastClick:0,tries:0,runs:prev?.runs||0,met:prev?.met||0,balls:prev?.balls||0,replays:prev?.replays||0,caught:repeat?(prev?.caught||0):0,thrown:s.stats?.throws}
             const reason=blocked(j,s)
             if(reason){dx("status").textContent=reason;return}
-            if(prev&&j.initial>x.baseline){prior=null;render({...j,caught:1},"已收录，无需继续",true);return}
+            if(!repeat&&prev&&j.initial>x.baseline){prior=null;render({...j,caught:1},"已收录，无需继续",true);return}
             x.baseline=j.initial
             job=j;prior=null;render(j,"已启动",true);timer=setInterval(poll,300);poll()
           }
@@ -12025,6 +12053,13 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               lastClick:0,tries:0,runs:prev?.runs||0,met:prev?.met||0,balls:prev?.balls||0,replays:prev?.replays||0,caught:prev?.caught||0}
             job=j;prior=null;queue(j,"查找本区缺图");timer=setInterval(poll,300);poll()
           }
+          hub.repeatActive=()=>job?.repeat?job.x:null
+          hub.repeatRoute=x=>{
+            if(job)return "请先停止当前刷取"
+            dx("status").textContent=""
+            start(x,null,true)
+            return job?"":dx("status").textContent||info.textContent
+          }
           hub.dexBusy=()=>!!job
           hub.stopDex=()=>finish("已手动停止")
           auto.onclick=()=>launch(region.value)
@@ -12035,7 +12070,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(!b)return
             if(job){dx("status").textContent="请先停止当前刷取";return}
             const x=dxChoices[+b.dataset.farm]
-            if(x)start({...x,owner:dxData.owner})
+            if(x&&dxData)start({...x,owner:dxData.owner},null,b.hasAttribute("data-repeat"))
           })
           try{
             const s=read(),last=JSON.parse(win.localStorage.getItem(historyKey(s)))
@@ -12202,8 +12237,10 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(!x){scan=null;put('detail',target?'<div class="fr-detail">'+esc(monName(target))+' · 当前池未发现，累计 '+total+' 遇 <button data-unpin>取消追踪</button></div>':'');return}
             const m=catchMetrics(x.p,x.cap),samples=rate.filter(([t,key])=>key===k&&now-t<=600000);
             const ms=samples.length>=4?(samples.at(-1)[0]-samples[0][0])/(samples.length-1):0;
+            const running=hub.repeatActive()
+            const action=running?'<button type="button" data-stoprepeat>停止循环 · '+esc(running.name)+'</button>':node.special?'':'<button type="button" data-repeatroute>循环刷取</button>'
             const warning=!a.capture?.on?'自动捕获未开':x.got&&['new','missing'].includes(a.capture?.target)?'仅抓新怪可能跳过目标':'';
-            put('detail','<div class="fr-detail"><b>'+esc(monName(target))+'</b> <button data-unpin>取消追踪</button> <button data-reset>重置</button><br>'+
+            put('detail','<div class="fr-detail"><b>'+esc(monName(target))+'</b> <button data-unpin>取消追踪</button> <button data-reset>重置</button> '+action+'<br>'+
               '<strong>本路段 '+count+' 遇</strong> · 全路段 '+total+' 遇<br>出现 '+pct(x.p)+' · 单球 '+pct(x.cap)+
               (m?'<br>平均 '+m.throws.toFixed(1)+' 次投球 / '+num(m.mean)+' 次野遇'+(ms?' · 约 '+num(ms*m.mean/60000)+' 分钟':' · 测速中')+
               '<br>50% / 90% / 95% 所需野遇<br>'+[m.median,m.p90,m.p95].map(num).join(' / ')+
@@ -12225,6 +12262,14 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               b.setAttribute('aria-expanded',String(full));
               b.textContent=full?'收起列表':'展开列表';
               return;
+            }
+            if(b.hasAttribute('data-stoprepeat')){hub.stopDex();safe();return}
+            if(b.hasAttribute('data-repeatroute')){
+              const row=result?.rows.find(x=>x.id===target)
+              if(!row||!route||!owner)return
+              const message=hub.repeatRoute({id:target,name:monName(target),ch:chapter,reg:result.reg,place:route,owner})
+              if(message)win.alert(message)
+              safe();return
             }
             if(b.dataset.idFr||b.hasAttribute('data-unpin')){
               target=+b.dataset.idFr||0;scan=null;saveCounts();
@@ -12618,7 +12663,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               }
             `
             root.append(style)
-            title.innerHTML='罗托姆 <small>Suite 1.0.3</small>'
+            title.innerHTML='罗托姆 <small>Suite 1.0.4</small>'
             title.title='拖动标题栏移动面板 · Alt + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','罗托姆功能')
@@ -13374,7 +13419,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '1.0.3';
+  const VERSION = '1.0.4';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
