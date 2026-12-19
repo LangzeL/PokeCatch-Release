@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      1.0.13
+// @version      1.0.14
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  罗托姆、整轮联盟、精英首领多队复核、攻略配队对照、实战记录与图鉴猎人
@@ -28,7 +28,7 @@
 'use strict'
 const hub={};
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='1.0.13';
+hub.version='1.0.14';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -10483,6 +10483,11 @@ document.addEventListener('error',hub.fallback,true);
         const guideUI=(()=>{
           const box=$('fr-guide')
           const sources=[['23Byz','0.6.252','23byz'],['leibnizxu-ship-it','0.6.231','leibnizxu-ship-it']]
+          const tools=[
+            ['Ranni · 配队与地区演进','BOX 配队 · 关卡模拟 · 图鉴速查','https://ranni0225.github.io/some-random-bugs/index.html'],
+            ['Victor · 评分总览','综合排名 · R5 口味 · 玩法权重','https://wddvictor.github.io/pokecatch-scorer/#tab=overall'],
+            ['Edison · 攻略首页','开荒配队 · 挂机刷图 · 神兽路线','https://eeeeeeeedison.github.io/pokecatch-online-guide/']
+          ]
           const pages=[['optimizer','公式配队','神兽 · 地下 · 联盟 · 首领'],['priority','三池养成榜','传说 · 稀有 · 罕见与普通'],['gems','升阶预算','属性宝石 · 库存缺口'],['calc','伤害计算','形态 · 口味 · 暴击区间'],['dex','六区图鉴','异色进度 · 获取途径'],['overview','副本速算','团本保底 · 双塔 · 破盾'],['taste','口味与方块','性格与培养参考'],['guides','攻略与解密','地区 · 任务 · 路线'],['secrets','隐藏线索','解密与特殊条件']]
           box.innerHTML=`<style>
             #panel-tab-guide .panel-body{display:block;overflow:auto}
@@ -10500,6 +10505,10 @@ document.addEventListener('error',hub.fallback,true);
             #fr-guide iframe{border:0;border-radius:8px;width:100%;min-height:0;flex:1;background:white}
             #fr-guide button:disabled{opacity:.5;cursor:default}
           </style>
+          <b>独立工具</b>
+          <div class="fg-grid">${tools.map(([name,info],i)=>'<button type="button" data-tool="'+i+'"><b>'+name+'</b><small>'+info+'</small></button>').join('')}</div>
+          <small>独立工具按需加载，插件不会向这些站点发送存档。</small>
+          <hr style="border:0;border-top:1px solid #385373;margin:14px 0">
           <div class="fg-bar"><b>攻略工作台</b><select aria-label="攻略来源" data-site>${sources.map(([name,v],i)=>'<option value="'+i+'">'+name+' · v'+v+'</option>').join('')}</select></div>
           <p data-local></p>
           <small>点击卡片加载第三方攻略。两站模型均早于游戏 v0.6.272，交易与实战以当前游戏为准。</small>
@@ -10534,23 +10543,25 @@ document.addEventListener('error',hub.fallback,true);
             }
             q('local').textContent=s?.trainer?'本地图鉴 '+got.size+' / 721　·　闪光 '+stars.size+' 种':'未读取到存档，仍可查攻略'
           }
-          for(const btn of box.querySelectorAll('[data-page]'))btn.onclick=()=>{
+          for(const btn of box.querySelectorAll('[data-page],[data-tool]'))btn.onclick=()=>{
             reset()
             const [name,v,host]=source()
-            origin='https://'+host+'.github.io'
-            const url=origin+'/Pokecatch-guide/#'+btn.dataset.page
-            q('out').href=url;q('name').textContent=name+' · v'+v
+            const tool=btn.hasAttribute('data-tool')?tools[+btn.dataset.tool]:null
+            const url=tool?tool[2]:'https://'+host+'.github.io/Pokecatch-guide/#'+btn.dataset.page
+            origin=new URL(url).origin
+            q('send').hidden=!!tool
+            q('out').href=url;q('name').textContent=tool?tool[0]:name+' · v'+v
             frame=document.createElement('iframe')
-            frame.title='Pokecatch-guide '+name
+            frame.title=q('name').textContent
             frame.setAttribute('sandbox','allow-scripts allow-same-origin')
             frame.referrerPolicy='no-referrer'
             const node=frame
-            const canSend=location.origin==='https://pokecatch-online.app'
+            const canSend=!tool&&location.origin==='https://pokecatch-online.app'
             status('正在加载。如页面空白，请用新窗口打开。')
             node.onload=()=>{
               if(node!==frame)return
               clearTimeout(timer);waiting=false;q('send').disabled=!canSend
-              status(canSend?'尚未发送本次存档。页面空白可用新窗口打开。':'仅主站支持导入，当前可直接查阅。')
+              status(tool?'独立站点 · 不同步存档。若无法加载，请点「新窗口」。':canSend?'尚未发送本次存档。页面空白可用新窗口打开。':'仅主站支持导入，当前可直接查阅。')
             }
             node.src=url;dialog.append(node);dialog.showModal()
           }
@@ -10559,7 +10570,7 @@ document.addEventListener('error',hub.fallback,true);
             clearTimeout(timer);waiting=false;q('send').disabled=false;status('攻略站已确认导入。未提供的字段可能显示为零，更新进度请重新导入。')
           })
           q('send').onclick=()=>{
-            if(!frame||waiting||q('send').disabled)return
+            if(!frame||waiting||q('send').disabled||q('send').hidden||!sources.some(([, ,h])=>origin==='https://'+h+'.github.io'))return
             const data=guideSnapshot(getLatestParsedSave())
             if(!data)return status('找不到可用存档，请先进入游戏。')
             if(!window.confirm('仅本次向 '+origin+' 分享图鉴、盒子与队伍、等级/阶级/口味、宝石、徽章及部分副本进度？第三方攻略可读取并在浏览器缓存这些数据，可能覆盖站内旧快照。不会发送账号、原始 UID 或完整存档。'))return
@@ -13321,7 +13332,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               }
             `
             root.append(style)
-            title.innerHTML='罗托姆 <small>Suite 1.0.13</small>'
+            title.innerHTML='罗托姆 <small>Suite 1.0.14</small>'
             title.title='拖动标题栏移动面板 · Alt + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','罗托姆功能')
@@ -13336,7 +13347,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const find=$("fr-find"),fav=$("fr-fav"),grip=$("fr-grip"),dense=$("fr-density")
             const groups=[['队伍与战斗','fr3','guide','team'],['猎捕','shiny','hunter','dexhunt'],['探索','cond','mega','forms','riddles'],['交易与记录','trade','stats']]
             const pins=new Set(Array.isArray(prefs.frPins)?prefs.frPins.filter(id=>tabBtns.some(b=>b.id===id)):[])
-            const aliases={guide:'攻略 模拟 图鉴 升阶 伤害 三池 宝石 口味 23Byz leibnizxu',trade:'交换 挂单 闪光 接受率 额度 报价',fr3:'首领 精英 阵容 攻略 副本 模拟 联盟',shiny:'异色 倒计时 树果',hunter:'异色 反查',dexhunt:'抓 捕获 缺图 自动',mega:'mega 石头 掉落',cond:'天气 事件',stats:'收益 金钱 时薪'}
+            const aliases={guide:'攻略 模拟 图鉴 升阶 伤害 三池 宝石 口味 23Byz leibnizxu Ranni 配队 地区演进 Victor 评分 排名 Scorer Edison 攻略首页',trade:'交换 挂单 闪光 接受率 额度 报价',fr3:'首领 精英 阵容 攻略 副本 模拟 联盟',shiny:'异色 倒计时 树果',hunter:'异色 反查',dexhunt:'抓 捕获 缺图 自动',mega:'mega 石头 掉落',cond:'天气 事件',stats:'收益 金钱 时薪'}
             let visible=[]
             function pinned(){
                 const on=pins.has(prefs.activeTab)
@@ -14077,7 +14088,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '1.0.13';
+  const VERSION = '1.0.14';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));

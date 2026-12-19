@@ -1,5 +1,9 @@
 # 更新日志
 
+## 1.0.14
+
+攻略工作台增加独立工具区，内嵌 [Ranni 配队与地区演进](https://ranni0225.github.io/some-random-bugs/index.html)、[Victor 评分总览](https://wddvictor.github.io/pokecatch-scorer/#tab=overall) 和 [Edison 攻略首页](https://eeeeeeeedison.github.io/pokecatch-online-guide/)。这三个入口不发送存档，原副本攻略链接保留。
+
 ## 1.0.13
 
 神兽捕获预期按最近 5 把实际耗时估算。显示每把平均分秒、上一把耗时和有效投球数。切换目标、阵容或倍速后重新计时。
