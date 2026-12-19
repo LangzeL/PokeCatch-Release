@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      1.0.5
+// @version      1.0.6
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  罗托姆、整轮联盟、精英首领多队复核、攻略配队对照、实战记录与图鉴猎人
@@ -28,7 +28,7 @@
 'use strict'
 const hub={};
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='1.0.5';
+hub.version='1.0.6';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -9741,12 +9741,13 @@ document.addEventListener('error',hub.fallback,true);
     </div>`
     }
 
-    // World trade v0.6.27. Read snapshots only, including the game's own visible offer flags.
+    // World trade v0.6.272. Read snapshots only, including the game's own visible offer flags.
     const tradeDay=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit"})
     function tradeSnapshot(save,now=Date.now()){
+        const legacy=!!document.querySelector('script[src*="app.2c1dc664ea.js"]')
         const dex=save.dex||{},adv=save.adv||{},open=new Set(["kanto",...(save.travel?.to||[])])
         const badges=adv.badges||[],caps=[2+["Maître Johto","Maître Sinnoh","Maître Kalos"].filter(b=>badges.includes(b)).length,2,1]
-        const day=tradeDay.format(new Date(now)),usage=save.worldDay?.d===day?save.worldDay.ns:[0,0,0]
+        const day=tradeDay.format(new Date(now)),usage=(legacy||save.worldReset1912)&&save.worldDay?.d===day?save.worldDay.ns:[0,0,0]
         const tiers=caps.map((cap,i)=>({cap,used:Math.max(0,Number(usage?.[i])||0),pending:0,ids:[],got:0}))
         const quests={442:"spiritomb",479:"rotom-tv",610:"axew-nest",611:"axew-nest",612:"axew-nest",636:"egg:636",637:"egg:636"}
         const shiny=new Set()
@@ -9766,29 +9767,32 @@ document.addEventListener('error',hub.fallback,true);
         }
         for(const t of tiers){
             t.ratio=t.ids.length?t.got/t.ids.length:0
-            t.rate=.4+(.1-.4)*t.ratio
+            t.rate=legacy ? .4+(.1-.4)*t.ratio:.6+(.25-.6)*t.ratio
             t.left=Math.max(0,t.cap-t.used)
         }
         const posts=[save.tradeOut,...(Array.isArray(save.worldOuts)?save.worldOuts:[])].filter(x=>x?.mon?.id)
         const orders=posts.map(x=>{
             const tier=tierOf(x.mon.id),t=tiers[tier],ready=Number(x.ready)||0,expires=Number(x.expires)||0
             const shiny=!!x.mon.shiny
-            if(shiny&&t&&x.world&&save.worldOuts?.includes(x))t.pending++
+            const today=legacy||!x.day||x.day===day
+            if(today&&shiny&&t&&x.world&&save.worldOuts?.includes(x))t.pending++
             let label="无法判定",kind="na",at=0
             if(!x.world||x.sending||!x.id)label=x.sending?"发送中":"非世界挂单，结果未知"
             else if(x.restUntil>now){label="暂停展示";at=x.restUntil}
             else if(!expires||!Number.isFinite(expires)||!Number.isFinite(ready)||ready<0)label="时间数据异常"
-            else if(!ready||ready>=expires){label="到期退回 · 不扣次数";at=expires;kind="expire"}
+            else if(!ready||ready>=expires||(!legacy&&shiny&&x.no)){label="到期退回 · 不扣次数";at=expires;kind="expire"}
             else{
                 at=ready
-                if(shiny&&t&&!t.left&&tradeDay.format(new Date(ready))===day){label="本档额度已用完 · 预计退回";kind="cap"}
-                else if(shiny&&x.no===true){label="已判拒绝 · 结算扣 1 次";kind="no"}
+                if(shiny&&t&&!t.left&&today&&tradeDay.format(new Date(ready))===day){label="本档额度已用完 · 预计退回";kind="cap"}
+                else if(legacy&&shiny&&x.no===true){label="已判拒绝 · 结算扣 1 次";kind="no"}
                 else if(shiny&&!t)label="未知档位"
+                else if(shiny&&!today){label="预计成交 · 不占今日额度";kind="yes"}
                 else{label=shiny?"预计成交 · 需有额度":"预计成交";kind="yes"}
             }
             return {id:+x.mon.id,want:+x.want,shiny,tier,label,kind,at,expires}
         })
-        return {tiers,orders,shiny,day,tierOf}
+        for(const t of tiers)t.left=Math.max(0,t.left-t.pending)
+        return {tiers,orders,shiny,day,tierOf,legacy}
     }
     function tradeCandidate(key,can,snapshot){
         const hit=/^([1-9]\d{0,5}):1$/.exec(key)
@@ -10366,16 +10370,16 @@ document.addEventListener('error',hub.fallback,true);
             #fr-trade .tr-picks{display:flex;flex-wrap:wrap;gap:6px}
             #fr-trade .tr-picks button{display:inline-flex;align-items:center;gap:5px}
           </style>
-          <h3>闪光交易 · 今日剩余</h3>
+          <h3>闪光交易 · 今日可用</h3>
           <div class="tr-grid" data-rates></div>
-          <small>巴黎零点重置 · 在挂单独列出，结算时扣次数。接受率仅指有需求的自发闪光挂单通过随机判定的概率，按当前图鉴估算。</small>
+          <small><span data-rule></span>巴黎零点重置。接受率按同档闪光收集进度估算，仅表示自发挂单通过随机判定的概率。</small>
           <h3>挂单前查询</h3>
           <input type="search" data-search aria-label="送出精灵" placeholder="送出的精灵名或编号" style="background:#111d31;border:1px solid #435572;color:inherit;padding:7px;border-radius:7px;max-width:100%"><div data-preview></div>
           <h3>我的挂单</h3><div class="tr-grid" data-orders></div>
           <small>按存档判定，时间为设备当地时间。提前撤回、额度变化或游戏未结算会影响结果。手续费不退。</small>
           <h3>可换的缺图闪光 <button type="button" class="dxbtn" data-board>查看闪光报价 ↗</button></h3>
           <div class="tr-picks" data-picks></div>
-          <small>仅筛选游戏当前已加载、标为可换且还有本档次数的报价。沿用游戏的搜索与筛选。点击精灵定位原卡片，交易由你确认。按 v0.6.27 规则计算。</small>`
+          <small>仅筛选游戏当前已加载、标为可换且还有本档次数的报价。沿用游戏的搜索与筛选。点击精灵定位原卡片，交易由你确认。</small>`
           const field=k=>el.querySelector('[data-'+k+']')
           const put=(k,v)=>{const b=field(k);if(b._fr!==v){b.innerHTML=v;b._fr=v}}
           const pct=n=>+(100*n).toFixed(2)+'%'
@@ -10387,7 +10391,8 @@ document.addEventListener('error',hub.fallback,true);
             const s=getLatestParsedSave(),now=Date.now()
             if(!s?.trainer||!s.adv||!s.dex){put('rates','等待训练家存档');put('orders','');put('picks','');put('preview','');return}
             const snap=tradeSnapshot(s,now)
-            put('rates',snap.tiers.map((t,i)=>`<article>${TIER_DATA.meta[i][2]}　<strong>${t.left} / ${t.cap}</strong>　挂单 ${t.pending}
+            put('rule',snap.legacy?'v0.6.27 · 可用次数已扣除挂单占用。':'v0.6.272 · 按挂单日计，可用次数已扣除当天挂单占用。未成交到期退回不扣次数。')
+            put('rates',snap.tiers.map((t,i)=>`<article>${TIER_DATA.meta[i][2]}　<strong>${t.left} / ${t.cap}</strong>　已用 ${t.used} · 占用 ${t.pending}
              <small>闪光收集 ${t.got} / ${t.ids.length} · ${pct(t.ratio)}</small>
              接受率 <strong>${t.ids.length?pct(t.rate):'—'}</strong>　${t.rate>=.3?'有时接受':'很少接受'}</article>`).join(''))
             const query=field('search').value.trim().replace(/^#/,'')
@@ -12803,7 +12808,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               }
             `
             root.append(style)
-            title.innerHTML='罗托姆 <small>Suite 1.0.5</small>'
+            title.innerHTML='罗托姆 <small>Suite 1.0.6</small>'
             title.title='拖动标题栏移动面板 · Alt + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','罗托姆功能')
@@ -13559,7 +13564,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '1.0.5';
+  const VERSION = '1.0.6';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
