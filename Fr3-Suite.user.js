@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      1.0.9
+// @version      1.0.10
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  罗托姆、整轮联盟、精英首领多队复核、攻略配队对照、实战记录与图鉴猎人
@@ -28,7 +28,7 @@
 'use strict'
 const hub={};
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='1.0.9';
+hub.version='1.0.10';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -10513,7 +10513,7 @@ document.addEventListener('error',hub.fallback,true);
             timer=setTimeout(()=>{waiting=false;q('send').disabled=false;status('未收到确认，请检查页面是否加载完成。')},8000)
             frame.contentWindow.postMessage({type:'pokecatch-save-sync',source:'userscript',saveJson:JSON.stringify(data),syncedAt:new Date().toISOString()},origin)
           }
-          return {local,close}
+          return {local,close,isShowing:()=>dialog.open}
         })()
         function setupRetry(field){
           let active=null
@@ -10921,12 +10921,14 @@ document.addEventListener('error',hub.fallback,true);
             true
         )
 
-        win.addEventListener("blur", () => {
-            if (isOpen) setOpen(false)
-        })
+        // A click inside a cross-origin guide frame blurs its parent window.
+        function dismissInactivePanel() {
+            if (isOpen && !guideUI.isShowing()) setOpen(false)
+        }
+        win.addEventListener("blur", dismissInactivePanel)
 
         document.addEventListener("visibilitychange", () => {
-            if (document.hidden && isOpen) setOpen(false)
+            if (document.hidden) dismissInactivePanel()
         })
 
         win.addEventListener("keydown", (e) => {
@@ -13139,7 +13141,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               }
             `
             root.append(style)
-            title.innerHTML='罗托姆 <small>Suite 1.0.9</small>'
+            title.innerHTML='罗托姆 <small>Suite 1.0.10</small>'
             title.title='拖动标题栏移动面板 · Alt + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','罗托姆功能')
@@ -13895,7 +13897,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '1.0.9';
+  const VERSION = '1.0.10';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
