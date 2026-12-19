@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      1.0.4
+// @version      1.0.5
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  罗托姆、整轮联盟、精英首领多队复核、攻略配队对照、实战记录与图鉴猎人
@@ -28,7 +28,7 @@
 'use strict'
 const hub={};
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='1.0.4';
+hub.version='1.0.5';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -9741,6 +9741,62 @@ document.addEventListener('error',hub.fallback,true);
     </div>`
     }
 
+    // World trade v0.6.27. Read snapshots only, including the game's own visible offer flags.
+    const tradeDay=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit"})
+    function tradeSnapshot(save,now=Date.now()){
+        const dex=save.dex||{},adv=save.adv||{},open=new Set(["kanto",...(save.travel?.to||[])])
+        const badges=adv.badges||[],caps=[2+["Maître Johto","Maître Sinnoh","Maître Kalos"].filter(b=>badges.includes(b)).length,2,1]
+        const day=tradeDay.format(new Date(now)),usage=save.worldDay?.d===day?save.worldDay.ns:[0,0,0]
+        const tiers=caps.map((cap,i)=>({cap,used:Math.max(0,Number(usage?.[i])||0),pending:0,ids:[],got:0}))
+        const quests={442:"spiritomb",479:"rotom-tv",610:"axew-nest",611:"axew-nest",612:"axew-nest",636:"egg:636",637:"egg:636"}
+        const shiny=new Set()
+        for(const [key,entry] of Object.entries(dex)){
+            if(!entry?.shiny)continue
+            const id=Number(key)
+            shiny.add(id)
+            if(id>=10000&&id<70000&&!(id>=20101&&id<=20127))shiny.add(Math.floor(id/100))
+        }
+        const tierOf=id=>DEX_TIER_MAP.get(+id)??DEX_TIER_MAP.get(baseIdOf(+id))
+        for(let id=1;id<=721;id++){
+            const t=tiers[tierOf(id)]
+            if(!t||!open.has(regionOfDexAch(id))||id===132)continue
+            if(quests[id]&&dex[id]?.n!==1&&!adv.gifts?.[quests[id]])continue
+            t.ids.push(id)
+            if(shiny.has(id))t.got++
+        }
+        for(const t of tiers){
+            t.ratio=t.ids.length?t.got/t.ids.length:0
+            t.rate=.4+(.1-.4)*t.ratio
+            t.left=Math.max(0,t.cap-t.used)
+        }
+        const posts=[save.tradeOut,...(Array.isArray(save.worldOuts)?save.worldOuts:[])].filter(x=>x?.mon?.id)
+        const orders=posts.map(x=>{
+            const tier=tierOf(x.mon.id),t=tiers[tier],ready=Number(x.ready)||0,expires=Number(x.expires)||0
+            const shiny=!!x.mon.shiny
+            if(shiny&&t&&x.world&&save.worldOuts?.includes(x))t.pending++
+            let label="无法判定",kind="na",at=0
+            if(!x.world||x.sending||!x.id)label=x.sending?"发送中":"非世界挂单，结果未知"
+            else if(x.restUntil>now){label="暂停展示";at=x.restUntil}
+            else if(!expires||!Number.isFinite(expires)||!Number.isFinite(ready)||ready<0)label="时间数据异常"
+            else if(!ready||ready>=expires){label="到期退回 · 不扣次数";at=expires;kind="expire"}
+            else{
+                at=ready
+                if(shiny&&t&&!t.left&&tradeDay.format(new Date(ready))===day){label="本档额度已用完 · 预计退回";kind="cap"}
+                else if(shiny&&x.no===true){label="已判拒绝 · 结算扣 1 次";kind="no"}
+                else if(shiny&&!t)label="未知档位"
+                else{label=shiny?"预计成交 · 需有额度":"预计成交";kind="yes"}
+            }
+            return {id:+x.mon.id,want:+x.want,shiny,tier,label,kind,at,expires}
+        })
+        return {tiers,orders,shiny,day,tierOf}
+    }
+    function tradeCandidate(key,can,snapshot){
+        const hit=/^([1-9]\d{0,5}):1$/.exec(key)
+        if(!hit||!can)return 0
+        const id=+hit[1],tier=snapshot.tiers[snapshot.tierOf(id)]
+        return tier?.left>0&&!snapshot.shiny.has(id)?id:0
+    }
+
     function mountUI() {
         if (document.getElementById("pkc-helper-host")) return
         ensurePageOverlayStyles()
@@ -9837,6 +9893,7 @@ document.addEventListener('error',hub.fallback,true);
         let shinyUpdate=()=>{}
         const TABS = [
             { id:"tab-fr3",label:"副本配队" },
+            { id:"tab-trade",label:"交易助手" },
             { id: "tab-team", label: "变化技能监测", caption: "变化技能监测", headers: ["名称", "变化技能状态"] },
             { id: "tab-shiny", label: "✨ 闪光预测" },
             { id: "tab-hunter", label: "🎯 闪光猎人" },
@@ -9919,7 +9976,7 @@ document.addEventListener('error',hub.fallback,true);
         <div class="panels-wrap">
           ${TABS.map((t) => {
               const sel = t.id === prefs.activeTab
-              const inner = t.id==="tab-fr3"?'<div id="fr3-home"></div>':t.id==="tab-dexhunt"?dexShell():t.id==="tab-stats" ?'<div id="fr-ledger">等待训练家存档</div>':t.id==="tab-hunter"?hunterShell():t.id==="tab-shiny" ? shinyShell() :
+              const inner = t.id==="tab-trade"?'<div id="fr-trade"></div>':t.id==="tab-fr3"?'<div id="fr3-home"></div>':t.id==="tab-dexhunt"?dexShell():t.id==="tab-stats" ?'<div id="fr-ledger">等待训练家存档</div>':t.id==="tab-hunter"?hunterShell():t.id==="tab-shiny" ? shinyShell() :
                   t.id === "tab-forms"
                       ? `<div class="pkc-subtabs" id="form-subtabs" role="tablist" aria-label="多形态分类">${MULTI_FORM_TABS.map((ft) => `<button type="button" class="pkc-subtab${ft.id === prefs.formSubTab ? " is-on" : ""}" role="tab" aria-selected="${ft.id === prefs.formSubTab}" data-form-subtab="${ft.id}"><span>${esc(ft.label)}</span><span class="pkc-subtab-cnt" data-form-cnt="${ft.id}"></span></button>`).join("")}</div><div class="pkc-form-grid" id="grid-tab-forms"></div>`
                       : t.id === "tab-riddles"
@@ -10293,6 +10350,87 @@ document.addEventListener('error',hub.fallback,true);
         }
 
         let isOpen = false
+        const tradeUI=(()=>{
+          const el=$("fr-trade")
+          el.innerHTML=`<style>
+            #panel-tab-trade .panel-body{overflow:auto;display:block}
+            #fr-trade{font-size:13px;line-height:1.65;text-align:left;white-space:normal;padding:6px;overflow-wrap:anywhere}
+            #fr-trade h3{margin:12px 0 6px;font-size:14px;color:var(--text)}
+            #fr-trade small{display:block;color:var(--muted);font-size:12px}
+            #fr-trade .tr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));gap:8px}
+            #fr-trade article{padding:10px 12px;background:#19273c;border:1px solid #31435e;border-radius:10px}
+            #fr-trade strong{color:#87ead2;font-size:16px}
+            #fr-trade [data-kind=no] b,#fr-trade [data-kind=cap] b{color:#ff9c97}
+            #fr-trade [data-kind=yes] b{color:#87ead2}
+            #fr-trade [data-kind=expire] b{color:#ffd78c}
+            #fr-trade .tr-picks{display:flex;flex-wrap:wrap;gap:6px}
+            #fr-trade .tr-picks button{display:inline-flex;align-items:center;gap:5px}
+          </style>
+          <h3>闪光交易 · 今日剩余</h3>
+          <div class="tr-grid" data-rates></div>
+          <small>巴黎零点重置 · 在挂单独列出，结算时扣次数。接受率仅指有需求的自发闪光挂单通过随机判定的概率，按当前图鉴估算。</small>
+          <h3>挂单前查询</h3>
+          <input type="search" data-search aria-label="送出精灵" placeholder="送出的精灵名或编号" style="background:#111d31;border:1px solid #435572;color:inherit;padding:7px;border-radius:7px;max-width:100%"><div data-preview></div>
+          <h3>我的挂单</h3><div class="tr-grid" data-orders></div>
+          <small>按存档判定，时间为设备当地时间。提前撤回、额度变化或游戏未结算会影响结果。手续费不退。</small>
+          <h3>可换的缺图闪光 <button type="button" class="dxbtn" data-board>查看闪光报价 ↗</button></h3>
+          <div class="tr-picks" data-picks></div>
+          <small>仅筛选游戏当前已加载、标为可换且还有本档次数的报价。沿用游戏的搜索与筛选。点击精灵定位原卡片，交易由你确认。按 v0.6.27 规则计算。</small>`
+          const field=k=>el.querySelector('[data-'+k+']')
+          const put=(k,v)=>{const b=field(k);if(b._fr!==v){b.innerHTML=v;b._fr=v}}
+          const pct=n=>+(100*n).toFixed(2)+'%'
+          const clock=ms=>new Date(ms).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})
+          const label=id=>Number.isInteger(id)&&id>0&&id<=99999?hub.icon(id,true)+esc(monName(id)):'神秘闪光'
+          const board=()=>document.querySelector('#screen-trade.active #ot-offers')
+          function display(){
+            if(!isOpen||prefs.activeTab!=="tab-trade"||document.hidden)return
+            const s=getLatestParsedSave(),now=Date.now()
+            if(!s?.trainer||!s.adv||!s.dex){put('rates','等待训练家存档');put('orders','');put('picks','');put('preview','');return}
+            const snap=tradeSnapshot(s,now)
+            put('rates',snap.tiers.map((t,i)=>`<article>${TIER_DATA.meta[i][2]}　<strong>${t.left} / ${t.cap}</strong>　挂单 ${t.pending}
+             <small>闪光收集 ${t.got} / ${t.ids.length} · ${pct(t.ratio)}</small>
+             接受率 <strong>${t.ids.length?pct(t.rate):'—'}</strong>　${t.rate>=.3?'有时接受':'很少接受'}</article>`).join(''))
+            const query=field('search').value.trim().replace(/^#/,'')
+            const matches=query?snap.tiers.flatMap((t,i)=>t.ids.filter(id=>/^\d+$/.test(query)?+query===id:monName(id).includes(query)).map(id=>({id,t,i}))).slice(0,6):[]
+            put('preview',!query?'':matches.map(({id,t,i})=>'<div>'+label(id)+' · '+TIER_DATA.meta[i][2]+' · <strong>'+pct(t.rate)+'</strong> · 余 '+t.left+' 次</div>').join('')||'<small>未找到符合条件的基础物种，请检查名称、开放地区和任务进度。</small>')
+            put('orders',snap.orders.map(o=>{
+              const name=id=>o.shiny?label(id):hub.icon(id)+esc(monName(id))
+              const left=Math.max(0,Math.ceil((o.at-now)/1000))
+              return `<article data-kind="${o.kind}">${name(o.id)} → ${o.want?name(o.want):'神秘闪光'}<br>
+                <b>${o.shiny?'✨ ':''}${o.label}</b>
+                ${o.at?'<small>'+(o.kind==='expire'?'到期 ':'结算 ')+clock(o.at)+' · '+(left?Math.floor(left/60)+' 分 '+left%60+' 秒':'等待游戏处理')+'</small>':''}
+                ${o.expires>0&&o.expires!==o.at?'<small>到期 '+clock(o.expires)+'</small>':''}</article>`
+            }).join('')||'<small>没有正在发布的订单</small>')
+            const list=board()
+            if(!list||!document.querySelector('#screen-trade.active [data-ot-tab="1"].on'))return put('picks','<small>请先打开游戏的交易 → 闪光页，再查看这里。</small>')
+            const ids=new Set()
+            for(const card of list.querySelectorAll('.ot-sp.can[data-k]')){
+              const id=tradeCandidate(card.dataset.k,true,snap)
+              if(id)ids.add(id)
+            }
+            put('picks',Array.from(ids,id=>'<button type="button" class="dxbtn" data-pick="'+id+'">'+label(id)+'</button>').join('')||'<small>当前列表没有可换的缺图闪光，或报价尚未加载。</small>')
+          }
+          field('search').oninput=display
+          field('board').onclick=()=>{
+            const tab=document.querySelector('#tabs [data-screen="trade"]')
+            if(!board()&&!tab){put('picks','请在游戏内打开交易页面。');return}
+            setOpen(false)
+            if(!board())tab.click()
+            setTimeout(()=>document.querySelector('#screen-trade.active [data-ot-tab="1"]:not(.on)')?.click(),200)
+          }
+          field('picks').onclick=e=>{
+            const id=Number(e.target.closest('button[data-pick]')?.dataset.pick)
+            if(!id)return
+            const card=board()?.querySelector('.ot-sp.can[data-k="'+id+':1"]')
+            if(!card)return display()
+            setOpen(false)
+            card.scrollIntoView({block:'center'});card.focus({preventScroll:true})
+            card.animate?.([{outline:'3px solid #46edab'},{outline:'3px solid transparent'}],{duration:1700})
+          }
+          setInterval(display,1000)
+          return display
+        })()
+
 
         function applyPos() {
             const vw = win.innerWidth || document.documentElement?.clientWidth || 1280
@@ -10405,6 +10543,7 @@ document.addEventListener('error',hub.fallback,true);
             isOpen = open
             if (open) {
                 if(prefs.activeTab==="tab-fr3")hub.render?.()
+                tradeUI()
                 applyPos()
                 readSync(true)
                 setRing(((sec + 1) / REFRESH_SEC) * 100, REFRESH_SEC - sec, sec === 0)
@@ -10483,6 +10622,7 @@ document.addEventListener('error',hub.fallback,true);
         function selectTab(tabId, moveFocus = false) {
             prefs.activeTab = tabId
             if(tabId==="tab-fr3")hub.render?.()
+            if(tabId==="tab-trade")tradeUI()
             if(tabId==="tab-stats"){readSync(true);journal.paint()}
             if(tabId==="tab-shiny"){readSync(false);shinyUpdate(true)}
             savePrefs(prefs)
@@ -12663,7 +12803,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               }
             `
             root.append(style)
-            title.innerHTML='罗托姆 <small>Suite 1.0.4</small>'
+            title.innerHTML='罗托姆 <small>Suite 1.0.5</small>'
             title.title='拖动标题栏移动面板 · Alt + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','罗托姆功能')
@@ -12676,9 +12816,9 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             actions.insertAdjacentHTML("beforeend",'<button type="button" class="icon-btn" id="fr-density"></button><button type="button" aria-label="关闭罗托姆" class="icon-btn" id="fr-close">✕</button>')
             hub.mountUpdates(actions,shell);
             const find=$("fr-find"),fav=$("fr-fav"),grip=$("fr-grip"),dense=$("fr-density")
-            const groups=[['队伍与战斗','fr3','team'],['猎捕','shiny','hunter','dexhunt'],['探索','cond','mega','forms','riddles'],['记录','stats']]
+            const groups=[['队伍与战斗','fr3','team'],['猎捕','shiny','hunter','dexhunt'],['探索','cond','mega','forms','riddles'],['交易与记录','trade','stats']]
             const pins=new Set(Array.isArray(prefs.frPins)?prefs.frPins.filter(id=>tabBtns.some(b=>b.id===id)):[])
-            const aliases={fr3:'首领 精英 阵容 攻略 副本 模拟 联盟',shiny:'异色 倒计时 树果',hunter:'异色 反查',dexhunt:'抓 捕获 缺图 自动',mega:'mega 石头 掉落',cond:'天气 事件',stats:'收益 金钱 时薪'}
+            const aliases={trade:'交换 挂单 闪光 接受率 额度 报价',fr3:'首领 精英 阵容 攻略 副本 模拟 联盟',shiny:'异色 倒计时 树果',hunter:'异色 反查',dexhunt:'抓 捕获 缺图 自动',mega:'mega 石头 掉落',cond:'天气 事件',stats:'收益 金钱 时薪'}
             let visible=[]
             function pinned(){
                 const on=pins.has(prefs.activeTab)
@@ -13419,7 +13559,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '1.0.4';
+  const VERSION = '1.0.5';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
