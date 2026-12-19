@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      1.0.11
+// @version      1.0.12
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  罗托姆、整轮联盟、精英首领多队复核、攻略配队对照、实战记录与图鉴猎人
@@ -28,7 +28,7 @@
 'use strict'
 const hub={};
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='1.0.11';
+hub.version='1.0.12';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -9741,9 +9741,54 @@ document.addEventListener('error',hub.fallback,true);
     </div>`
     }
 
-    // World trade v0.6.272. Read snapshots only, including the game's own visible offer flags.
+    // World trade through v0.6.281. Read snapshots only, including the game's own visible offer flags.
     const tradeDay=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit"})
+    function marketHour(ms){
+        const h=Math.floor(ms/3600000)
+        let hash=2166136261
+        for(const ch of 'mood:'+h)hash=Math.imul(hash^ch.charCodeAt(0),16777619)
+        const seed=(hash+1831565813)|0
+        let x=Math.imul(seed^(seed>>>15),seed|1)
+        x=(x+Math.imul(x^(x>>>7),61|x))^x
+        let u=((x^(x>>>14))>>>0)/4294967296
+        const levels=[[.15,.3,.6,'冷清'],[.6,1,1,'平稳'],[.2,2,1.6,'繁忙'],[.05,3,2.5,'火爆']]
+        let idx=1
+        if(h===Date.UTC(2026,11,19,15)/3600000)idx=3
+        else for(let j=0;j<levels.length;j++){
+            if(u<levels[j][0]){idx=j;break}
+            u-=levels[j][0]
+        }
+        const [,mult,speed,name]=levels[idx]
+        return {mult,speed,name}
+    }
+    function worldResult(x,modern){
+        if(x.no===true||!x.ready||x.ready>=x.expires)return false
+        if(x.no===false)return true
+        if(x.ask==null&&x.roll==null)return modern?null:true
+        if(!(Number.isFinite(x.ask)&&x.ask>=0&&x.ask<=1&&Number.isFinite(x.roll)&&x.roll>=0&&x.roll<1&&Number.isFinite(x.ready)))return null
+        return x.roll<Math.min(.95,x.ask*marketHour(x.ready).mult)
+    }
+    // Integrate the uniform delay over the hours in which settlement could occur.
+    function marketEstimate(raw,tier,now){
+        const ask=raw<=5 ? .7 : raw<=20 ? .4 : .15
+        const delay=Math.max(3,raw*3)/marketHour(now).speed
+        const low=.8*delay,high=1.2*delay,lo=Math.min(low,175),hi=Math.min(high,175)
+        let prob=0,sum=0
+        const chance=min=>Math.min(.95,ask*marketHour(now+min*60000).mult)
+        for(let a=lo;a<hi;){
+            const boundary=(Math.floor((now+a*60000)/3600000)+1)*3600000
+            const b=Math.min(hi,(boundary-now)/60000)
+            if(b<=a)break
+            const weight=(b-a)/(high-low)*chance((a+b)/2)
+            prob+=weight;sum+=weight*(a+b)/2;a=b
+        }
+        const tail=(high-hi)/(high-low)*chance(hi)
+        prob+=tail;sum+=tail*hi
+        const fee=[75000,300000,1125000][tier],mean=sum/prob
+        return {lo,hi,prob,mean,fee,cost:fee,wait:mean+180*(1/prob-1)}
+    }
     function tradeSnapshot(save,now=Date.now()){
+        const modern=!!document.querySelector('script[src*="app.89a670ab8f.js"]')||!!save.worldOuts?.some(x=>x?.ask!=null||x?.roll!=null)
         const legacy=!!document.querySelector('script[src*="app.2c1dc664ea.js"]')
         const dex=save.dex||{},adv=save.adv||{},open=new Set(["kanto",...(save.travel?.to||[])])
         const badges=adv.badges||[],caps=[2+["Maître Johto","Maître Sinnoh","Maître Kalos"].filter(b=>badges.includes(b)).length,2,1]
@@ -9776,11 +9821,13 @@ document.addEventListener('error',hub.fallback,true);
             const shiny=!!x.mon.shiny
             const today=legacy||!x.day||x.day===day
             if(today&&shiny&&t&&x.world&&save.worldOuts?.includes(x))t.pending++
+            const predicted=shiny&&x.world?worldResult(x,modern):true
             let label="无法判定",kind="na",at=0
             if(!x.world||x.sending||!x.id)label=x.sending?"发送中":"非世界挂单，结果未知"
             else if(x.restUntil>now){label="暂停展示";at=x.restUntil}
             else if(!expires||!Number.isFinite(expires)||!Number.isFinite(ready)||ready<0)label="时间数据异常"
-            else if(!ready||ready>=expires||(!legacy&&shiny&&x.no)){label="到期退回 · 不扣次数";at=expires;kind="expire"}
+            else if(!ready||ready>=expires||(!legacy&&shiny&&predicted===false)){label="到期退回 · 不扣次数";at=expires;kind="expire"}
+            else if(predicted===null){label="数据不全 · 暂不判定";at=ready}
             else{
                 at=ready
                 if(shiny&&t&&!t.left&&today&&tradeDay.format(new Date(ready))===day){label="本档额度已用完 · 预计退回";kind="cap"}
@@ -9789,19 +9836,20 @@ document.addEventListener('error',hub.fallback,true);
                 else if(shiny&&!today){label="预计成交 · 不占今日额度";kind="yes"}
                 else{label=shiny?"预计成交 · 需有额度":"预计成交";kind="yes"}
             }
-            return {key:x.id,reason:kind==="expire"&&!legacy?(x.dem===0?"无需求 · 换个组合":x.no&&ready===0?"未通过接受判定，且无有效成交时间":x.no?"本次未通过接受判定":ready===0&&x.dem>0?"本次等待时间超限":""):"",id:+x.mon.id,want:+x.want,shiny,tier,label,kind,at,expires,paid:Number(x.paid)||0}
+            return {key:x.id,reason:kind==="expire"&&!legacy?(x.dem===0?"无需求 · 换个组合":x.no&&ready===0?"未通过接受判定，且无有效成交时间":predicted===false&&ready>0?"未通过接受判定":ready===0&&x.dem>0?"本次等待时间超限":""):"",id:+x.mon.id,want:+x.want,shiny,tier,label,kind,at,expires,paid:Number(x.paid)||0}
         })
         for(const t of tiers)t.left=Math.max(0,t.left-t.pending)
-        return {tiers,orders,shiny,day,tierOf,legacy}
+        return {tiers,orders,shiny,day,tierOf,legacy,modern,now,market:modern?marketHour(now):null}
     }
     // Derived species weights for v0.6.272. Estimate only named, base-species shiny trades.
     const tradeWeights=[0,1.0385836509400674,1.5872693533234996,2.4004999479275146,0.9364884765263621,1.4729236232744725,2.2657565859259168,1.015979780104037,1.572503736084592,2.400818461264953,0.2848157299026864,0.359305997723389,0.807708198134285,0.2848157299026864,0.359305997723389,0.807708198134285,0.30550747096399267,0.5097471268514746,0.8162283268065875,0.30794179344179334,0.6032251099990229,0.33228227943649535,0.6726813779126609,0.41830744674222575,0.7808405672521547,0.5048388081578339,0.9181755823370602,0.3651483716701107,0.6572670690061992,0.37761434373258734,0.6014366638359027,0.970812149159779,0.37486805759635033,0.6014366638359027,0.970812149159779,0.5286276180058307,0.9485837999881718,0.5007637031772102,1.0149257663056501,0.3286335345030996,0.6353581667059927,0.2982045035305904,0.6645700364396014,0.39720505013387214,0.588359980510798,0.8515083262244882,0.5066666666666667,0.8640000000000001,0.3804018343220174,0.6734983296193094,0.3225477283085978,0.6207522318391882,0.39432417571784206,0.7179419475138641,0.394221373131925,0.7391650746223594,0.4546671554249573,0.8139287438099234,0.6739120175567487,1.2823582962651272,0.4,0.6160000000000001,0.952,0.524642147292847,0.81234913129215,1.184675816467719,0.3712341778646126,0.5915403621055794,0.8605329959025609,0.38709336062669664,0.6038656425776469,0.8851534846330461,0.40774901503162364,0.7522056456404279,0.3651483716701107,0.5696314598053727,0.8434927385579558,0.5752073470180054,0.841766849294642,0.3834057902536162,0.7156908084734169,0.3955774026426199,0.679175971306406,0.9448707220998444,0.49676484239726076,0.9037915197163067,0.538850705023689,0.9450612365030855,0.533988794753046,0.9858254672363925,0.6332780677641624,1.3080825662013844,0.3773199840591144,0.5915403621055794,0.8520128672302584,0.5751980871892507,0.4683075659182716,0.8275337353848481,0.41362594182798357,0.7254362672060019,0.40166320883712175,0.7156908084734169,0.6427372022149574,1.2577872634114244,0.6136103210179851,0.8272557041205578,3.5025916330837292,3.5025916330837292,0.9940657255265704,0.42434287823277805,0.7338635658849221,0.7697272244113496,1.0665099884931013,2.3579652245103193,0.5691579224966835,1.1265433857601754,0.5834076143181921,1.0442007469830692,0.5026486077724904,0.8482195256160775,0.593002820970535,1.0883345890753346,1.0623244953089115,1.3770607453181927,1.775151115111466,1.8142339811258097,1.8274572498419768,1.3770607453181927,1.1210797264630288,0.2434322477800738,0.7887204828074391,2.168345605909415,0.4924258319787865,0.9456909908073365,1.8331856129496062,1.8331856129496062,1.8331856129496062,3.040711417732029,2.7327912741642284,4.572614131981836,2.7327912741642284,4.572614131981836,3.96447184843543,4.156921938165305,4.464842081733106,4.464842081733106,4.464842081733106,1.1775681155103794,1.796660606050384,2.994434343417306,5.234642440652607,4.618802153517006,1.003367131213695,1.5334478797794204,2.3191032749750495,1.03,1.62,2.492,1.1024005590494739,1.7062632856625615,2.6050357159704127,0.2882548597986353,0.6676786985103272,0.3188962445918967,0.6601882559795601,0.43274318789169475,0.7642407997483515,0.4067334492827362,0.6840286039970421,0.9116537679363763,0.44967148502483945,0.7521777567688223,0.747721972492549,1.678164782444512,1.616580753730952,1.8860108793527772,3.117691453623979,0.3894915964481181,0.6864789387398081,0.4459211024717597,0.6743451144134829,1.0992749125370473,0.8515083262244882,0.3541480981466305,0.7139625658636072,1.0527178229776557,0.9333333333333333,0.36311410307484876,0.592602216218153,0.9353819295208101,1.169204858012487,0.3003331483536241,0.8509439203352682,0.619363342538542,0.31788187883062613,0.7810811879838243,1.8331856129496062,1.8331856129496062,0.5045670424788681,0.7156908084734169,0.7853237124481428,1.0546253679229733,0.9611778488619352,0.6458459855391508,0.7986952322845517,1.536799791775103,1.5097428445898076,0.7158649760297973,0.9143408554800556,0.8390470785361211,1.510284741365018,1.3523059044680903,1.6524728943818312,2.173173988705273,1.4740554623801778,0.5233793327271588,0.5328664623211585,0.9688481133111974,0.6295510136666493,1.1293356946059534,0.3393144612784816,0.7329192363615202,1.2624725886279817,0.5113171437036131,0.9817289159109372,0.41774301768464434,1.7331792666571944,1.0813032260502449,0.5923681287847955,1.077032961426901,1.4951056149984854,0.6526254668644182,1.186591757935306,4.757366218122516,0.5771885884757829,0.5548606765399494,1.616580753730952,3.5025916330837292,2.347891094704478,2.7712812921102037,2.8097713100561785,0.8683846220724154,3.3954699232948595,4.464842081733106,4.464842081733106,4.464842081733106,1.4173527750312864,1.599675681416169,2.7311536024178498,5.234642440652607,5.234642440652607,4.618802153517006,1.0401994110817476,1.6307642380184817,2.4897676226537313,1.0705519517900481,1.6783491889353659,2.562417897510373,1.0883572398259136,1.7062632856625615,2.6296115246116427,0.2677754725580812,0.613449264405786,0.2921186973360886,0.613449264405786,0.2668734317451413,0.3366710985092551,0.7568256807951954,0.3366710985092551,0.7376655369775954,0.3727726882755535,0.6913238946201173,1.1386511205507814,0.378691704962503,0.7023009801122783,1.1567310260672818,0.5939696961966999,1.1606942907765254,0.3286335345030996,0.6426611341393949,0.44,0.7413333333333333,1.6115555555555556,0.5825458692796772,1.179817805143376,0.4275984144502924,0.8001163551747843,0.7771553064673562,1.4654928636241573,2.6034702766656435,0.6311339588978508,1.2983327154470077,0.6719441246611705,0.2921186973360886,0.5258136552049595,0.8349726098856531,0.43002153262193565,1.0320516782926454,1.4626206819470517,0.4564354645876384,0.40855058468556077,0.7542472332656506,0.6205374015050718,0.6205374015050718,0.598764159346999,0.9362494127971258,1.346312140107495,0.34080514689210334,0.5988433295389816,0.4211912559325918,0.8138271724799232,0.8707238368162433,0.8707238368162433,0.8595448531038706,0.8595448531038706,0.5269458773649887,0.37370706372970997,0.6934617169342034,0.5682256798846945,1.0283953288404961,0.6285393610547089,0.9428090415820635,0.3712341778646126,0.6718730038730036,0.5720657822831735,0.5237047514264757,0.8950590297107038,0.4381780460041329,0.35297675928110706,0.49660178547135053,0.8860933819194685,0.5253478565392367,0.8382998667938978,0.49196506952184077,0.9331466479962656,0.9030675862971501,0.9030675862971501,0.9657160076375494,0.9657160076375494,0.5928210522577618,1.1560010519026356,0.38230986075385187,0.6970948629849455,0.4119429204355498,0.8238858408710997,2.7327912741642284,4.572614131981836,2.7327912741642284,4.572614131981836,1.5396007178390019,4.988306325798366,3.233161507461904,1.4893067407022753,0.38385402869308977,0.7104552531065321,0.38385402869308977,0.7104552531065321,0.9857954111237243,1.5267442969103069,1.252850084141488,2.0014809331907024,0.39036002917941326,0.7494912560244734,0.35297675928110706,0.5988433295389816,0.9031336392640738,0.41992062742062736,0.7083878410400147,0.7083878410400147,1.1408673600964019,0.5624488580739745,1.4544949486180951,2.4435515136784,4.072585856130666,2.309401076758503,2.678650406454713,4.4644173440911885,4.464842081733106,4.464842081733106,4.464842081733106,4.618802153517006,4.618802153517006,5.157662404760656,5.157662404760656,5.234642440652607,4.618802153517006,4.618802153517006,1.0093218845673895,1.5425485405652555,2.3328666199906642,0.9212600067299134,1.4489720494198637,2.2289125599717905,1.039665473263538,1.6091637579811446,2.456789111979443,0.2982045035305904,0.49660178547135053,0.8264524812133506,0.3042903097250923,0.5988433295389816,0.2361292803466716,0.5608678988852901,0.32011340583079706,0.5301954356650007,0.8912054591228502,2.1554410049746027,0.8141313805289075,2.6943012562182536,4.572614131981836,2.6943012562182536,4.572614131981836,0.47012166354680607,1.0678477786277452,1.0678477786277452,0.36887055376120603,0.8598916843416966,0.6710886677630609,0.4952036618066012,0.8913665912518823,2.116950987028628,1.274205634895718,0.4510276332176621,0.7910330797971304,1.8785224718733957,0.9987683081342406,1.7151262670719027,0.5252160049463952,0.8643554824260675,1.0723730694119469,0.7549817968943062,0.6749705069002535,1.1809806546538628,2.1939310229205775,0.5714413697460476,0.9983723383891434,0.3759432581299116,0.7518865162598233,2.232421040866553,2.386381112650453,1.6935607896229021,0.8519006201821119,1.9656964838618058,1.331465358167459,2.1836031873946324,3.7281030028688846,3.002221399786054,2.1939310229205775,4.041451884327381,0.41156392643301853,0.7857129504630355,0.5971448694695617,1.0857179444901122,0.6647591758710532,1.3029279847072643,1.3115555555555556,0.8799999999999999,1.4719999999999998,1.2328800969004787,0.4065318537927233,0.7215331824201388,0.7449026782070257,0.9116537679363763,1.5956691386374557,1.37253605048339,0.8399985890640708,2.3992318770806627,2.3923076725204053,5.034494347333536,0.9814526812533817,1.8331856129496062,1.8331856129496062,1.0188589891400834,1.0070853210745334,4.11843192021933,1.6115555555555556,0.7668115805072325,0.9563820714895626,0.7494912560244734,1.4529132930209692,4.464842081733106,4.464842081733106,4.464842081733106,5.234642440652607,5.234642440652607,4.618802153517006,5.157662404760656,5.234642440652607,4.464842081733106,3.6950417228136048,4.618802153517006,4.618802153517006,4.618802153517006,5.542562584220407,4.618802153517006,1.2420245753412587,1.9985304530491164,2.980858980819021,1.278647742493106,2.0823691806316296,3.068754581983454,1.4170072766334998,2.2800935269466316,3.4008174639204,0.3103761159195941,0.613449264405786,0.3347193406976015,0.5404195900717638,0.8520128672302584,0.3420223081310037,0.6514246950594775,1.1892253065040408,2.248990642932958,1.124432990719004,2.1264593520685975,1.114743219061881,2.108134644656266,0.43042419501501183,0.8614380122149757,0.4401239262100337,0.590798089857037,0.9395559939253436,0.6510874989457904,1.1229931079271935,0.3544771360014732,0.5696314598053727,0.877573253247166,0.3931430801648192,0.6207522318391882,2.5249451772559635,4.692702987973278,2.4407261678810923,0.5745392630846945,0.6475998764669432,0.9420845939549976,0.6796959533473507,0.5719752721927758,0.8845259960168664,1.0690666824050647,1.0690666824050647,0.6863062700400575,0.7536821650144082,1.156968235767732,0.3164619221140959,0.5258136552049595,0.8264524812133506,0.4627872943070928,0.9520195768603052,0.4627872943070928,0.9520195768603052,0.5785452680305092,0.3641717167225497,0.5253052297381436,0.9061889362007008,0.43714985988788785,0.799359743794995,3.5487796546188997,0.6300663856428016,1.1283034967511094,0.5635042349717082,0.9482416091937711,0.8575715458368218,0.4664990175052176,0.8923525760594856,2.7327912741642284,4.572614131981836,3.086899439267199,5.237721642088284,0.40044604759822144,0.6923213126865299,1.1490657074336523,2.130994584695137,0.39999999999999997,0.752,0.38666666666666666,0.624,0.9146666666666664,0.38666666666666666,0.592,0.9146666666666664,1.029618356535061,1.916102882522297,0.3712341778646126,0.5769344272387749,0.9116537679363763,0.5319722585300363,0.9051468279466287,1.6717120036823967,0.7159920810973921,1.3501564957836538,0.3578454042367085,0.6777153778197255,0.4366749389262417,0.7508201934970603,2.5369467407559227,0.4391507838513819,0.7797335547756198,0.5947475862565771,1.1442553561159325,0.4129944675718325,0.7268702629264252,1.0021999079743134,0.84383506277514,1.4912866927589745,2.2123821100395484,0.40774901503162364,0.7083878410400147,0.3456966485800899,0.5581429526165815,0.915153309695656,2.4186142343943184,3.718619385381264,5.713976128756576,0.4236183214516383,0.841680992785878,1.5344852534779503,0.3785860634088469,0.7373118743110001,0.5732829435220738,0.7485332655416445,1.3088638814613895,1.4598281716004422,0.6480159413117664,1.239571087736963,0.7187175766286469,1.2429586325224835,1.9151241243122163,0.7312884795990917,1.2787101414704116,0.7730763927190397,1.2787101414704116,1.011267497502744,0.6092445861047973,1.9081113407998205,2.8679748952876136,4.77995815881269,2.7712812921102037,5.080682368868707,4.464842081733106,4.464842081733106,4.464842081733106,4.464842081733106,4.464842081733106,5.234642440652607,5.234642440652607,4.618802153517006,5.080682368868706,4.464842081733106,4.618802153517006,4.618802153517006,1.4606666666666668,2.2680000000000002,3.462666666666667,1.4102926643703972,2.254630748120492,3.434315296036837,1.2726364864589839,1.9697494663027582,3.0073129711865154,0.4155855026625808,0.8900894563355529,0.39800369821252873,0.6562766016569179,1.0001632502563762,0.25816513605203717,0.3299350438745035,0.7427410964217109,0.7959400942680086,1.312330496890668,0.6733333333333333,0.9893333333333333,1.7173333333333332,0.9561009066822254,1.740649993536897,1.0506279905861897,1.7933132942764272,1.424989688381269,1.1393594118104462,1.794731783336342,1.0430755178546338,1.7254073796881573,2.246624192302288,2.2369012347225197,3.6367684590327416,2.2369012347225197,3.778460736657394,1.0165059107878651,2.041482704165629,0.7865429365551357,1.5422410520688934,0.755754222247183,1.4000346967129065,0.7793715416924074,1.4170391667134683,0.3517595980422067,0.702545467093293,2.7866772992885935,4.81279184396472,2.7866772992885935,4.81279184396472,1.8331856129496062,1.4549092166266717,1.7997327697879786,3.8451508663751004,1.0327955589886444,1.867294370651469,2.891827565168204,3.6180616869216546,0.5605521087879937,1.0318512604485786,1.5448170859554309,2.7336345329981473,1.0023825525003252,2.0337814420467124,0.5906464660549894,1.5477348212542987,5.234642440652607,5.234642440652607,4.618802153517006,4.618802153517006,4.618802153517006,4.618802153517006]
-    function tradeEstimate(mon,want,rate,tier){
+    function tradeEstimate(mon,want,rate,tier,at=null){
         const scores=Object.values(mon.ivs||{})
         const iv=scores.length?scores.reduce((a,b)=>a+Number(b),0)/(31*scores.length):.5
         const ratio=tradeWeights[want]/(tradeWeights[mon.id]*(.9+.2*iv))
         const raw=Math.max(1,8*ratio**2.5)
         if(!(raw<=60)||!(rate>0)||!(iv>=0&&iv<=1))return null
+        if(at!==null)return marketEstimate(raw,tier,at)
         const delay=Math.max(20,3*raw),lo=.8*delay,hi=Math.min(180,1.2*delay)
         const prob=rate*(delay<=150?1:(hi-lo)/(.4*delay))
         const mean=(lo+hi)/2,fee=[75000,300000,1125000][tier]
@@ -9824,7 +9872,7 @@ document.addEventListener('error',hub.fallback,true);
             eligible++
             for(const want of targets[tier]){
                 if(want===m.id)continue
-                const f=tradeEstimate(m,want,t.rate,tier)
+                const f=tradeEstimate(m,want,t.rate,tier,snap.modern?snap.now:null)
                 if(!f)continue
                 const plan={...f,id:m.id,want,tier,single,level:+m.level||1,rank:+m.rank||0,blocked:!t.left?1:0}
                 if(!best.has(want)||cmp(plan,best.get(want))<0)best.set(want,plan)
@@ -9845,7 +9893,7 @@ document.addEventListener('error',hub.fallback,true);
         const x=s?.worldOuts?.find(v=>v?.id===key),m=x?.mon
         if(!x?.world||!m?.shiny||!m.uid||!/^world-\d+$/.test(key)||x.sending||x.friends||x.restUntil||s.link)return null
         if(![m.id,x.want].every(n=>Number.isInteger(n)&&n>0&&n<=721)||m.id===x.want||m.fav||x.slot!==-1)return null
-        if(!Number.isFinite(x.expires)||x.expires<=now+8000||!Number.isFinite(x.ready)||x.ready<0||!(x.no===true||x.ready===0)||!(x.dem>0))return null
+        if(!Number.isFinite(x.expires)||x.expires<=now+8000||!Number.isFinite(x.ready)||x.ready<0||worldResult(x,!!document.querySelector('script[src*="app.89a670ab8f.js"]'))!==false||!(x.dem>0))return null
         if(s.dex?.[x.want]?.n!==1||!Array.isArray(s.mons)||s.mons.some(v=>v?.shiny&&v.id===m.id))return null
         const snap=tradeSnapshot(s,now),tier=snap.tierOf(m.id),t=snap.tiers[tier]
         if(snap.legacy||!t||!t.ids.includes(x.want)||!t.ids.includes(m.id)||x.paid!==[75000,300000,1125000][tier])return null
@@ -10127,6 +10175,7 @@ document.addEventListener('error',hub.fallback,true);
                     for(const id in book.hours)if(+id<h-11)delete book.hours[id]
                     for(const id in book.mins)if(+id<m-59)delete book.mins[id]
                 }
+                journal.trackBoss?.(book,S,t,reset)
                 book.prev={v,t,hasWild:Number.isFinite(S.wildN)}
                 if(!p||reset||delta.slice(0,8).some(Boolean)||Math.floor(t/minute)!==Math.floor(p.t/minute)){
                     try{win.localStorage.setItem(key,JSON.stringify(book));failed=false}catch{failed=true}
@@ -10142,6 +10191,7 @@ document.addEventListener('error',hub.fallback,true);
                 const eta=remaining>0&&recent[4]>0&&recent[8]>=minute?Math.ceil(remaining*recent[8]/recent[4]/minute):0
                 const btn=(id,text,on)=>'<button type="button" data-fr="'+id+'" aria-pressed="'+on+'">'+text+'</button>'
                 const card=(title,value,sub)=>'<div class="fr-card"><small>'+title+'</small><strong>'+value+'</strong><small>'+sub+'</small></div>'
+                const boss=journal.boss(t)
                 const bars=Array.from({length:12},(_,i)=>Number(book.hours[h-11+i]?.[metric])||0)
                 const max=Math.max(1,...bars)
                 const days=Object.keys(book.days).filter(d=>/^\d{4}-\d\d-\d\d$/.test(d)).sort().reverse()
@@ -10155,6 +10205,7 @@ document.addEventListener('error',hub.fallback,true);
                   ${card("战斗 · 胜率 "+rate(a),fmt(a[1]),fmt(a[2])+" 胜 · "+speed(a,1))}
                   ${card("捕获",fmt(a[3]),speed(a,3))}
                   </div>
+                  ${boss?'<div class="fr-pulse">当前首领 · '+fmt(boss.bph)+' 场/时 · '+fmt(boss.tph)+' 次有效投球/时</div>':''}
                   <div class="fr-pulse">✨ ${remaining>0?"距下一闪 "+fmt(remaining)+" 次 · "+(eta?"预计约 "+(eta>=60?Math.floor(eta/60)+" 小时 ":"")+eta%60+" 分钟":"等待足够的野外样本"):"等待闪光预测"}<br><small>按近 60 分钟的野外速度和当前闪率估算，未计树果到期、换图和捕获失败。</small></div>
                   <div class="fr-line">投球 ${fmt(a[5])}　孵化 ${fmt(a[6])}　其他入账 ${fmt(a[7])} ₽</div>
                   <div class="fr-line"><b>近 12 小时</b>${[4,0,1,3].map(i=>btn("chart"+i,fields[i],metric===i)).join("")}</div>
@@ -10173,7 +10224,10 @@ document.addEventListener('error',hub.fallback,true);
                 else range=id
                 paint()
             })
-            return {sample(S,t){try{update(S,t)}catch{el.textContent="本地统计读取失败，游戏存档未改动。";book=null}},paint,setLeft(v){remaining=v}}
+            return {boss(t,s,f){
+              if(s&&book?.boss?.key!==journal.bossKey?.(s,f))return null
+              return journal.speed?.(book?.boss,t)
+            },sample(S,t){try{update(S,t)}catch{el.textContent="本地统计读取失败，游戏存档未改动。";book=null}},paint,setLeft(v){remaining=v}}
         })()
 
         const shell = $("hud-shell")
@@ -10517,7 +10571,7 @@ document.addEventListener('error',hub.fallback,true);
         })()
         function setupRetry(field){
           let active=null
-          const supported=()=>gameAsset()?.pathname.endsWith('/app.d9a7100d3f.js')
+          const supported=()=>['app.d9a7100d3f.js','app.89a670ab8f.js'].includes(gameAsset()?.pathname.split('/').pop())
           const note=document.createElement('div')
           note.style.cssText='position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483647;max-width:92vw;width:max-content;white-space:normal;background:#16283e;color:#ecf6ff;border:1px solid #77c7bf;border-radius:12px;padding:10px;box-shadow:0 4px 24px #0007;font:14px/1.6 sans-serif;pointer-events:auto'
           note.innerHTML='<span></span>　<button type="button" style="color:white;background:#90443d;padding:5px 10px;border:0;border-radius:6px;cursor:pointer">停止</button>'
@@ -10607,7 +10661,9 @@ document.addEventListener('error',hub.fallback,true);
               job.submitted=true
               x=await wait(()=>save()?.worldOuts?.find(v=>!old.has(v.id)&&v.world&&same(v.mon)&&v.want===w&&v.paid===price),'未确认结果，请检查我的挂单',10000)
               job.count++;job.submitted=false
-              if(!x.no&&x.ready>0&&x.ready<x.expires)return '预计成交，已停止重挂。保留订单等待 '+new Date(x.ready).toLocaleTimeString('zh-CN')+' 结算'
+              const predicted=worldResult(x,gameAsset()?.pathname.endsWith('/app.89a670ab8f.js'))
+              if(predicted===null)return '订单数据不全，保留订单等待游戏结算'
+              if(predicted)return '预计成交，已停止重挂。保留订单等待 '+new Date(x.ready).toLocaleTimeString('zh-CN')+' 结算'
               if(job.count>=job.max)return '达到重挂上限，最后一单保留'
               validate()
               show('仍预计退回 · 已重挂 '+job.count+' 次，3 秒后继续')
@@ -10622,7 +10678,7 @@ document.addEventListener('error',hub.fallback,true);
             const max=Number(field('limit').value)
             if(![1,3,5,10,Infinity].includes(max))return
             const cap=Number.isFinite(max)?'最多重挂 '+max+' 次，最多另付 '+(max*x.paid).toLocaleString()+' ₽':'不限次数，可能耗尽游戏币'
-            if(!window.confirm('自动撤回并重挂闪光 '+monName(x.mon.id)+' → '+monName(x.want)+'？每次另付 '+x.paid.toLocaleString()+' ₽，不退款。'+cap+'。预计成交即停。中途停止可能已撤单或扣费。操作期间请留在交易页。'))return
+            if(!window.confirm('自动撤回并重挂闪光 '+monName(x.mon.id)+' → '+monName(x.want)+'？每次另付 '+x.paid.toLocaleString()+' ₽。'+cap+'。预计成交即停。中途停止可能已撤单或扣费。主动撤单不退费。操作期间请留在交易页。'))return
             const job=active={max,user:s.trainer.id,count:0}
             setOpen(false)
             document.addEventListener('pointerdown',interrupt,true)
@@ -10658,7 +10714,7 @@ document.addEventListener('error',hub.fallback,true);
           </style>
           <h3>闪光交易 · 今日可用</h3>
           <div class="tr-grid" data-rates></div>
-          <small><span data-rule></span>巴黎零点重置。接受率按同档闪光收集进度估算，仅表示自发挂单通过随机判定的概率。</small>
+          <small><span data-rule></span>巴黎零点重置。</small>
           <h3>挂单前查询</h3>
           <input type="search" data-search aria-label="送出精灵" placeholder="送出的精灵名或编号" style="background:#111d31;border:1px solid #435572;color:inherit;padding:7px;border-radius:7px;max-width:100%"><div data-preview></div>
           <h3>闪光补图 · 最优策略</h3>
@@ -10669,12 +10725,12 @@ document.addEventListener('error',hub.fallback,true);
           <label><input type="checkbox" data-single> 允许列出仅有一只的闪光</label>
           <small>沿用上方送出条件。只比较盒中基础物种，排除队员、收藏和已预计换到的目标。各方案独立比较，游戏内确认资格与余额。</small>
           <div data-advice></div><div class="tr-grid" data-plans></div>
-          <details><summary>预期如何计算</summary><small>单次成交率 = 接受率 × 到期前完成的概率。成功时间已计入 ±20% 波动。平均总耗时与费用假设失败等满 180 分钟后立即以相同条件重挂，忽略额度重置、操作间隔和其他订单。手动提前撤回可缩短等待，手续费不退。不会自动操作。</small></details>
+          <details><summary>预期如何计算</summary><small>新版按需求和结算时段估算单次成交率。成功时间已计入 ±20% 波动。平均耗时按当前概率不变、失败等满 180 分钟后立即重挂估算，新版自然到期退费，忽略额度重置、操作间隔和其他订单。主动撤回不退费。</small></details>
           <h3>我的挂单</h3>
           <label class="tr-tools">自动重挂上限<select data-limit><option value="1">1 次</option><option selected value="3">3 次</option><option value="5">5 次</option><option value="10">10 次</option><option value="Infinity">不限次数 · 直到预计成交</option></select></label>
-          <small data-retryinfo>仅适用于有需求、预计退回的指定闪光世界挂单。每次收费。仅支持已验证的 v0.6.272，队伍、同种多只、好友或神秘单不自动处理。</small>
+          <small data-retryinfo>仅适用于有需求、预计退回的指定闪光世界挂单。每次收费。支持 v0.6.272 和 v0.6.281，队伍、同种多只、好友或神秘单不自动处理。</small>
           <div class="tr-grid" data-orders></div>
-          <small>按存档判定，时间为设备当地时间。提前撤回、额度变化或游戏未结算会影响结果。手续费不退。</small>
+          <small>按存档判定，时间为设备当地时间。提前撤回、额度变化或游戏未结算会影响结果。主动撤回不退费。</small>
           <h3>可换的缺图闪光 <button type="button" class="dxbtn" data-board>查看闪光报价 ↗</button></h3>
           <div class="tr-picks" data-picks></div>
           <small>仅筛选游戏当前已加载、标为可换且还有本档次数的报价。沿用游戏的搜索与筛选。点击精灵定位原卡片，交易由你确认。</small>`
@@ -10691,16 +10747,16 @@ document.addEventListener('error',hub.fallback,true);
             const s=getLatestParsedSave(),now=Date.now()
             if(!s?.trainer||!s.adv||!s.dex){put('rates','等待训练家存档');put('orders','');put('picks','');put('preview','');return}
             const snap=tradeSnapshot(s,now)
-            put('rule',snap.legacy?'v0.6.27 · 可用次数已扣除挂单占用。':'v0.6.272 · 按挂单日计，可用次数已扣除当天挂单占用。未成交到期退回不扣次数。')
+            put('rule',snap.modern?'市场'+snap.market.name+' · 成交按预定判定时段计算，最高 95%。自然到期退费，主动撤回不退。':snap.legacy?'v0.6.27 · 可用次数已扣除挂单占用。':'v0.6.272 · 按挂单日计，可用次数已扣除当天挂单占用。未成交到期退回不扣次数。')
             put('rates',snap.tiers.map((t,i)=>`<article>${TIER_DATA.meta[i][2]}　<strong>${t.left} / ${t.cap}</strong>　已用 ${t.used} · 占用 ${t.pending}
              <small>闪光收集 ${t.got} / ${t.ids.length} · ${pct(t.ratio)}</small>
-             接受率 <strong>${t.ids.length?pct(t.rate):'—'}</strong>　${t.rate>=.3?'有时接受':'很少接受'}</article>`).join(''))
+             ${snap.modern?'按交易双方的需求估算':'接受率 '+(t.ids.length?pct(t.rate):'—')}</article>`).join(''))
             const query=field('search').value.trim().replace(/^#/,'')
             const matches=query?snap.tiers.flatMap((t,i)=>t.ids.filter(id=>/^\d+$/.test(query)?+query===id:monName(id).includes(query)).map(id=>({id,t,i}))).slice(0,6):[]
-            put('preview',!query?'':matches.map(({id,t,i})=>'<div>'+label(id)+' · '+TIER_DATA.meta[i][2]+' · <strong>'+pct(t.rate)+'</strong> · 余 '+t.left+' 次</div>').join('')||'<small>未找到符合条件的基础物种，请检查名称、开放地区和任务进度。</small>')
+            put('preview',!query?'':matches.map(({id,t,i})=>'<div>'+label(id)+' · '+TIER_DATA.meta[i][2]+' · <strong>'+(snap.modern?'需配对估算':pct(t.rate))+'</strong> · 余 '+t.left+' 次</div>').join('')||'<small>未找到符合条件的基础物种，请检查名称、开放地区和任务进度。</small>')
             const target=field('want').value.trim().replace(/^#/,'')
             const mode=field('mode').value,singles=!!field('single').checked
-            const key=JSON.stringify([snap.day,snap.legacy,query,target,mode,singles])
+            const key=JSON.stringify([snap.day,snap.legacy,snap.modern&&Math.floor(now/60000),query,target,mode,singles])
             if(lastSave!==s||key!==lastPlan){
               const plans=tradePlans(s,snap,query,target,mode,singles)
               const mins=n=>n<60?Math.round(n)+' 分':(n/60).toFixed(1)+' 小时'
@@ -10718,7 +10774,7 @@ document.addEventListener('error',hub.fallback,true);
             const expiring=snap.orders.filter(o=>o.kind==='expire'&&o.at>now).length
             const yes=snap.orders.filter(o=>o.kind==='yes').sort((a,b)=>a.at-b.at)
             const summary='挂单 '+snap.orders.length+'/3 · 预计成交 '+yes.length+' 笔'+(yes.length?' · 最早 '+clock(yes[0].at):'')
-            const advice=expiring?'有 '+expiring+' 笔预计退回。急需空位可手动撤回，已付费用不退。':snap.orders.length>=3?'挂单位已满，建议等结算。':'优先看市场可换缺图，再考虑挂单。'
+            const advice=expiring&&snap.modern?'有 '+expiring+' 笔预计退回，等到期可退手续费。':expiring?'有 '+expiring+' 笔预计退回。急需空位可手动撤回，已付费用不退。':snap.orders.length>=3?'挂单位已满，建议等结算。':'优先看市场可换缺图，再考虑挂单。'
             const status='<p>'+summary+'<br>'+advice+'</p>'
             put('orders',snap.orders.map(o=>{
               const name=id=>o.shiny?label(id):hub.icon(id)+esc(monName(id))
@@ -12601,7 +12657,37 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             median:Math.min(limit,m.median),p90:Math.min(limit,m.p90),p95:Math.min(limit,m.p95),
             in50:by(50),in100:by(100)}
         }
+        function bossKey(s,f){return JSON.stringify([s.trainer?.id,s.trainer?.since,f.kind,f.id,s.adv.zone?.id,s.adv.event?.reg,s.adv.event?.date])}
+        // The game increments battles on entry. Count completed battles and actual throws separately.
+        function sampleBoss(book,s,t,reset=false){
+          const f=bossForecast(s,t),a=s?.adv,b=s?.stats?.battles
+          if(!f||f.done||a.paused||!Number.isSafeInteger(b))return book.boss=null
+          const key=bossKey(s,f)
+          const current={t,b:Math.max(0,b-(a.battle?1:0)),n:f.tries}
+          let r=book.boss
+          if(reset||!r||r.key!==key||!r.last||!Array.isArray(r.points)||t<r.last.t||t-r.last.t>300000||current.b<r.last.b||current.n<r.last.n){
+            r=book.boss={key,points:[current],last:current}
+          }
+          r.last=current
+          if(t-r.points.at(-1).t>=60000)r.points.push(current)
+          while(r.points.length>1&&r.points[0].t<t-3600000)r.points.shift()
+          return r
+        }
+        function bossSpeed(r,now){
+          const a=r?.points?.[0],b=r?.last
+          if(!a||!b||now-b.t>300000||now<b.t)return null
+          const ms=b.t-a.t,fights=b.b-a.b,throws=b.n-a.n
+          if(ms<60000||fights<3||throws<0||throws>fights)return null
+          return {ms,fights,throws,bph:fights*3600000/ms,tph:throws*3600000/ms}
+        }
+        function bossTime(minutes){
+          const m=Math.max(1,Math.round(minutes))
+          return (m>=60?Math.floor(m/60)+' 小时':'')+(m%60?' '+m%60+' 分钟':'')
+        }
         function initTracker(){
+          journal.bossKey=bossKey
+          journal.trackBoss=sampleBoss
+          journal.speed=bossSpeed
           const style=document.createElement("style");
           style.textContent=`
             #screen-adventure .zone-panel [data-frfold]{flex:0 0 auto;min-width:0}
@@ -12700,21 +12786,23 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const name=esc(monName(f.id))
             say('head',f.done?'已捕获':f.kind+' · 第 '+num(f.tries+1)+' 次')
             if(f.done){put('detail','<div class="fr-detail"><strong>'+name+' · 已捕获</strong></div>');return}
-            const key=JSON.stringify([owner,f.kind,f.id,lastS.adv.event?.date,lastS.adv.zone?.id])
-            if(!pace||pace.key!==key||f.tries<pace.last||now-pace.at>300000)pace={key,first:f.tries,last:f.tries,start:now,at:now}
-            if(f.tries>pace.last){pace.last=f.tries;pace.at=now}
-            const sample=pace.last-pace.first,seconds=(pace.at-pace.start)/1000/Math.max(1,sample)
-            const eta=sample>=3&&seconds>0?' · 约 '+num(Math.max(1,seconds*f.mean/60))+' 分钟':''
+            const pace=journal.boss(now,lastS,f)
+            const valid=pace&&pace.throws>0
+            const eta=n=>bossTime(60*n/pace.tph)
+            const speed=pace?'每小时 <strong>'+num(pace.bph)+' 场 · '+(+pace.tph.toFixed(1))+' 球</strong><br>'+
+              '<small>近 '+num(pace.ms/60000)+' 分钟 · '+pace.fights+' 场中有 '+pace.throws+' 次有效投球</small><br>':
+              '<small>'+(lastS.adv.paused?'已暂停，恢复后重新测速':'挂机统计测速中 · 至少 1 分钟和 3 场战斗')+'</small><br>'
+            const timing=valid?' · 约 '+eta(f.mean)+'<br>折合约 '+num(f.mean*pace.fights/pace.throws)+' 场战斗':''
             const extra=raid?'第 150 次保底 · 含本次最多 '+f.limit+' 次':'无保底 · 树果不加成'
             put('detail','<div class="fr-detail"><b>'+name+'</b> · 已失败 '+num(f.tries)+' 次<br>'+
-              '胜后单次 <strong>'+pct(f.p)+'</strong> · '+extra+'<br>'+
-              '<strong>平均还需 '+(+f.mean.toFixed(1))+' 次'+eta+'</strong><br>'+
-              '从本次起 · 50% / 90% / 95%<br><b>'+[f.median,f.p90,f.p95].map(num).join(' / ')+' 次内</b><br>'+
-              '未来 50 / 100 次成功 '+pct(f.in50)+' / '+pct(f.in100)+
-              '<br><small>只计胜后有效投球。按当前概率和独立判定估算，无法锁定第几次成功。'+
-              (eta?'用时按本轮观测的 '+sample+' 次投球估算。':'观测到 3 次投球后估算用时。')+'</small></div>')
+              '胜后单次 <strong>'+pct(f.p)+'</strong> · '+extra+'<br>'+speed+
+              '<strong>平均还需 '+(+f.mean.toFixed(1))+' 球'+timing+'</strong><br>'+
+              (valid?'50% 约 '+eta(f.median)+' · 90% 约 '+eta(f.p90)+'<br>':'')+
+              '从本次起 · 50% / 90% / 95%<br><b>'+[f.median,f.p90,f.p95].map(num).join(' / ')+' 球内</b><br>'+
+              '未来 50 / 100 球成功 '+pct(f.in50)+' / '+pct(f.in100)+
+              '<br><small>按当前概率、独立投球和近期速度估算，含战败与重开耗时。'+
+              (pace&&!valid?'还没有投球，暂无法估时。':valid&&pace.throws<5?'样本较少，用时可能波动。':'')+'</small></div>')
           }
-          let pace=null
           function updateShiny(){
             if(!scan||!result||!target)return;
             const begin=lastS?.wildN;
@@ -12754,7 +12842,6 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               renderBoss(boss,now)
               return
             }
-            pace=null
             if(!s?.trainer||!a)return empty('等待存档');
             if(a.event||a.zone||a.tower||a.league)return empty('当前为特殊玩法，普通路段预测暂停。捕捉条件请查看任务与缺图。');
             if(!a.nodes?.length)return empty('等待地图路段加载');
@@ -13213,7 +13300,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               }
             `
             root.append(style)
-            title.innerHTML='罗托姆 <small>Suite 1.0.11</small>'
+            title.innerHTML='罗托姆 <small>Suite 1.0.12</small>'
             title.title='拖动标题栏移动面板 · Alt + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','罗托姆功能')
@@ -13969,7 +14056,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '1.0.11';
+  const VERSION = '1.0.12';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
