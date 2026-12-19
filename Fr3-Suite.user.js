@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      1.0.12
+// @version      1.0.13
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  罗托姆、整轮联盟、精英首领多队复核、攻略配队对照、实战记录与图鉴猎人
@@ -28,7 +28,7 @@
 'use strict'
 const hub={};
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='1.0.12';
+hub.version='1.0.13';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -10205,7 +10205,7 @@ document.addEventListener('error',hub.fallback,true);
                   ${card("战斗 · 胜率 "+rate(a),fmt(a[1]),fmt(a[2])+" 胜 · "+speed(a,1))}
                   ${card("捕获",fmt(a[3]),speed(a,3))}
                   </div>
-                  ${boss?'<div class="fr-pulse">当前首领 · '+fmt(boss.bph)+' 场/时 · '+fmt(boss.tph)+' 次有效投球/时</div>':''}
+                  ${boss?'<div class="fr-pulse">当前首领 · '+boss.average+' / 把 · 近 '+boss.fights+' 把投球 '+boss.throws+' 次</div>':''}
                   <div class="fr-pulse">✨ ${remaining>0?"距下一闪 "+fmt(remaining)+" 次 · "+(eta?"预计约 "+(eta>=60?Math.floor(eta/60)+" 小时 ":"")+eta%60+" 分钟":"等待足够的野外样本"):"等待闪光预测"}<br><small>按近 60 分钟的野外速度和当前闪率估算，未计树果到期、换图和捕获失败。</small></div>
                   <div class="fr-line">投球 ${fmt(a[5])}　孵化 ${fmt(a[6])}　其他入账 ${fmt(a[7])} ₽</div>
                   <div class="fr-line"><b>近 12 小时</b>${[4,0,1,3].map(i=>btn("chart"+i,fields[i],metric===i)).join("")}</div>
@@ -12657,32 +12657,52 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             median:Math.min(limit,m.median),p90:Math.min(limit,m.p90),p95:Math.min(limit,m.p95),
             in50:by(50),in100:by(100)}
         }
-        function bossKey(s,f){return JSON.stringify([s.trainer?.id,s.trainer?.since,f.kind,f.id,s.adv.zone?.id,s.adv.event?.reg,s.adv.event?.date])}
-        // The game increments battles on entry. Count completed battles and actual throws separately.
+        function bossKey(s,f){
+          const a=s.adv
+          return JSON.stringify([s.trainer?.id,s.trainer?.since,f.kind,f.id,a.zone?.id,a.event?.reg,a.event?.date,a.speed,s.team])
+        }
+        // One cycle ends at battle resolution. Time between resolutions includes restarting.
         function sampleBoss(book,s,t,reset=false){
           const f=bossForecast(s,t),a=s?.adv,b=s?.stats?.battles
           if(!f||f.done||a.paused||!Number.isSafeInteger(b))return book.boss=null
           const key=bossKey(s,f)
-          const current={t,b:Math.max(0,b-(a.battle?1:0)),n:f.tries}
+          const point={t,b:Math.max(0,b-(a.battle?1:0)),n:f.tries}
           let r=book.boss
-          if(reset||!r||r.key!==key||!r.last||!Array.isArray(r.points)||t<r.last.t||t-r.last.t>300000||current.b<r.last.b||current.n<r.last.n){
-            r=book.boss={key,points:[current],last:current}
+          if(reset||r?.key!==key||!r?.last||!Array.isArray(r.cycles)||t<r.last.t||t-r.last.t>300000||point.b<r.last.b||point.n<r.last.n){
+            // When joining mid-battle wait for a known boundary before starting the clock.
+            return book.boss={key,last:point,base:a.battle?null:point,cycles:[]}
           }
-          r.last=current
-          if(t-r.points.at(-1).t>=60000)r.points.push(current)
-          while(r.points.length>1&&r.points[0].t<t-3600000)r.points.shift()
+          if(point.b>r.last.b){
+            if(r.base){
+              const ms=t-r.base.t,fights=point.b-r.base.b,throws=point.n-r.base.n
+              if(ms>0&&throws>=0&&throws<=fights){
+                r.cycles.push({ms,fights,throws})
+                // A catch-up snapshot may cover several fights. Never invent individual times.
+                while(r.cycles.length>1&&r.cycles.reduce((sum,c)=>sum+c.fights,0)>5)r.cycles.shift()
+              }else r.cycles=[]
+            }
+            r.base=point
+          }
+          r.last=point
           return r
         }
+        function fightDuration(ms){
+          const seconds=Math.max(1,Math.round(ms/1000))
+          return Math.floor(seconds/60)+' 分 '+String(seconds%60).padStart(2,'0')+' 秒'
+        }
         function bossSpeed(r,now){
-          const a=r?.points?.[0],b=r?.last
-          if(!a||!b||now-b.t>300000||now<b.t)return null
-          const ms=b.t-a.t,fights=b.b-a.b,throws=b.n-a.n
-          if(ms<60000||fights<3||throws<0||throws>fights)return null
-          return {ms,fights,throws,bph:fights*3600000/ms,tph:throws*3600000/ms}
+          if(!r?.cycles?.length||!r.last||now-r.last.t>300000||now<r.last.t)return null
+          let ms=0,fights=0,throws=0
+          for(const c of r.cycles){ms+=c.ms;fights+=c.fights;throws+=c.throws}
+          const last=r.cycles.at(-1),perFight=ms/fights
+          return {ms,fights,throws,perFight,average:fightDuration(perFight),
+            latest:last.fights===1?fightDuration(last.ms):null,
+            perThrow:throws?perFight*fights/throws:null}
         }
         function bossTime(minutes){
-          const m=Math.max(1,Math.round(minutes))
-          return (m>=60?Math.floor(m/60)+' 小时':'')+(m%60?' '+m%60+' 分钟':'')
+          if(minutes<1)return Math.max(1,Math.round(minutes*60))+' 秒'
+          const m=Math.round(minutes)
+          return [m>=60?Math.floor(m/60)+' 小时':'',m%60?m%60+' 分钟':''].filter(Boolean).join(' ')
         }
         function initTracker(){
           journal.bossKey=bossKey
@@ -12788,11 +12808,11 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(f.done){put('detail','<div class="fr-detail"><strong>'+name+' · 已捕获</strong></div>');return}
             const pace=journal.boss(now,lastS,f)
             const valid=pace&&pace.throws>0
-            const eta=n=>bossTime(60*n/pace.tph)
-            const speed=pace?'每小时 <strong>'+num(pace.bph)+' 场 · '+(+pace.tph.toFixed(1))+' 球</strong><br>'+
-              '<small>近 '+num(pace.ms/60000)+' 分钟 · '+pace.fights+' 场中有 '+pace.throws+' 次有效投球</small><br>':
-              '<small>'+(lastS.adv.paused?'已暂停，恢复后重新测速':'挂机统计测速中 · 至少 1 分钟和 3 场战斗')+'</small><br>'
-            const timing=valid?' · 约 '+eta(f.mean)+'<br>折合约 '+num(f.mean*pace.fights/pace.throws)+' 场战斗':''
+            const eta=n=>bossTime(n*pace.perThrow/60000)
+            const speed=pace?'<strong>'+pace.average+' / 把</strong> · 近 '+pace.fights+' 把均值<br>'+
+              '<small>'+(pace.latest&&pace.fights>1?'上一把 '+pace.latest+' · ':'')+pace.fights+' 把投球 '+pace.throws+' 次</small><br>':
+              '<small>'+(lastS.adv.paused?'已暂停，恢复后重新计时':'正在计时，完成一整把后估算')+'</small><br>'
+            const timing=valid?' · 约 '+eta(f.mean)+'<br>折合约 '+num(f.mean*pace.fights/pace.throws)+' 把':''
             const extra=raid?'第 150 次保底 · 含本次最多 '+f.limit+' 次':'无保底 · 树果不加成'
             put('detail','<div class="fr-detail"><b>'+name+'</b> · 已失败 '+num(f.tries)+' 次<br>'+
               '胜后单次 <strong>'+pct(f.p)+'</strong> · '+extra+'<br>'+speed+
@@ -12835,6 +12855,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const a=s?.adv;
             const empty=msg=>{clearTimeout(scanTimer);scan=null;stamp='';result=null;put('list','');if(!boss){put('detail','');say('head','')}put('route','');say('foot','');say('sub',msg)};
             const boss=s?.trainer?bossForecast(s,now):null
+            if(boss&&lastMmRaw!==lastRaw)readSync(false)
             bossBadge(boss)
             el('route').hidden=el('list-toggle').hidden=!!boss
             if(boss){
@@ -13300,7 +13321,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               }
             `
             root.append(style)
-            title.innerHTML='罗托姆 <small>Suite 1.0.12</small>'
+            title.innerHTML='罗托姆 <small>Suite 1.0.13</small>'
             title.title='拖动标题栏移动面板 · Alt + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','罗托姆功能')
@@ -14056,7 +14077,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '1.0.12';
+  const VERSION = '1.0.13';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
