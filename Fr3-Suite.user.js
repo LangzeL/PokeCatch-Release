@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      1.0.15
+// @version      1.0.16
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、整轮联盟、精英首领多队复核、攻略配队对照、实战记录与图鉴猎人
@@ -28,7 +28,7 @@
 'use strict'
 const hub={};
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='1.0.15';
+hub.version='1.0.16';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -10708,6 +10708,10 @@ document.addEventListener('error',hub.fallback,true);
 
 
         function applyPos() {
+            if(shell.classList.contains("fr-phone")){
+                for(const name of ["top","right","--hud-top"])shell.style.removeProperty(name)
+                return
+            }
             const vw = win.innerWidth || document.documentElement?.clientWidth || 1280
             const vh = win.innerHeight || document.documentElement?.clientHeight || 800
             const shellW = shell.offsetWidth > 0 ? Math.min(shell.offsetWidth, vw - 8) : Math.min(960, vw - 16)
@@ -10731,7 +10735,7 @@ document.addEventListener('error',hub.fallback,true);
 
         let drag = null
         dragHandle.addEventListener("pointerdown", (e) => {
-            if (e.button !== 0 || e.target.closest("button")) return
+            if (shell.classList.contains("fr-phone") || e.button !== 0 || e.target.closest("button")) return
             drag = { x: e.clientX, y: e.clientY, r: prefs.right, t: prefs.top }
             dragHandle.setPointerCapture?.(e.pointerId)
         })
@@ -12611,6 +12615,14 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             #fr-catch .fr-row{display:flex;gap:4px;flex-wrap:wrap;margin:4px 0}
             #fr-catch strong{color:var(--green,#71d6ba)}
             #fr-catch select{width:100%}
+            @media(max-width:760px),(max-height:540px) and (max-width:1024px){
+              #fr-catch :is(button,select,input),[data-frfold] .zone-head,.pkc-side-slot .pkc-stab{min-height:40px;touch-action:manipulation}
+              #fr-catch :is(select,input){font-size:16px}
+              #fr-catch .fr-row button{flex:1 1 auto}
+              #fr-catch .fr-list{max-height:45dvh}
+              #fr-catch .zone-head{flex-wrap:wrap}
+              .pkc-side-slot .pkc-stabs{overflow-x:auto}
+            }
             #fr-catch .fr-list img{width:34px;height:28px;object-fit:contain;image-rendering:pixelated}
           `;
           document.head.appendChild(style);
@@ -13202,9 +13214,74 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
                 #hud-shell .hud-head{padding:6px;gap:5px}
                 #hud-shell .head-actions .icon-btn{font-size:11px;padding:4px}
               }
+              .fr-mobile-bar,#fr-shade{display:none}
+              #hud-shell.fr-phone{
+                --mt:max(3px,env(safe-area-inset-top,0px));--mb:max(3px,env(safe-area-inset-bottom,0px));
+                --ml:max(3px,env(safe-area-inset-left,0px));--mr:max(3px,env(safe-area-inset-right,0px));
+                top:calc(var(--mt) + var(--vv-top,0px));left:var(--ml);right:auto;
+                inline-size:calc(100vw - var(--ml) - var(--mr));
+                block-size:calc(var(--vv-h,100dvh) - var(--mt) - var(--mb));max-block-size:none;
+                grid-template-columns:minmax(0,1fr);grid-template-rows:50px 48px minmax(0,1fr) auto!important;
+                border-radius:13px;background:#101827;--hud-top:0px;overscroll-behavior:contain;
+                -webkit-text-size-adjust:100%;font-size:13px
+              }
+              #hud-shell.fr-phone .hud-head{flex-wrap:nowrap;touch-action:auto;cursor:default;padding:4px 7px;gap:4px}
+              #hud-shell.fr-phone .head-title{font-size:14px;gap:6px;white-space:nowrap}
+              #hud-shell.fr-phone :is(.head-title small,#fr-reset,#fr-grip,#fr-job,.head-actions #fr-close){display:none}
+              #hud-shell.fr-phone .fr-mobile-bar{display:flex;gap:5px}
+              #hud-shell.fr-phone :is(.icon-btn,.refresh-btn,#fr-find){min-height:41px;font-size:13px;padding:5px 9px;justify-content:center}
+              #hud-shell.fr-phone .fr-mobile-bar button{min-width:41px}
+              #hud-shell.fr-phone .fr-mobile-bar button[aria-expanded=true]{background:#183739;color:var(--accent);border-color:var(--accent)}
+              #hud-shell.fr-phone #fr-nav{grid-row:2;grid-column:1;display:block;min-width:0;padding:2px 5px;border:0;border-bottom:1px solid var(--border)}
+              #hud-shell.fr-phone #tablist{display:flex;flex-direction:row;overflow:auto hidden;gap:4px;height:100%;scrollbar-width:none}
+              #hud-shell.fr-phone #tablist::-webkit-scrollbar{display:none}
+              #hud-shell.fr-phone #tablist .tab-btn{white-space:nowrap;font-size:13px;min-height:42px;padding:6px 11px;text-align:center}
+              #hud-shell.fr-phone #tablist .fr-group,#hud-shell.fr-phone:not(.fr-browse) :is(#fr-find,#fr-fav),#hud-shell.fr-phone:not(.fr-tools) .head-actions{display:none}
+              #hud-shell.fr-phone:is(.fr-browse,.fr-tools) #fr-shade{display:block;position:absolute;inset:50px 0 0;background:#030a18aa;z-index:90}
+              #hud-shell.fr-phone.fr-browse #fr-nav,#hud-shell.fr-phone.fr-tools .head-actions{
+                position:absolute;grid-area:auto;inset:50px 0 auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+                padding:10px;gap:8px;max-height:calc(100% - 50px);overflow:auto;overscroll-behavior:contain;
+                background:#141f32;border-bottom:1px solid var(--border);box-shadow:0 8px 20px #04091266;z-index:91;touch-action:auto
+              }
+              #hud-shell.fr-phone.fr-browse #fr-nav{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr)}
+              #hud-shell.fr-phone.fr-browse #tablist{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(136px,100%),1fr));gap:6px;height:auto;min-height:0;overflow:auto}
+              #hud-shell.fr-phone.fr-browse #tablist .tab-btn{white-space:normal;overflow-wrap:anywhere;background-color:#1c2b44;border:1px solid var(--border);padding:7px 4px}
+              #hud-shell.fr-phone.fr-browse #tablist .tab-btn[aria-selected=true]{background:#183739;border-color:currentColor}
+              #hud-shell.fr-phone .panels-wrap{grid-area:3/1;min-width:0}
+              #hud-shell.fr-phone .panel-body{padding:8px;gap:7px;overflow:auto}
+              #hud-shell.fr-phone .panel-body > *{flex-shrink:0}
+              #hud-shell.fr-phone .table-wrapper{flex:1 0 200px;block-size:auto;overflow:auto;touch-action:auto;overscroll-behavior:auto}
+              #hud-shell.fr-phone :is(th,td){color:var(--text);overflow-wrap:anywhere}
+              #hud-shell.fr-phone :is(button,summary,select){touch-action:manipulation}
+              #hud-shell.fr-phone .panels-wrap :is(button,select,summary){min-height:38px}
+              #hud-shell.fr-phone :is(input:not([type=checkbox],[type=radio],[type=range]),select,textarea){font-size:16px!important;min-width:0;max-width:100%;min-height:40px}
+              #hud-shell.fr-phone #fr-foot{grid-area:4/1;padding:4px 8px;flex-wrap:nowrap;justify-content:space-between;gap:6px}
+              #hud-shell.fr-phone #fr-shiny{overflow-wrap:anywhere}
+              #hud-shell.fr-phone #fr-stop{flex:none}
+              @media(max-width:355px){#hud-shell.fr-phone .head-title:before{display:none}}
+              @media(max-height:480px){
+                #hud-shell.fr-phone{grid-template-rows:50px 48px minmax(0,1fr) 0!important}
+                #hud-shell.fr-phone #fr-foot{position:absolute;grid-area:auto;top:0;left:110px;z-index:2;padding:4px 0;border:none}
+                #hud-shell.fr-phone #fr-shiny{display:none}
+              }
+              @media(max-height:480px) and (max-width:410px){
+                #hud-shell.fr-phone .head-title{display:none}
+                #hud-shell.fr-phone .fr-mobile-bar{margin-left:auto}
+                #hud-shell.fr-phone #fr-foot{left:6px}
+              }
+              #hud-shell.fr-phone :is(#hh-status,#dx-status){flex:1 1 150px;overflow-wrap:anywhere}
+              #hud-shell.fr-phone :is(#dx-form,#hh-form) label{min-height:34px}
+              #hud-shell.fr-phone #panel-tab-team tbody td::before{content:none}
+              #hud-shell.fr-phone .fr-scroll{overflow:auto;overscroll-behavior-x:contain}
+              #hud-shell.fr-phone .fr-scroll table{display:table;width:max-content;min-width:100%;table-layout:auto}
+              #hud-shell.fr-phone .fr-scroll thead{display:table-header-group}
+              #hud-shell.fr-phone .fr-scroll tbody{display:table-row-group}
+              #hud-shell.fr-phone .fr-scroll tr{display:table-row}
+              #hud-shell.fr-phone .fr-scroll :is(th,td){display:table-cell;white-space:nowrap}
+              #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 1.0.15</small>'
+            title.innerHTML='洛托姆 <small>Suite 1.0.16</small>'
             title.title='拖动标题栏移动面板 · Alt + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -13288,10 +13365,10 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
                 text('fr-job',hub.dexBusy?.()?'图鉴追踪中':hub.busyRoute?.()?'猎捕或循环中':'Alt + S 开关面板')
             }
             new MutationObserver(pinned).observe(tabs,{subtree:true,attributes:true,attributeFilter:['aria-selected']})
-            new MutationObserver(()=>{if(isOpen){clear();sync()}}).observe(shell,{attributes:true,attributeFilter:['aria-hidden']})
+            new MutationObserver(()=>{if(isOpen){clear();sync()}if(phone.matches)mobileMenu(null)}).observe(shell,{attributes:true,attributeFilter:['aria-hidden']})
             win.setInterval(sync,1200)
             const fit=()=>{
-                const narrow=shell.offsetWidth<=760
+                const narrow=shell.classList.contains('fr-phone')||shell.clientWidth<=760
                 shell.style.gridTemplateRows=narrow?'auto auto minmax(0,1fr) auto':'auto minmax(0,1fr) auto'
                 tabs.setAttribute('aria-orientation',narrow?'horizontal':'vertical')
             }
@@ -13325,6 +13402,46 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(Array.isArray(prefs.frSize)&&prefs.frSize.length===2&&prefs.frSize.every(Number.isFinite))setSize(...prefs.frSize)
             if(win.ResizeObserver)new win.ResizeObserver(fit).observe(shell)
             win.addEventListener('resize',fit,{passive:true})
+            const phone=win.matchMedia('(max-width:760px), (max-height:540px) and (max-width:1024px)')
+            actions.id='fr-actions'
+            actions.insertAdjacentHTML('beforebegin','<div class="fr-mobile-bar"><button type="button" class="icon-btn" id="fr-all" aria-controls="fr-nav" aria-expanded="false">全部功能</button><button type="button" class="icon-btn" id="fr-more" aria-controls="fr-actions" aria-expanded="false">工具</button><button type="button" class="icon-btn" id="fr-exit" aria-label="关闭洛托姆">✕</button></div>')
+            shell.insertAdjacentHTML('beforeend','<div id="fr-shade" aria-hidden="true"></div>')
+            const all=$('fr-all'),more=$('fr-more')
+            function mobileMenu(next){
+                shell.classList.toggle('fr-browse',next===all)
+                shell.classList.toggle('fr-tools',next===more)
+                for(const b of [all,more])b.setAttribute('aria-expanded',String(next===b))
+                if(next!==all)clear()
+                tabs.scrollTop=0
+                if(!next&&phone.matches)win.requestAnimationFrame(()=>{
+                    const active=tabs.querySelector('[aria-selected=true]')
+                    if(active&&phone.matches)tabs.scrollLeft+=active.getBoundingClientRect().left-tabs.getBoundingClientRect().left+(active.offsetWidth-tabs.clientWidth)/2
+                })
+            }
+            for(const b of [all,more])b.onclick=()=>mobileMenu(b.getAttribute('aria-expanded')==='true'?null:b)
+            $('fr-exit').onclick=()=>setOpen(false)
+            $('fr-shade').onclick=()=>mobileMenu(null)
+            actions.addEventListener('click',e=>{if(phone.matches&&e.target.closest('button'))mobileMenu(null)})
+            tabs.addEventListener('click',e=>{if(phone.matches&&e.target.closest('button'))mobileMenu(null)})
+            find.addEventListener('keydown',e=>{if(phone.matches&&e.key==='Enter'&&!e.isComposing){find.blur();mobileMenu(null)}})
+            shell.addEventListener('keydown',e=>{
+                if(e.key==='Escape'&&shell.matches('.fr-tools,.fr-browse')){e.stopPropagation();mobileMenu(null)}
+            })
+            function mobileViewport(){
+                if(!phone.matches)return
+                const v=win.visualViewport
+                if(!v||v.scale!==1)return
+                shell.style.setProperty('--vv-h',v.height+'px')
+                shell.style.setProperty('--vv-top',v.offsetTop+'px')
+            }
+            function mobileMode(){
+                shell.classList.toggle('fr-phone',phone.matches)
+                mobileMenu(null);mobileViewport();applyPos();fit()
+            }
+            win.visualViewport?.addEventListener('resize',mobileViewport)
+            win.visualViewport?.addEventListener('scroll',mobileViewport)
+            phone.addEventListener('change',mobileMode)
+            mobileMode()
             arrange();density();applyPos();fit()
         })()
 
@@ -13960,7 +14077,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '1.0.15';
+  const VERSION = '1.0.16';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -21721,6 +21838,11 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       .pcopt-banner .pcopt-run{font-size:13px}
       .pcopt-banner .pcopt-run.idle{color:var(--muted)}
       .pcopt-block{box-sizing:border-box;max-width:100%;min-width:0}
+      @media(max-width:760px),(max-height:540px) and (max-width:1024px){
+        .pcopt-block :is(button,select){min-height:38px;touch-action:manipulation}
+        .pcopt-block :is(select,input:not([type=checkbox],[type=radio],[type=range])){font-size:16px;max-width:100%;min-width:0}
+        .pcopt-block .pcopt-row{row-gap:7px}
+      }
       .pcopt-dash{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
       .pcopt-col{min-width:0}
       .pcopt-bcols{display:grid;grid-template-columns:minmax(0,1fr);gap:8px 16px;margin-top:4px}
