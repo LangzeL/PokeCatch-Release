@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      1.0.8
+// @version      1.0.9
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  罗托姆、整轮联盟、精英首领多队复核、攻略配队对照、实战记录与图鉴猎人
@@ -28,7 +28,7 @@
 'use strict'
 const hub={};
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='1.0.8';
+hub.version='1.0.9';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -9789,7 +9789,7 @@ document.addEventListener('error',hub.fallback,true);
                 else if(shiny&&!today){label="预计成交 · 不占今日额度";kind="yes"}
                 else{label=shiny?"预计成交 · 需有额度":"预计成交";kind="yes"}
             }
-            return {id:+x.mon.id,want:+x.want,shiny,tier,label,kind,at,expires,paid:Number(x.paid)||0}
+            return {key:x.id,reason:kind==="expire"&&!legacy?(x.dem===0?"无需求 · 换个组合":x.no&&ready===0?"未通过接受判定，且无有效成交时间":x.no?"本次未通过接受判定":ready===0&&x.dem>0?"本次等待时间超限":""):"",id:+x.mon.id,want:+x.want,shiny,tier,label,kind,at,expires,paid:Number(x.paid)||0}
         })
         for(const t of tiers)t.left=Math.max(0,t.left-t.pending)
         return {tiers,orders,shiny,day,tierOf,legacy}
@@ -9841,6 +9841,17 @@ document.addEventListener('error',hub.fallback,true);
     }
 
     // Build a minimal snapshot for the public guide's documented import message.
+    function retryOrder(s,key,now=Date.now()){
+        const x=s?.worldOuts?.find(v=>v?.id===key),m=x?.mon
+        if(!x?.world||!m?.shiny||!m.uid||!/^world-\d+$/.test(key)||x.sending||x.friends||x.restUntil||s.link)return null
+        if(![m.id,x.want].every(n=>Number.isInteger(n)&&n>0&&n<=721)||m.id===x.want||m.fav||x.slot!==-1)return null
+        if(!Number.isFinite(x.expires)||x.expires<=now+8000||!Number.isFinite(x.ready)||x.ready<0||!(x.no===true||x.ready===0)||!(x.dem>0))return null
+        if(s.dex?.[x.want]?.n!==1||!Array.isArray(s.mons)||s.mons.some(v=>v?.shiny&&v.id===m.id))return null
+        const snap=tradeSnapshot(s,now),tier=snap.tierOf(m.id),t=snap.tiers[tier]
+        if(snap.legacy||!t||!t.ids.includes(x.want)||!t.ids.includes(m.id)||x.paid!==[75000,300000,1125000][tier])return null
+        if(t.used+t.pending>t.cap||(!t.left&&x.day&&x.day!==snap.day))return null
+        return x
+    }
     function guideSnapshot(s){
         if(!s?.trainer||!Array.isArray(s.mons))return null
         const num=n=>Number.isFinite(n)?n:0
@@ -10504,6 +10515,128 @@ document.addEventListener('error',hub.fallback,true);
           }
           return {local,close}
         })()
+        function setupRetry(field){
+          let active=null
+          const supported=()=>gameAsset()?.pathname.endsWith('/app.d9a7100d3f.js')
+          const note=document.createElement('div')
+          note.style.cssText='position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483647;max-width:92vw;width:max-content;white-space:normal;background:#16283e;color:#ecf6ff;border:1px solid #77c7bf;border-radius:12px;padding:10px;box-shadow:0 4px 24px #0007;font:14px/1.6 sans-serif;pointer-events:auto'
+          note.innerHTML='<span></span>　<button type="button" style="color:white;background:#90443d;padding:5px 10px;border:0;border-radius:6px;cursor:pointer">停止</button>'
+          note.hidden=true;root.append(note)
+          const show=msg=>{
+            note.firstChild.textContent=field('retryinfo').textContent=msg
+            note.lastChild.textContent=active?'停止':'关闭';note.hidden=false
+          }
+          const stop=()=>{if(active)active.abort=true;else note.hidden=true}
+          hub.stopTradeRetry=stop
+          note.lastChild.onclick=stop
+          const interrupt=e=>{if(active&&e.isTrusted)stop()}
+          const pause=()=>{if(active&&document.hidden)stop()}
+          document.addEventListener('visibilitychange',pause)
+          const save=()=>getLatestParsedSave()
+          const one=(el,sel)=>{const a=el?.querySelectorAll(sel);return a?.length===1?a[0]:null}
+          const box=(el,side,id)=>one(el,'.ot-box.'+side+' .sprbox img[data-id="'+id+'"]')?.closest('.ot-box')?.querySelector('.shiny-ico')
+          const modal=()=>one(document,'.modal.ot-dlg')
+          const screen=()=>document.querySelector('#screen-trade.active')
+          const sleep=ms=>new Promise(r=>setTimeout(r,ms))
+          async function run(job,x){
+            const m=x.mon,w=x.want,price=x.paid
+            const check=()=>{
+              if(job.abort||document.hidden||!supported())throw Error('已停止')
+              if(save()?.trainer?.id!==job.user||save()?.link)throw Error('存档或地区状态变化，已停止')
+            }
+            const wait=async(fn,why,ms=6500)=>{
+              const until=Date.now()+ms
+              do{check();const v=fn();if(v)return v;await sleep(125)}while(Date.now()<until)
+              throw Error(why+'，已停止')
+            }
+            const click=b=>{
+              check()
+              if(!b?.isConnected||b.disabled||!b.getClientRects().length)throw Error('操作不可用，已停止')
+              b.click()
+            }
+            const tab=async k=>{
+              const sel='[data-ot-tab="'+k+'"]'
+              const b=await wait(()=>one(screen(),sel),'找不到交易标签')
+              if(!b.classList.contains('on'))click(b)
+              await wait(()=>one(screen(),sel+'.on'),'交易页未就绪')
+            }
+            const same=v=>v?.uid===m.uid&&v.id===m.id&&v.shiny&&!v.fav&&v.level===m.level&&(v.rank||0)===(m.rank||0)
+            const available=()=>{
+              const s=save(),list=s.mons?.filter(v=>v.shiny&&v.id===m.id)
+              return list?.length===1&&same(list[0])&&!s.team?.includes(m.uid)&&!s.worldOuts?.some(v=>v.mon?.uid===m.uid)
+            }
+            const validate=()=>{
+              const v=retryOrder(save(),x.id)
+              if(!v||!same(v.mon)||v.want!==w||v.paid!==price)throw Error('订单或额度已变，保留现状')
+            }
+            if(document.querySelector('.modal'))throw Error('请先关闭游戏弹窗')
+            if(!screen())click(one(document,'#tabs [data-screen="trade"]'))
+            while(job.count<job.max){
+              show('第 '+(job.count+1)+' 次 · 核对预计退回的订单')
+              await tab('mine')
+              const wd=await wait(()=>one(screen(),'button[data-wd="'+x.id+'"]'),'未找到原挂单')
+              const row=wd.closest('.ot-link')
+              validate()
+              if(!box(row,'give',m.id)||!box(row,'get',w)||document.querySelector('.modal'))throw Error('原订单无法核对')
+              click(wd)
+              const cancel=await wait(()=>one(modal(),'.modal-actions button.danger'),'无法核对撤单窗口')
+              validate()
+              if(!box(modal(),'give',m.id)||!modal().querySelector('.ot-dlg-hero'))throw Error('撤单对象不符')
+              click(cancel)
+              await wait(()=>!document.querySelector('.modal')&&available(),'未确认原个体回到盒子')
+              await tab('1')
+              const add=await wait(()=>one(screen(),'.ot-link.empty button.ot-box.give.add'),'无挂单位或额度')
+              if(!available())throw Error('送出个体发生变化')
+              click(add)
+              const pick=await wait(()=>modal()?.querySelector('.ot-grid'),'未打开送出列表')
+              const cells=[...pick.querySelectorAll('button.ot-cell')].filter(c=>box(c,'give',m.id))
+              if(cells.length!==1||cells[0].matches('.ot-wait')||cells[0].querySelector('.ot-team')||!available())throw Error('送出个体不唯一或受限')
+              click(cells[0])
+              const target=await wait(()=>box(modal(), 'give',m.id)&&one(modal(),'.ot-grid .get img[data-id="'+w+'"]')?.closest('button.ot-cell'),'目标未找到')
+              if(!box(target,'get',w))throw Error('闪光目标不符')
+              click(target)
+              const post=await wait(()=>one(modal(),'.modal-actions button.primary'),'确认页未出现')
+              await sleep(1050);check()
+              const d=modal(),fee=post.querySelector('.ot-lbl-full')?.textContent.replace(/\D/g,'')
+              if(!available()||!box(d,'give',m.id)||!box(d,'get',w)||!d?.contains(post)||d.querySelector('.ot-friends.on,.ot-dem.d0')||Number(fee)!==price||post.disabled)throw Error('余额、需求或订单核对未通过')
+              const s=save(),a=tradeSnapshot(s)
+              if(!a.tiers[a.tierOf(m.id)]?.left||s.dex?.[w]?.n!==1)throw Error('可用次数或目标已变')
+              const old=new Set(s.worldOuts?.map(v=>v.id))
+              show('正在提交，请勿重复操作')
+              click(post)
+              job.submitted=true
+              x=await wait(()=>save()?.worldOuts?.find(v=>!old.has(v.id)&&v.world&&same(v.mon)&&v.want===w&&v.paid===price),'未确认结果，请检查我的挂单',10000)
+              job.count++;job.submitted=false
+              if(!x.no&&x.ready>0&&x.ready<x.expires)return '预计成交，已停止重挂。保留订单等待 '+new Date(x.ready).toLocaleTimeString('zh-CN')+' 结算'
+              if(job.count>=job.max)return '达到重挂上限，最后一单保留'
+              validate()
+              show('仍预计退回 · 已重挂 '+job.count+' 次，3 秒后继续')
+              await sleep(3000);check()
+            }
+          }
+          field('orders').addEventListener('click',async e=>{
+            const key=e.target.closest('button[data-retry]')?.dataset.retry
+            if(!key||active)return
+            const s=save(),x=retryOrder(s,key)
+            if(!supported()||!x)return show('当前版本或订单不支持重挂，请刷新查看')
+            const max=Number(field('limit').value)
+            if(![1,3,5,10,Infinity].includes(max))return
+            const cap=Number.isFinite(max)?'最多重挂 '+max+' 次，最多另付 '+(max*x.paid).toLocaleString()+' ₽':'不限次数，可能耗尽游戏币'
+            if(!window.confirm('自动撤回并重挂闪光 '+monName(x.mon.id)+' → '+monName(x.want)+'？每次另付 '+x.paid.toLocaleString()+' ₽，不退款。'+cap+'。预计成交即停。中途停止可能已撤单或扣费。操作期间请留在交易页。'))return
+            const job=active={max,user:s.trainer.id,count:0}
+            setOpen(false)
+            document.addEventListener('pointerdown',interrupt,true)
+            document.addEventListener('keydown',interrupt,true)
+            let result
+            try{result=await run(job,x)}catch(err){result=err.message||'已停止'}
+            finally{
+              document.removeEventListener('pointerdown',interrupt,true);document.removeEventListener('keydown',interrupt,true)
+              active=null
+              show(result+' · 已确认重挂 '+job.count+' 次，另付 '+(job.count*x.paid).toLocaleString()+' ₽'+(job.submitted?'，最后一次提交待核实':''))
+            }
+          })
+          return (s,o)=>supported()&&o.kind==='expire'&&retryOrder(s,o.key)?'<button type="button" class="dxbtn" data-retry="'+o.key+'">自动重挂</button>':''
+        }
         const tradeUI=(()=>{
           const el=$("fr-trade")
           el.innerHTML=`<style>
@@ -10537,7 +10670,10 @@ document.addEventListener('error',hub.fallback,true);
           <small>沿用上方送出条件。只比较盒中基础物种，排除队员、收藏和已预计换到的目标。各方案独立比较，游戏内确认资格与余额。</small>
           <div data-advice></div><div class="tr-grid" data-plans></div>
           <details><summary>预期如何计算</summary><small>单次成交率 = 接受率 × 到期前完成的概率。成功时间已计入 ±20% 波动。平均总耗时与费用假设失败等满 180 分钟后立即以相同条件重挂，忽略额度重置、操作间隔和其他订单。手动提前撤回可缩短等待，手续费不退。不会自动操作。</small></details>
-          <h3>我的挂单</h3><div class="tr-grid" data-orders></div>
+          <h3>我的挂单</h3>
+          <label class="tr-tools">自动重挂上限<select data-limit><option value="1">1 次</option><option selected value="3">3 次</option><option value="5">5 次</option><option value="10">10 次</option><option value="Infinity">不限次数 · 直到预计成交</option></select></label>
+          <small data-retryinfo>仅适用于有需求、预计退回的指定闪光世界挂单。每次收费。仅支持已验证的 v0.6.272，队伍、同种多只、好友或神秘单不自动处理。</small>
+          <div class="tr-grid" data-orders></div>
           <small>按存档判定，时间为设备当地时间。提前撤回、额度变化或游戏未结算会影响结果。手续费不退。</small>
           <h3>可换的缺图闪光 <button type="button" class="dxbtn" data-board>查看闪光报价 ↗</button></h3>
           <div class="tr-picks" data-picks></div>
@@ -10547,6 +10683,7 @@ document.addEventListener('error',hub.fallback,true);
           const pct=n=>+(100*n).toFixed(2)+'%'
           const clock=ms=>new Date(ms).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})
           const label=id=>Number.isInteger(id)&&id>0&&id<=99999?hub.icon(id,true)+esc(monName(id)):'神秘闪光'
+          const retryButton=setupRetry(field)
           let lastSave,lastPlan
           const board=()=>document.querySelector('#screen-trade.active #ot-offers')
           function display(){
@@ -10589,6 +10726,8 @@ document.addEventListener('error',hub.fallback,true);
               return `<article data-kind="${o.kind}">${name(o.id)} → ${o.want?name(o.want):'神秘闪光'}<br>
                 <b>${o.shiny?'✨ ':''}${o.label}</b>
                 ${o.at?'<small>'+(o.kind==='expire'?'到期 ':'结算 ')+clock(o.at)+' · '+(left?Math.floor(left/60)+' 分 '+left%60+' 秒':'等待游戏处理')+'</small>':''}
+                ${/^world-\d+$/.test(o.key)?'<small>订单 #'+o.key.slice(6)+(o.reason?' · '+o.reason:'')+'</small>':''}
+                ${retryButton(s,o)}
                 ${o.paid>0?'<small>已付 '+o.paid.toLocaleString('zh-CN')+' ₽</small>':''}
                 ${o.expires>0&&o.expires!==o.at?'<small>到期 '+clock(o.expires)+'</small>':''}</article>`
             }).join('')||'<small>没有正在发布的订单</small>')
@@ -13000,7 +13139,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               }
             `
             root.append(style)
-            title.innerHTML='罗托姆 <small>Suite 1.0.8</small>'
+            title.innerHTML='罗托姆 <small>Suite 1.0.9</small>'
             title.title='拖动标题栏移动面板 · Alt + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','罗托姆功能')
@@ -13756,7 +13895,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '1.0.8';
+  const VERSION = '1.0.9';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -27812,7 +27951,7 @@ return makeEngine;
 
   function boot() {
     hub.busyRoute=()=>!!(state.farmBusy||state.hunt?.running||state.poke?.running||state.loop?.running);
-    hub.stopAll=()=>{hub.stopDex?.();if(state.poke)state.poke.resume=null;for(const x of [state.poke,state.loop,state.hunt])if(x?.running)x.stop('已手动停止')};
+    hub.stopAll=()=>{hub.stopTradeRetry?.();hub.stopDex?.();if(state.poke)state.poke.resume=null;for(const x of [state.poke,state.loop,state.hunt])if(x?.running)x.stop('已手动停止')};
     hub.render=renderHub;
     renderHub();
     setInterval(()=>{if(hub.home?.closest('[role=tabpanel]')?.hidden===false)renderHub()},900);
