@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      1.0.14
+// @version      1.0.15
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
-// @description  罗托姆、整轮联盟、精英首领多队复核、攻略配队对照、实战记录与图鉴猎人
+// @description  洛托姆、整轮联盟、精英首领多队复核、攻略配队对照、实战记录与图鉴猎人
 // @author       Fr3 · Rotom + GrumpyOwl / mblicx · 战斗公式参考 local (MIT)
 // @license      MIT
 // @match        https://pokecatch-online.app/*
@@ -28,7 +28,7 @@
 'use strict'
 const hub={};
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='1.0.14';
+hub.version='1.0.15';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -7226,16 +7226,11 @@ document.addEventListener('error',hub.fallback,true);
     :root[data-theme="light"] .pkc-tb-mm.is-ok:hover { background: color-mix(in srgb, var(--green, #167a37) 22%, var(--well, #eef1f6)); border-color: var(--green, #167a37); }
     .pkc-tb-mm:focus-visible, .pkc-tb-ball:focus-visible { outline: 2px solid var(--blue, #63b3ed); outline-offset: 2px; }
     @media (max-width: 1280px) { #pkc-tb-env { display: none !important; } }
-    @keyframes pkc-ball-breathe {
-      0%, 100% { border-color: rgba(255, 215, 0, .42); box-shadow: inset 0 0 2px rgba(255, 242, 0, .08), 0 0 2px 0 rgba(255, 242, 0, .14); }
-      50% { border-color: #fffb00; box-shadow: inset 0 0 9px rgba(255, 242, 0, .52), 0 0 15px 4.5px rgba(255, 242, 0, 1); }
-    }
-    .pkc-tb-ball { appearance: none; flex: none; width: 43px; height: 43px; margin-right: 6px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--well, rgba(0, 0, 0, .35)); border: 2.5px solid rgba(255, 215, 0, .42); box-shadow: inset 0 0 2px rgba(255, 242, 0, .08), 0 0 2px 0 rgba(255, 242, 0, .14); box-sizing: border-box; cursor: pointer; user-select: none; animation: pkc-ball-breathe 1.5s ease-in-out infinite; transition: background .15s ease; }
-    .pkc-tb-ball-in { width: 100%; height: 100%; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; pointer-events: none; }
-    :root[data-theme="light"] .pkc-tb-ball-in { box-shadow: inset 0 0 0 1.25px rgba(27, 27, 34, .45); }
-    .pkc-tb-ball img { max-width: none; flex: none; image-rendering: pixelated; pointer-events: none; display: block; }
-    .pkc-tb-ball:hover { background: var(--panel-2, rgba(255, 255, 255, .1)); }
-    .pkc-tb-ball.is-open { background: color-mix(in srgb, #fff200 16%, var(--well, rgba(0, 0, 0, .35))); }
+    .pkc-tb-ball { appearance:none; flex:none; width:43px; height:43px; margin-right:6px; padding:0; border:0; border-radius:12px; display:inline-flex; align-items:center; justify-content:center; background:transparent; box-sizing:border-box; cursor:pointer; user-select:none; }
+    .pkc-tb-ball-in, .pkc-tb-ball-in > svg { width:100%; height:100%; pointer-events:none; display:block; }
+    .pkc-tb-ball-in { filter:drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
+    .pkc-tb-ball:hover { background:rgba(83,198,250,.14); }
+    .pkc-tb-ball.is-open { background:rgba(83,198,250,.2); box-shadow:inset 0 0 0 1px #55c9f5; }
     @media (max-width: 640px) {
       .pkc-tb-ball { width: 40px; height: 40px; margin-right: 4px; }
     }
@@ -10277,140 +10272,32 @@ document.addEventListener('error',hub.fallback,true);
             if (!isOpen) setOpen(true)
         })
 
-        const ROTOM_ICON_PATH = "assets/pokemon/art/still/479.png"
-        const ROTOM_FALLBACK_PATH = "assets/pokemon/479.png"
-        const rotomMetricsCache = new Map()
-
-        function measureRotomSprite(img, nw, nh) {
-            const isFb = img.dataset?.fbApplied === "1"
-            const key = `${img.currentSrc || img.src || ""}|${isFb ? 1 : 0}|${nw}x${nh}`
-            const cached = rotomMetricsCache.get(key)
-            if (cached) return cached
-            let metrics = null
-            try {
-                const cvs = document.createElement("canvas")
-                cvs.width = nw
-                cvs.height = nh
-                const ctx2d = cvs.getContext("2d", { willReadFrequently: true })
-                if (ctx2d) {
-                    ctx2d.drawImage(img, 0, 0)
-                    const data = ctx2d.getImageData(0, 0, nw, nh).data
-                    let x0 = nw,
-                        y0 = nh,
-                        x1 = -1,
-                        y1 = -1
-                    let oxSum = 0,
-                        oySum = 0,
-                        oCnt = 0
-                    for (let y = 0, i = 0; y < nh; y++) {
-                        for (let x = 0; x < nw; x++, i += 4) {
-                            const a = data[i + 3]
-                            if (a > 20) {
-                                if (x < x0) x0 = x
-                                if (y < y0) y0 = y
-                                if (x > x1) x1 = x
-                                if (y > y1) y1 = y
-                                const r = data[i],
-                                    b = data[i + 2]
-                                if (a > 120 && r > 155 && r > b + 35) {
-                                    oxSum += x + 0.5
-                                    oySum += y + 0.5
-                                    oCnt++
-                                }
-                            }
-                        }
-                    }
-                    if (x1 >= x0 && y1 >= y0) {
-                        const bw = x1 - x0 + 1
-                        const bh = y1 - y0 + 1
-                        const bx = (x0 + x1 + 1) / 2
-                        const by = (y0 + y1 + 1) / 2
-                        const vx = oCnt > 0 ? 0.75 * (oxSum / oCnt) + 0.25 * bx : bx
-                        const vy = oCnt > 0 ? 0.75 * (oySum / oCnt) + 0.25 * by : by
-                        metrics = { bw, bh, vx, vy }
-                    }
-                }
-            } catch {}
-            if (!metrics) {
-                metrics = isFb ? { bw: 29, bh: 28, vx: 34.4, vy: 40.3 } : { bw: 62, bh: 51, vx: 49.0, vy: 32.0 }
-            }
-            rotomMetricsCache.set(key, metrics)
-            return metrics
-        }
-
-        function fitRotomSprite(img) {
-            const nw = img?.naturalWidth || 0
-            const nh = img?.naturalHeight || 0
-            if (nw <= 0 || nh <= 0) return
-            const innerD = (win.innerWidth || 1280) <= 640 ? 35 : 38
-            const { bw, bh, vx, vy } = measureRotomSprite(img, nw, nh)
-            const s = (innerD * 0.88) / Math.max(bw, bh)
-            img.style.width = `${(nw * s).toFixed(2)}px`
-            img.style.height = `${(nh * s).toFixed(2)}px`
-            img.style.transform = `translate(${((nw / 2 - vx) * s).toFixed(2)}px, ${((nh / 2 - vy) * s).toFixed(2)}px)`
-        }
-
         const ballBtn = document.createElement("button")
         ballBtn.type = "button"
         ballBtn.className = "pkc-tb-ball"
         ballBtn.id = "pkc-tb-ball"
-        ballBtn.title = "Poke'Catch辅助工具 (Alt+S)"
-        ballBtn.setAttribute("aria-label", "Poke'Catch辅助工具")
+        ballBtn.title = "洛托姆图鉴 (Alt+S)"
+        ballBtn.setAttribute("aria-label", "洛托姆图鉴")
         ballBtn.setAttribute("aria-expanded", "false")
         const ballIn = document.createElement("span")
         ballIn.className = "pkc-tb-ball-in"
-        const ballImg = document.createElement("img")
-        ballImg.crossOrigin = "anonymous"
-        ballImg.alt = ""
-        ballImg.addEventListener("load", () => fitRotomSprite(ballImg))
-        ballImg.addEventListener("error", () => {
-            const fb = resolveAssetUrl(ROTOM_FALLBACK_PATH)
-            if (fb && ballImg.dataset.fbApplied !== "1" && ballImg.src !== fb) {
-                ballImg.dataset.fbApplied = "1"
-                ballImg.src = fb
-            }
-        })
-        const primaryRotomSrc = resolveAssetUrl(ROTOM_ICON_PATH)
-        const fallbackRotomSrc = resolveAssetUrl(ROTOM_FALLBACK_PATH)
-        const initRotomSrc = primaryRotomSrc || fallbackRotomSrc
-        if (initRotomSrc) {
-            if (!primaryRotomSrc && initRotomSrc === fallbackRotomSrc) ballImg.dataset.fbApplied = "1"
-            ballImg.src = initRotomSrc
-            if (ballImg.complete && ballImg.naturalWidth > 0) fitRotomSprite(ballImg)
-        }
-        ballIn.appendChild(ballImg)
+        ballIn.innerHTML = `<svg data-rotom-dex="" viewBox="0 0 100 100" aria-hidden="true" focusable="false" stroke="#20203a" stroke-width="3" stroke-linejoin="round" fill="#ff5549">
+          <path d="M31 79q1 18 12 14l3-12m8 0 3 12q11 4 12-14" fill="#bc3541"/>
+          <path d="M24 56 14 50 2 62l7 17 12-10-4-8 9 4m50-9 10-6 12 12-7 17-12-10 4-8-9 4"/>
+          <path d="M40 26Q46 5 50 3q4 2 10 23 20 3 32 14l-12 13-4 28q-1 5-7 5H31q-6 0-7-5l-4-28L8 40q12-11 32-14Z"/>
+          <path fill="#ff9780" stroke="none" d="M13 40q10-10 29-12l8-21-4 24q-17 0-33 9"/>
+          <path fill="#d6393b" stroke="none" d="M24 59q5 21 10 21h32q6 0 12-24l-4 24q0 4-6 4H32q-6 0-6-4Z"/>
+          <path d="M29 54q0-3 4-3h34q4 0 4 3l-2 20q0 3-4 3H35q-4 0-4-3Z" fill="#b6edff"/>
+          <path fill="#fff" stroke="none" d="M31 55h29L33 71zM37 75l32-18-1 8-17 10Z"/>
+          <path d="M36 47q14-19 28 0v6q-14-7-28 0Z" fill="#222234"/>
+          <g fill="#2470ad" stroke="#fff" stroke-width="3">
+            <ellipse cx="36" cy="46" rx="6.5" ry="10" transform="rotate(-22 36 46)"/>
+            <ellipse cx="64" cy="46" rx="6.5" ry="10" transform="rotate(22 64 46)"/>
+          </g>
+          <path fill="#fff" stroke-width="2" d="M42 56q8 3 16 0-8 15-16 0Z"/>
+          <path stroke-linecap="round" d="M22 40h.3M23 46h.3M78 40h-.3M77 46h-.3"/>
+        </svg>`
         ballBtn.appendChild(ballIn)
-
-        let ballBreatheAnim = null
-        function ensureBallBreathing() {
-            if (!ballBtn?.isConnected || typeof ballBtn.animate !== "function") return
-            if (ballBtn.style.animation !== "none") ballBtn.style.animation = "none"
-            if (!ballBreatheAnim || ballBreatheAnim.playState === "idle") {
-                try {
-                    ballBreatheAnim = ballBtn.animate(
-                        [
-                            {
-                                borderColor: "rgba(255, 215, 0, 0.42)",
-                                boxShadow: "inset 0 0 2px rgba(255, 242, 0, 0.08), 0 0 2px 0 rgba(255, 242, 0, 0.14)"
-                            },
-                            {
-                                borderColor: "#fffb00",
-                                boxShadow: "inset 0 0 9px rgba(255, 242, 0, 0.52), 0 0 15px 4.5px rgba(255, 242, 0, 1)"
-                            },
-                            {
-                                borderColor: "rgba(255, 215, 0, 0.42)",
-                                boxShadow: "inset 0 0 2px rgba(255, 242, 0, 0.08), 0 0 2px 0 rgba(255, 242, 0, 0.14)"
-                            }
-                        ],
-                        { duration: 1500, iterations: Infinity, easing: "ease-in-out" }
-                    )
-                } catch {}
-            } else if (ballBreatheAnim.playState === "paused") {
-                try {
-                    ballBreatheAnim.play()
-                } catch {}
-            }
-        }
 
         let tbBootObs = null
         function isTopbarMounted() {
@@ -10430,16 +10317,6 @@ document.addEventListener('error',hub.fallback,true);
             const topbar = document.getElementById("topbar")
             if (!topbar) return false
             ensurePageOverlayStyles()
-            if (ballImg && !ballImg.getAttribute("src")) {
-                const primary = resolveAssetUrl(ROTOM_ICON_PATH)
-                const fb = resolveAssetUrl(ROTOM_FALLBACK_PATH)
-                const src = primary || fb
-                if (src) {
-                    if (!primary && src === fb) ballImg.dataset.fbApplied = "1"
-                    ballImg.src = src
-                }
-            }
-            if (ballImg?.complete && ballImg.naturalWidth > 0) fitRotomSprite(ballImg)
             const sideWallet = topbar.querySelector(".side-wallet")
             if (sideWallet && (envBar.parentNode !== topbar || envBar.previousElementSibling !== sideWallet)) {
                 sideWallet.after(envBar)
@@ -10458,7 +10335,6 @@ document.addEventListener('error',hub.fallback,true);
             if (isTopbarMounted()) {
                 tbBootObs?.disconnect()
                 tbBootObs = null
-                ensureBallBreathing()
                 ensureMapLoopWired()
                 return true
             }
@@ -10467,7 +10343,6 @@ document.addEventListener('error',hub.fallback,true);
 
         function ensureTopbarMounted() {
             if (isTopbarMounted() || mountTopbar()) {
-                ensureBallBreathing()
                 return
             }
             if (tbBootObs || !win.MutationObserver) return
@@ -10850,7 +10725,6 @@ document.addEventListener('error',hub.fallback,true);
             "resize",
             () => {
                 applyPos()
-                fitRotomSprite(ballImg)
             },
             { passive: true }
         )
@@ -11386,7 +11260,6 @@ document.addEventListener('error',hub.fallback,true);
             }
         }
         ensureTopbarMounted()
-        win.addEventListener("calm", ensureBallBreathing)
 
         function updateTopbarEnv(env) {
             if (!env || !chipsEl) return
@@ -11443,7 +11316,6 @@ document.addEventListener('error',hub.fallback,true);
             if (!snap) return
             lastRenderedSnap = snap
             ensureTopbarMounted()
-            ensureBallBreathing()
             updateTopbarEnv(snap.env)
             updateTopbarMegaRaid(snap.topbarMegaRaid)
             if (snap.condRows && snap.teamCheck && snap.formState) {
@@ -13332,17 +13204,17 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               }
             `
             root.append(style)
-            title.innerHTML='罗托姆 <small>Suite 1.0.14</small>'
+            title.innerHTML='洛托姆 <small>Suite 1.0.15</small>'
             title.title='拖动标题栏移动面板 · Alt + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
-            nav.id='fr-nav';nav.setAttribute('aria-label','罗托姆功能')
+            nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
             nav.innerHTML='<input id="fr-find" type="search" autocomplete="off" placeholder="功能 / 精灵 / 编号" aria-label="查找功能或输入精灵名后按回车"><button type="button" class="icon-btn" id="fr-fav">☆ 收藏当前页</button>'
             tabs.before(nav);nav.append(tabs)
             tabs.removeAttribute('focusgroup')
             foot.id='fr-foot'
             foot.innerHTML='<span id="fr-shiny"></span><span id="fr-job"></span><button type="button" class="icon-btn" id="fr-stop" title="停止图鉴、猎捕、区域循环及徽章擦拭">停止任务</button><button type="button" class="icon-btn" id="fr-reset">复位</button><button type="button" id="fr-grip" title="拖动调整尺寸，也可用方向键微调" aria-label="调整面板尺寸"></button>'
             shell.append(foot)
-            actions.insertAdjacentHTML("beforeend",'<button type="button" class="icon-btn" id="fr-density"></button><button type="button" aria-label="关闭罗托姆" class="icon-btn" id="fr-close">✕</button>')
+            actions.insertAdjacentHTML("beforeend",'<button type="button" class="icon-btn" id="fr-density"></button><button type="button" aria-label="关闭洛托姆" class="icon-btn" id="fr-close">✕</button>')
             hub.mountUpdates(actions,shell);
             const find=$("fr-find"),fav=$("fr-fav"),grip=$("fr-grip"),dense=$("fr-density")
             const groups=[['队伍与战斗','fr3','guide','team'],['猎捕','shiny','hunter','dexhunt'],['探索','cond','mega','forms','riddles'],['交易与记录','trade','stats']]
@@ -14088,7 +13960,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '1.0.14';
+  const VERSION = '1.0.15';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -19277,7 +19149,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       this.timer = null;
     }
     start(id, ch) {
-      if(hub.dexBusy?.())return alert("请先停止罗托姆图鉴刷取");
+      if(hub.dexBusy?.())return alert("请先停止洛托姆图鉴刷取");
       if (this.running) return;
       const gen = ++this.gen;
       Object.assign(this, {
@@ -19620,7 +19492,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       this.timer = null;
     }
     start(target) {
-      if(hub.dexBusy?.())return alert("请先停止罗托姆图鉴刷取");
+      if(hub.dexBusy?.())return alert("请先停止洛托姆图鉴刷取");
       if (this.running || !target) return;
       const gen = ++this.gen;
       Object.assign(this, {
@@ -20118,7 +19990,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       this.weather = null;
     }
     start(target) {
-      if(hub.dexBusy?.())return alert("请先停止罗托姆图鉴刷取");
+      if(hub.dexBusy?.())return alert("请先停止洛托姆图鉴刷取");
       if (this.running || !target) return;
       const gen = ++this.gen;
       Object.assign(this, {
@@ -22259,7 +22131,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
 
   /** Set or clear the game's own chapter loop for one farm pick. */
   async function setFarmLoop(pick) {
-    if(hub.dexBusy?.())return alert("请先停止罗托姆图鉴刷取");
+    if(hub.dexBusy?.())return alert("请先停止洛托姆图鉴刷取");
     if (state.farmBusy) return;
     const save = readSave();
     if (!save?.adv) { state.farmStatus = '尚无存档'; refreshUi(); return; }
