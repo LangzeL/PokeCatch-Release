@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      1.0.10
+// @version      1.0.11
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  罗托姆、整轮联盟、精英首领多队复核、攻略配队对照、实战记录与图鉴猎人
@@ -28,7 +28,7 @@
 'use strict'
 const hub={};
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='1.0.10';
+hub.version='1.0.11';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -12574,6 +12574,33 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(!(scan.next%128)&&now()>until)break;
           }
         }
+        function bossForecast(s,now=Date.now()){
+          const z=s?.adv?.zone,e=s?.adv?.event
+          let id,done,kind,tries,limit=Infinity,p=.01
+          if(z?.chroma===2||z?.mcap){
+            id=+(z.foe??z.id)
+            const rec=s.elite?.[z.id]
+            const data=z.mcap?rec?.mc:rec?.cxf?rec.cxf[id]:rec?.cx
+            tries=data?.tries??0
+            done=!!(z.won||data?.caught)
+            kind=z.mcap?'超级神兽捕获':'异色神兽'
+          }else if(e?.raid&&e.reg&&e.date){
+            id=+e.id
+            const fete=e.fete||e.date==='fete15',r=e.reg,v=s.raids?.pity?.[r]
+            done=!!(fete?s.fete15?.got?.[r]:s.raids?.done?.[r+'|'+e.date])||!!s.mons?.some(m=>m.id===id&&m.shiny)
+            tries=fete?s.fete15?.pity?.[r]??0:v?.date===e.date?v.n??0:0
+            limit=Math.max(1,150-tries)
+            const buff=s.buffs?.capture
+            if(buff?.until>now&&!(buff.side==='from'&&s.link?.side==='to'))
+              p*=buff.key==='golden-razz-berry'?1.5:buff.key==='razz-berry'?1.25:1
+            kind='异色团体战'
+          }else return null
+          if(!Number.isSafeInteger(id)||id<=0||!Number.isSafeInteger(tries)||tries<0)return null
+          const m=catchMetrics(1,p),by=n=>n>=limit?1:-Math.expm1(n*Math.log1p(-p))
+          return {id,kind,done,tries,limit,p:limit===1?1:p,mean:limit===1?1:-Math.expm1(limit*Math.log1p(-p))/p,
+            median:Math.min(limit,m.median),p90:Math.min(limit,m.p90),p95:Math.min(limit,m.p95),
+            in50:by(50),in100:by(100)}
+        }
         function initTracker(){
           const style=document.createElement("style");
           style.textContent=`
@@ -12652,6 +12679,42 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             }
             return true;
           }
+          function bossBadge(f){
+            const zone=document.getElementById('zone-panel')
+            const head=zone?.querySelector('.zone-box .zone-head .muted')
+            const valid=head&&f&&!f.done&&!Number.isFinite(f.limit)&&zone.querySelector('.zone-cell[data-id="'+f.id+'"]')
+            let tag=zone?.querySelector('[data-fr-boss-odds]')
+            if(tag&&(!valid||tag.parentNode!==head)){tag.remove();tag=null}
+            if(!valid)return
+            if(!tag){
+              tag=document.createElement('small')
+              tag.dataset.frBossOdds=''
+              tag.style.cssText='display:inline-block;margin-left:5px;color:var(--green,#71d6ba);font-size:11px;white-space:nowrap'
+              tag.textContent='胜后 1% · 均需 100 次'
+              tag.title='从现在起平均需 100 次有效投球，无保底。详见捕获预期。'
+              head.append(tag)
+            }
+          }
+          function renderBoss(f,now){
+            const raid=Number.isFinite(f.limit)
+            const name=esc(monName(f.id))
+            say('head',f.done?'已捕获':f.kind+' · 第 '+num(f.tries+1)+' 次')
+            if(f.done){put('detail','<div class="fr-detail"><strong>'+name+' · 已捕获</strong></div>');return}
+            const key=JSON.stringify([owner,f.kind,f.id,lastS.adv.event?.date,lastS.adv.zone?.id])
+            if(!pace||pace.key!==key||f.tries<pace.last||now-pace.at>300000)pace={key,first:f.tries,last:f.tries,start:now,at:now}
+            if(f.tries>pace.last){pace.last=f.tries;pace.at=now}
+            const sample=pace.last-pace.first,seconds=(pace.at-pace.start)/1000/Math.max(1,sample)
+            const eta=sample>=3&&seconds>0?' · 约 '+num(Math.max(1,seconds*f.mean/60))+' 分钟':''
+            const extra=raid?'第 150 次保底 · 含本次最多 '+f.limit+' 次':'无保底 · 树果不加成'
+            put('detail','<div class="fr-detail"><b>'+name+'</b> · 已失败 '+num(f.tries)+' 次<br>'+
+              '胜后单次 <strong>'+pct(f.p)+'</strong> · '+extra+'<br>'+
+              '<strong>平均还需 '+(+f.mean.toFixed(1))+' 次'+eta+'</strong><br>'+
+              '从本次起 · 50% / 90% / 95%<br><b>'+[f.median,f.p90,f.p95].map(num).join(' / ')+' 次内</b><br>'+
+              '未来 50 / 100 次成功 '+pct(f.in50)+' / '+pct(f.in100)+
+              '<br><small>只计胜后有效投球。按当前概率和独立判定估算，无法锁定第几次成功。'+
+              (eta?'用时按本轮观测的 '+sample+' 次投球估算。':'观测到 3 次投球后估算用时。')+'</small></div>')
+          }
+          let pace=null
           function updateShiny(){
             if(!scan||!result||!target)return;
             const begin=lastS?.wildN;
@@ -12682,7 +12745,16 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(s?.trainer&&s.adv)observe(s,now);
             if(!mount())return;
             const a=s?.adv;
-            const empty=msg=>{clearTimeout(scanTimer);scan=null;stamp='';result=null;put('list','');put('detail','');put('route','');say('head','');say('foot','');say('sub',msg)};
+            const empty=msg=>{clearTimeout(scanTimer);scan=null;stamp='';result=null;put('list','');if(!boss){put('detail','');say('head','')}put('route','');say('foot','');say('sub',msg)};
+            const boss=s?.trainer?bossForecast(s,now):null
+            bossBadge(boss)
+            el('route').hidden=el('list-toggle').hidden=!!boss
+            if(boss){
+              empty('')
+              renderBoss(boss,now)
+              return
+            }
+            pace=null
             if(!s?.trainer||!a)return empty('等待存档');
             if(a.event||a.zone||a.tower||a.league)return empty('当前为特殊玩法，普通路段预测暂停。捕捉条件请查看任务与缺图。');
             if(!a.nodes?.length)return empty('等待地图路段加载');
@@ -13141,7 +13213,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               }
             `
             root.append(style)
-            title.innerHTML='罗托姆 <small>Suite 1.0.10</small>'
+            title.innerHTML='罗托姆 <small>Suite 1.0.11</small>'
             title.title='拖动标题栏移动面板 · Alt + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','罗托姆功能')
@@ -13897,7 +13969,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '1.0.10';
+  const VERSION = '1.0.11';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
