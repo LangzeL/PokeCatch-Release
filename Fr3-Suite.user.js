@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.1.6
+// @version      2.1.7
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.1.6';
+hub.version='2.1.7';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -12829,6 +12829,13 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               j.trainerKey=resume.trainerKey
             }
             j.sampleSince=Date.now();j.samples=[{t:j.sampleSince,n:s.wildN-j.startN}]
+            const host=document.querySelector('#modal-root')
+            if(host&&typeof MutationObserver==='function'){
+              j.cards=new MutationObserver(()=>{
+                if(job===j&&host.querySelector('.dexcard-modal .dc-new'))poll()
+              })
+              j.cards.observe(host,{childList:true})
+            }
             timer=setInterval(poll,300);poll()
           }
           for(const box of chasePanels)box.querySelector('button').onclick=()=>launchChase()
@@ -12852,7 +12859,17 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const caught=s.mons.some(match)
             if(!(caught||inBattle)||job!==j||read()!==s||!button.isConnected)return false
             j.confirmed.add(modal)
+            if(shiny){
+              // In 0.6.291 reselecting the active pace flushes local game progress
+              // without changing speed or requesting a manual cloud upload.
+              const speed=inBattle&&document.querySelector('#speed-btns button.on[data-speed]:not([disabled])')
+              if(speed&&+speed.dataset.speed===s.adv.speed&&s.adv.speed>0&&speed.getClientRects().length)speed.click()
+              if(job!==j||!button.isConnected)return false
+              j.returnUntil=Date.now()+2500
+              j.scanKey=null;j.estimate='';j.tries=0;j.rowAt=0
+            }
             button.click()
+            if(shiny)queueMicrotask(()=>{if(job===j)poll()})
             return true
           }
           function chaseStep(j,s,t){
@@ -12898,6 +12915,9 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const step=a.nodes?.[a.node]
             // Ordinary trainer battles have no wild frame. Never reset an active wild encounter.
             const leaveTrainer=j.grass&&b?.kind==='trainer'&&step?.type==='trainer'&&!b.boss&&!b.league&&!b.tower&&!step.gymTrainer
+            if(j.verify&&a.chapter===j.x.ch&&(j.from!==a.chapter||a.node<j.oldNode||a.runs>j.oldRuns)){
+              j.verify=0;j.replays++;j.tries=0;j.opened=false;j.rowAt=0
+            }
             if(a.pending||b&&!leaveTrainer||a.paused){
               j.progressAt=t
               if(j.verify)j.verify=t
@@ -12906,9 +12926,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             }
             if(!a.nodes?.length||!Number.isInteger(a.node))return render(j,"等待加载")
             if(j.verify){
-              if(a.chapter===j.x.ch&&(j.from!==a.chapter||a.node<j.oldNode||a.runs>j.oldRuns)){
-                j.verify=0;j.replays++;j.tries=0;j.opened=false;j.rowAt=0
-              }else if(t-j.verify>8500)return finish("地图重玩未确认")
+              if(t-j.verify>8500)return finish("地图重玩未确认")
               else return
             }
             const mark=[a.chapter,a.node,s.wildN,a.runs].join('/')
@@ -12991,7 +13009,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           }
           function finish(msg){
             if(!job)return
-            const j=job;job=null;clearInterval(timer);if(!j.chase)prior=j
+            const j=job;job=null;clearInterval(timer);j.cards?.disconnect();if(!j.chase)prior=j
             if(j.chase)try{win.sessionStorage.removeItem(resumeKey)}catch{}
             render(j,msg,true)
             if(j.opened&&document.querySelector("#screen-map.active"))document.querySelector('#tabs [data-screen="adventure"]')?.click()
@@ -13238,24 +13256,32 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               if(pos==="absent")return finish("当前地图没有目标野遇节点，请重查时段")
               if(pos==="going"){j.entered=true;render(j,(j.outOfPool?"目标暂未出现，继续循环原路段":"刷取中")+" · 第 "+(a.node+1)+" 步"+(j.chain&&x.idx>=s.wildN?" · 预计还差 "+(x.idx-s.wildN+1)+" 次野遇":""));return}
               }
-              if(t-j.lastClick<(j.grass?650:3500))return render(j,"等待下一轮")
+              const returning=j.chase&&t<j.returnUntil
+              if(!returning&&t-j.lastClick<(j.grass?650:3500))return render(j,"等待下一轮")
               if(!j.tries)j.mapAt=t
               if(++j.tries>28)return finish("找不到地图重玩按钮，请检查是否有弹窗")
-              const map=document.querySelector("#screen-map.active")
+              let map=document.querySelector("#screen-map.active")
               if(!map){
                 if(!j.opened||j.tries%8===0)document.querySelector('#tabs [data-screen="map"]')?.click()
-                j.opened=true;render(j,"打开地图…");return
+                j.opened=true;render(j,"打开地图…")
+                if(!returning||!(map=document.querySelector("#screen-map.active")))return
               }
-              const row=map.querySelector('.mp-row[data-ch="'+x.ch+'"]')
+              if(returning&&(job!==j||read()!==s||document.querySelector('.modal')))return
+              let row=map.querySelector('.mp-row[data-ch="'+x.ch+'"]')
               if(!row){
                 const rg=map.querySelector('.rg.open[data-rg="'+x.reg+'"]')
                 if(rg&&!rg.classList.contains("active"))rg.click()
-                return
+                if(!returning||!(row=map.querySelector('.mp-row[data-ch="'+x.ch+'"]')))return
               }
-              const btn=map.querySelector('.mp-restart[data-restart="'+x.ch+'"]:not([disabled])')||
+              const findButton=()=>map.querySelector('.mp-restart[data-restart="'+x.ch+'"]:not([disabled])')||
                 (pos==="other"&&map.querySelector('.mp-go[data-go="'+x.ch+'"]:not([disabled])'))
-              if(!btn){if(!j.rowAt||t-j.rowAt>1300){row.click();j.rowAt=t}return}
+              let btn=findButton()
+              if(!btn){
+                if(!j.rowAt||t-j.rowAt>1300){row.click();j.rowAt=t}
+                if(!returning||!(btn=findButton()))return
+              }
               if(read()!==s||j!==job||j.chase&&document.querySelector(".modal"))return
+              if(returning)j.returnUntil=0
               j.mapWait=Math.min(5000,Math.max(0,t-j.mapAt));j.from=a.chapter;j.oldNode=a.node;j.oldRuns=a.runs;j.verify=t;j.lastClick=t;j.inRoute=false
               render(j,j.grass&&a.battle?.kind==="trainer"?"退出训练家战":pos==="over"?"路段已刷完，正在重玩":"正在切换章节")
               btn.click()
@@ -14392,7 +14418,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.1.6</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.1.7</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -14830,7 +14856,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.1.6';
+  const VERSION = '2.1.7';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
