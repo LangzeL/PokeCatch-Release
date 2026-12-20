@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      1.0.19
+// @version      1.0.20
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、整轮联盟、精英首领多队复核、攻略配队对照、实战记录与图鉴猎人
@@ -28,7 +28,7 @@
 'use strict'
 const hub={};
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='1.0.19';
+hub.version='1.0.20';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -8607,7 +8607,7 @@ document.addEventListener('error',hub.fallback,true);
             const bagEl = bagPanelEl?.isConnected ? bagPanelEl : (bagPanelEl = document.getElementById("bag-panel"))
             const zoneEl = zonePanelEl?.isConnected ? zonePanelEl : (zonePanelEl = document.getElementById("zone-panel"))
             const panelShown = (el) => !!(el?.isConnected && !el.hidden && el.children.length > 0 && win.getComputedStyle?.(el)?.display !== "none")
-            return panelShown(bagEl) || panelShown(zoneEl)
+            return panelShown(bagEl) || panelShown(zoneEl) || !!colEl.querySelector("#fr-side-edit")
         }
 
         const BERRY_BUFF_BADGES = {
@@ -10360,7 +10360,11 @@ document.addEventListener('error',hub.fallback,true);
                 else range=id
                 paint()
             })
-            return {boss(t,s,f){
+            return {sideRates(s,t){
+                if(!book||key!=="fr3.rotom.stats.v1."+JSON.stringify([s.trainer.id,s.trainer.since]))return null
+                const m=Math.floor(t/minute)
+                return Object.keys(book.mins).filter(x=>+x>m-60&&+x<=m).reduce((a,x)=>plus(a,book.mins[x]),zero())
+            },boss(t,s,f){
               if(s&&book?.boss?.key!==journal.bossKey?.(s,f))return null
               return journal.speed?.(book?.boss,t)
             },sample(S,t){try{update(S,t)}catch{el.textContent="本地统计读取失败，游戏存档未改动。";book=null}},paint,setLeft(v){remaining=v}}
@@ -12236,7 +12240,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
  if(plan.dex&&plan.dex!=="auto")save.buffs.dex=plan.dex==="off"?null:{key:"enigma-berry",until:Infinity}
  const rows=[]
  for(const [ch,chapter] of r.CHAPTERS.entries()){
-  if(chapter.league)continue
+  if(chapter.league||(plan.side&&ch!==cur))continue
   n.S.adv.chapter=ch
   const reg=r.regionOf(ch),den=mode==="auto"?actualDen(reg):mode==="star"||mode==="off"?2048/(done.has(reg.key)?2:1)/(mode==="star"?2:1):+mode
   const idx=targets(den)[Math.max(0,rank)]??null
@@ -12856,6 +12860,46 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             [data-frfold] .zone-head{cursor:pointer;gap:5px}
             [data-frfold] .zone-head:after{content:"▾";margin-left:auto}
             [data-frfold].folded .zone-head:after{content:"▸"}
+            #screen-adventure>.zone-panel:has(>#fr-side-edit){min-width:0;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-width:thin}
+            #screen-adventure>.zone-panel>[data-fr-off]{display:none!important}
+            #screen-adventure>.zone-panel>:is(#fr-side-edit,.fr-side-widget,#fr-catch){min-width:0;max-width:100%;flex:0 0 auto;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+            #fr-side-edit{order:-100;position:sticky;top:0;z-index:5;padding:6px 9px;border:1px solid var(--line,#34445a);border-radius:12px;background:var(--panel,#182439);color:var(--text,#eff6ff)}
+            #fr-side-edit :is(header,footer,label,.fr-edit-row),.fr-side-widget .zone-head,.fr-side-data{display:flex;align-items:center;gap:5px}
+            #fr-side-edit :is(header,footer),.fr-side-data{justify-content:space-between;flex-wrap:wrap}
+            #fr-side-edit header b{font-size:13px}
+            #fr-side-edit button,.fr-side-widget button{font:inherit;color:inherit;cursor:pointer;min-height:30px;min-width:30px;padding:4px 7px;border:1px solid var(--line,#35455e);background:var(--panel-2,#23334b);border-radius:8px;touch-action:manipulation}
+            #fr-side-edit button:disabled{opacity:.3;cursor:default}
+            #fr-side-edit button:not(:disabled):hover,.fr-side-widget button:hover{border-color:var(--green,#66dbbf)}
+            #fr-side-edit [aria-expanded=true],.fr-side-widget button{color:var(--green,#71d6ba)}
+            #fr-side-prefs{margin-top:6px;max-height:min(52vh,440px);max-height:min(52dvh,440px);overflow:auto;overscroll-behavior:contain}
+            #fr-side-prefs[hidden]{display:none!important}
+            #fr-side-edit .fr-edit-row{padding:4px 0;border-top:1px solid var(--line,#34445a)}
+            #fr-side-edit label{flex:1;min-width:0;cursor:pointer;min-height:30px}
+            #fr-side-edit input{accent-color:var(--green,#71d6ba);width:16px;height:16px;flex:none;margin:0}
+            #fr-side-edit footer{padding:5px 0}
+            .fr-side-widget .zone-head{flex-wrap:wrap}
+            .fr-side-widget .zone-head b{font-size:14px}
+            .fr-side-widget .zone-head small{margin-left:auto;font-size:12px;color:var(--green,#71d6ba);font-variant-numeric:tabular-nums}
+            #fr-side-shiny .zone-head small{color:var(--purple,#cdabff);font-weight:700}
+            .fr-side-widget .fr-side-body{display:grid;gap:6px;font-variant-numeric:tabular-nums}
+            .fr-side-widget .fr-side-data{border-radius:8px;background:var(--panel-2,#23334b);padding:6px 8px}
+            .fr-side-widget .fr-side-line{display:flex;align-items:center;gap:6px}
+            .fr-side-widget .fr-side-line img{max-width:34px;image-rendering:pixelated}
+            .fr-side-widget .fr-side-note{font-size:12px;color:var(--text-2,#bccde5)}
+            .fr-side-widget .fr-side-warn{color:var(--orange,#ffb77b)}
+            .fr-side-widget button{width:100%;margin-top:7px}
+            @media(pointer:coarse),(max-width:760px){
+              #fr-side-edit button,.fr-side-widget button,#fr-side-edit label{min-height:40px;min-width:38px}
+              #fr-side-edit{position:static}
+            }
+            #fr-catch .zone-head b,.fr-side-widget .zone-head b{font-size:15px}
+            #fr-side-edit footer button{flex:1 1 auto}
+            #fr-side-edit [data-shift]{font:600 16px system-ui}
+            #screen-adventure>.zone-panel:has(>#fr-side-edit)>:is(#bag-panel,#zone-panel){flex:0 0 auto;min-width:0}
+            #screen-adventure>.zone-panel:has(>#fr-side-edit)>#zone-panel:not(.folded):has(.zone-scroll){max-height:none;min-height:0}
+            #screen-adventure>.zone-panel:has(>#fr-side-edit)>#zone-panel .zone-scroll{max-height:280px;overflow-y:auto}
+            #screen-adventure>.zone-panel:has(>#fr-side-edit)>#pkc-side-panel:not(.folded){flex:0 0 auto;min-height:0}
+            #screen-adventure>.zone-panel:has(>#fr-side-edit)>#pkc-side-panel .zone-scroll{max-height:280px;overflow-y:auto}
             #fr-catch{font-size:12px;line-height:1.55}
             #fr-catch .zone-head{display:flex;align-items:center}
             #fr-catch small{font-size:11px;opacity:.82;overflow-wrap:anywhere}
@@ -12882,11 +12926,149 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           document.head.appendChild(style);
           const card=document.createElement("section");
           card.id="fr-catch";card.dataset.frfold="capture";
-          card.innerHTML='<div class="zone-box"><div class="zone-head"><b>捕获预期</b><small data-head></small></div><div><div class="fr-row"><button type="button" data-list-toggle aria-controls="fr-catch-list" aria-expanded="false">展开列表</button><button type="button" data-options>管理</button></div><div data-prefs hidden></div><select data-route aria-label="查看路段"></select><small data-sub></small><div data-detail></div><div id="fr-catch-list" class="fr-list" data-list></div><small data-foot></small></div></div>';
+          card.innerHTML='<div class="zone-box"><div class="zone-head"><b>捕获预期</b><small data-head></small></div><div><div class="fr-row"><button type="button" data-list-toggle aria-controls="fr-catch-list" aria-expanded="false">展开列表</button></div><select data-route aria-label="查看路段"></select><small data-sub></small><div data-detail></div><div id="fr-catch-list" class="fr-list" data-list></div><small data-foot></small></div></div>';
           const el=k=>card.querySelector('[data-'+k+']');
           const folds=prefs.sideFold??={},hidden=prefs.frHidden??={};
-          const modules={'level-eta':'距满级时间','route-drops':'本轮道具',side:'任务与缺图'};
-          el("prefs").innerHTML='<div class="fr-row"><button type="button" data-fold>折叠右栏其他组件</button><button type="button" data-unfold>展开右栏其他组件</button></div>'+Object.entries(modules).map(([k,label])=>'<label><input type="checkbox" data-pref="'+k+'" '+(hidden[k]?'':'checked')+'>'+label+'</label>').join(' ');
+          const labels={shiny:'闪光预测',capture:'捕获预期',stats:'挂机速览',trade:'交易进度','level-eta':'距满级时间','route-drops':'本轮道具',bag:'背包道具',zone:'区域图鉴',side:'任务与缺图'}
+          const defaults=Object.keys(labels),optional=['stats','trade']
+          const validOrder=list=>[...new Set([...(Array.isArray(list)?list:[]).filter(k=>defaults.includes(k)),...defaults])]
+          let order=validOrder(prefs.frSideOrder)
+          for(const k of optional)hidden[k]??=true
+          const edit=document.createElement('section')
+          edit.id='fr-side-edit'
+          edit.innerHTML='<header><b>右侧栏</b><button type="button" aria-controls="fr-side-prefs" aria-expanded="false">编辑</button></header><div id="fr-side-prefs" hidden></div>'
+          const toggle=edit.querySelector('button'),settings=edit.lastElementChild
+          function drawEditor(){
+            settings.innerHTML=order.map((k,i)=>'<div class="fr-edit-row"><label><input type="checkbox" data-show="'+k+'" '+(hidden[k]?'':'checked')+'>'+labels[k]+'</label>'+
+              [-1,1].map(d=>'<button type="button" data-key="'+k+'" data-shift="'+d+'" aria-label="'+(d<0?'上移':'下移')+labels[k]+'" '+(!order[i+d]?'disabled':'')+'>'+(d<0?'↑':'↓')+'</button>').join('')+'</div>').join('')+
+              '<footer><button type="button" data-collapse>折叠插件卡片</button><button type="button" data-expand>展开插件卡片</button><button type="button" data-reset-side>恢复默认</button></footer>'
+          }
+          function editing(on){
+            if(on)drawEditor()
+            settings.hidden=!on
+            toggle.textContent=on?'完成':'编辑'
+            toggle.setAttribute('aria-expanded',String(on))
+            if(on)edit.scrollIntoView({block:'nearest',inline:'nearest'})
+          }
+          toggle.onclick=()=>editing(settings.hidden)
+          edit.onkeydown=e=>{if(e.key==='Escape'&&!settings.hidden){e.stopPropagation();editing(false);toggle.focus()}}
+          function commitSide(){
+            prefs.frSideOrder=order.slice()
+            savePrefs(prefs)
+            safe()
+          }
+          settings.onchange=e=>{
+            const k=e.target.dataset.show
+            if(!defaults.includes(k))return
+            hidden[k]=!e.target.checked
+            commitSide()
+          }
+          settings.onclick=e=>{
+            const b=e.target.closest('button')
+            if(!b||b.disabled)return
+            if(b.hasAttribute('data-collapse')||b.hasAttribute('data-expand')){
+              const folded=b.hasAttribute('data-collapse')
+              for(const id of defaults){
+                if(id==='zone'||id==='bag')continue
+                const panel=widgets[id]||edit.parentNode.querySelector(':scope > '+selectors[id])
+                const head=panel?.querySelector('.zone-head.foldable')
+                if(head&&head.getAttribute('aria-expanded')===String(folded))head.click()
+                folds[id]=folded
+              }
+              commitSide();return
+            }
+            const k=b.dataset.key,i=order.indexOf(k),j=i+Number(b.dataset.shift)
+            if(b.hasAttribute('data-reset-side')){
+              order=defaults.slice()
+              for(const key of defaults){
+                hidden[key]=optional.includes(key)
+                if(key!=='zone'&&key!=='bag')folds[key]=key==='level-eta'||key==='route-drops'
+              }
+              const side=edit.parentNode.querySelector('#pkc-side-panel')
+              if(side)bindFoldHead(side,'side',folds,prefs,savePrefs)
+            }else if(i>=0&&order[j]){
+              ;[order[i],order[j]]=[order[j],order[i]]
+            }else return
+            const y=settings.scrollTop
+            commitSide();drawEditor();settings.scrollTop=k?y:0
+            const moved=settings.querySelector('[data-show="'+k+'"]')
+            if(moved){
+              moved.focus({preventScroll:true})
+              moved.scrollIntoView({block:'nearest'})
+            }
+          }
+          const widgets={capture:card}
+          for(const k of ['shiny','stats','trade']){
+            const section=widgets[k]=document.createElement('section')
+            section.id='fr-side-'+k;section.className='fr-side-widget';section.dataset.frfold=k
+            section.innerHTML='<div class="zone-box"><div class="zone-head"><b>'+labels[k]+'</b><small></small></div><div><div class="fr-side-body"></div><button type="button">'+({shiny:'查看全部路线',stats:'查看挂机统计',trade:'打开交易助手'})[k]+' ↗</button></div></div>'
+            section.querySelector('button').onclick=()=>{selectTab('tab-'+k);if(!isOpen)setOpen(true)}
+          }
+          const selectors={bag:'#bag-panel',zone:'#zone-panel',side:'#pkc-side-panel','level-eta':'[data-pcopt="level-eta"]','route-drops':'[data-pcopt="route-drops"]'}
+          function renderWidget(k,title,html){
+            const node=widgets[k],head=node.querySelector('small'),body=node.querySelector('.fr-side-body')
+            if(head.textContent!==title)head.textContent=title
+            if(body._last!==html){body._last=html;body.innerHTML=html}
+          }
+          const line=(a,b)=>'<div class="fr-side-data"><span>'+a+'</span><b>'+b+'</b></div>'
+          const hint=s=>'<div class="fr-side-note">'+esc(s)+'</div>'
+          const warn=s=>'<div class="fr-side-warn">'+esc(s)+'</div>'
+          let predKey='',pred=null,tradeSource=null,tradeMinute=-1,orders=[]
+          function renderSide(s,now){
+            if(document.hidden||!edit.closest('#screen-adventure.active'))return
+            const a=s?.adv
+            if(!a||s?.trainer?.since==null||s.trainer.id==null){
+              for(const k of ['shiny','stats','trade'])if(!hidden[k])renderWidget(k,'等待存档','')
+              predKey='';tradeSource=null;return
+            }
+            const recent=journal.sideRates(s,now)
+            if(!hidden.stats){
+              const rates=recent?.[8]>=60000
+              const per=i=>rates?num(recent[i]*3600000/recent[8]):'—'
+              renderWidget('stats',rates?'近 60 分钟':'采样中',line('收入 / 时',per(0)+' ₽')+line('战斗 / 时',per(1))+line('捕获 / 时',per(3))+
+                hint(rates?'按有效采样时间折算':'有效采样满 1 分钟后显示'))
+            }
+            if(!hidden.trade){
+              try{
+                if(s!==tradeSource||tradeMinute!==Math.floor(now/60000)){
+                  orders=tradeSnapshot(s,now).orders;tradeSource=s;tradeMinute=Math.floor(now/60000)
+                }
+                const wins=orders.filter(x=>x.kind==='yes').sort((a,b)=>a.at-b.at),first=wins[0]
+                renderWidget('trade',orders.length+' 笔挂单',orders.length?
+                  line('预计成交',wins.length+' 笔')+line('预计退回',orders.filter(x=>x.kind==='expire'||x.kind==='cap').length+' 笔')+
+                  (first?hint('最早成交 · '+monName(first.id)+' → '+(first.want?monName(first.want):'神秘闪光')+' · '+(first.at>now?bossTime((first.at-now)/60000)+'后':'等待结算')):'')+
+                  (orders.some(x=>x.kind==='na')?hint('部分订单暂无法判定'):''):hint('目前没有挂单'))
+              }catch{renderWidget('trade','等待更新',hint('暂时无法读取挂单'))}
+            }
+            if(hidden.shiny)return
+            try{
+              const node=a.nodes?.[a.node],b=a.battle
+              const key=JSON.stringify([owner,s.wildN,a.chapter,a.node,node?.name,Math.floor(now/60000),s.link?.side,Object.keys(s.dex||{}).length,
+                ['shiny','rare','dex','capture'].map(f=>s.buffs?.[f]?.until>now?s.buffs[f]:null),a.capture,b?.wk,b?.enemies?.find(x=>x.shiny)?.uid])
+              if(key!==predKey){
+                pred=forecastMaps(s,'auto',0,now,{side:true})
+                predKey=key
+              }
+              const m=pred.meta,v=m.realLeft
+              const special=a.event||a.zone||a.tower||a.league||b?.roam||b?.megaRaid||b?.event||b?.raid||node?.event||node?.megaRaid||node?.way||node?.phenom
+              const row=!special&&node?.type==='wild'&&pred.rows.find(x=>x.current&&x.name===node.name&&!x.closed)
+              const eta=v&&recent?.[4]>0&&recent[8]>=60000?bossTime(v*recent[8]/recent[4]/60000):''
+              const gap=x=>x==null?'超范围':num(x-m.start+1)
+              let html=line('普通野遇 · 1/'+m.liveDen,eta?'约 '+eta:v?'#'+m.real:'5 万次内无闪')
+              if(m.battle)html+=warn('当前异色 · '+m.battle)
+              if(special)html+=hint('特殊遭遇不计入普通野遇预测')
+              else if(row?.ids?.length){
+                html+=hint('若出闪时位于 '+hub.routeLabel(row.name))+'<div class="fr-side-line">'+hub.icon(row.ids[0],true)+'<b>'+esc(row.label)+'</b></div>'+
+                  line('投球 ×'+m.currentCap,esc(row.result))+hint(row.detail)
+              }else if(v)html+=hint('进入普通路段后显示该路段的闪光候选')
+              html+=hint('无果 '+gap(m.noStar)+' · 星桃果 '+gap(m.star)+' 次')
+              if(m.active.length)html+=hint('加成到期 · '+m.active.join(' / '))
+              if(m.warning)html+=warn(m.warning)
+              if(b?.kind==='wild'&&b.wk+1===s.wildN)html+=hint('本场未结算，序号可能回退')
+              html+=hint('按当前加成估算，含目标次'+(gameAsset()?.pathname.endsWith('/app.4fd8e4e847.js')?'':' · 此版本待核对'))
+              renderWidget('shiny',v===1?'下一次出闪':v?'还差 '+num(v)+' 次':'暂无命中',html)
+            }catch(e){renderWidget('shiny','暂停预测',hint(e.message))}
+          }
           const pct=v=>v>0&&v<.0001?(100*v).toPrecision(2)+'%':+(100*v).toFixed(2)+'%';
           const num=v=>Math.round(v).toLocaleString('zh-CN');
           const put=(k,str)=>{const e=el(k);if(e._last!==str){e._last=str;e.innerHTML=str}};
@@ -12920,19 +13102,21 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           function mount(){
             const panel=document.querySelector('#screen-adventure > .zone-panel');
             if(!panel)return false;
-            if(card.parentNode!==panel)panel.insertBefore(card,panel.querySelector(':scope > #bag-panel')||null);
-            bindFoldHead(card,'capture',folds,prefs,savePrefs);
-            for(const k of Object.keys(modules)){
-              const x=panel.querySelector(k==='side'?'#pkc-side-panel':'[data-pcopt="'+k+'"]');
-              if(!x)continue;
-              if(k!=='side'){
-                x.dataset.frfold=k;
-                if(folds[k]===undefined)folds[k]=true;
-                bindFoldHead(x,k,folds,prefs,savePrefs);
+            if(edit.parentNode!==panel)panel.prepend(edit)
+            for(const [i,k] of order.entries()){
+              const x=widgets[k]||panel.querySelector(':scope > '+selectors[k])
+              if(!x)continue
+              if(x.parentNode!==panel)panel.append(x)
+              if(x.style.order!==String(i))x.style.order=String(i)
+              x.toggleAttribute('data-fr-off',!!hidden[k])
+              if(['bag','zone','side'].includes(k))continue
+              if(k==='level-eta'||k==='route-drops'){
+                x.dataset.frfold=k
+                if(folds[k]===undefined)folds[k]=true
               }
-              if(x.style.display!==(hidden[k]?'none':''))x.style.display=hidden[k]?'none':'';
+              bindFoldHead(x,k,folds,prefs,savePrefs)
             }
-            return true;
+            return true
           }
           function bossBadge(f){
             const zone=document.getElementById('zone-panel')
@@ -12994,18 +13178,20 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           }
           function runScan(){
             clearTimeout(scanTimer);scanTimer=0;
-            if(!card.isConnected||card.classList.contains('folded')||document.hidden)return;
+            if(hidden.capture||!card.isConnected||card.classList.contains('folded')||document.hidden)return;
             try{updateShiny()}catch{say('foot','闪光计算异常，等待重新读取路段')}
           }
           function tick(){
             const s=getLatestParsedSave(),now=Date.now();
             if(s?.trainer&&s.adv)observe(s,now);
             if(!mount())return;
+            renderSide(s,now)
             const a=s?.adv;
             const empty=msg=>{clearTimeout(scanTimer);scan=null;stamp='';result=null;put('list','');if(!boss){put('detail','');say('head','')}put('route','');say('foot','');say('sub',msg)};
             const boss=s?.trainer?bossForecast(s,now):null
             if(boss&&lastMmRaw!==lastRaw)readSync(false)
             bossBadge(boss)
+            if(hidden.capture)return
             el('route').hidden=el('list-toggle').hidden=!!boss
             if(boss){
               empty('')
@@ -13059,7 +13245,6 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           }
           function safe(){try{tick()}catch(e){say('foot','刷新失败 · '+e.message)}}
           el('route').onchange=()=>{chosen=el('route')._names?.[Number(el('route').value)-1]?.name||'';safe()};
-          card.addEventListener('change',e=>{const k=e.target.dataset.pref;if(k){hidden[k]=!e.target.checked;savePrefs(prefs);safe()}});
           card.addEventListener('click',e=>{
             const b=e.target.closest('button');if(!b)return;
             if(b.hasAttribute('data-list-toggle')){
@@ -13082,12 +13267,6 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               target=+b.dataset.idFr||0;scan=null;saveCounts();
             }else if(b.hasAttribute('data-reset')){
               const m=record[JSON.stringify([chapter,route])];if(m)delete m[target];saveCounts();
-            }else if(b.hasAttribute('data-options'))el('prefs').hidden=!el('prefs').hidden;
-            else if(b.hasAttribute('data-fold')||b.hasAttribute('data-unfold')){
-              const value=b.hasAttribute('data-fold');
-              for(const x of card.parentNode.querySelectorAll(':scope > * > .zone-box > .zone-head.foldable')){
-                if(!card.contains(x)&&x.getAttribute('aria-expanded')===String(value))x.click();
-              }
             }
             safe();
           });
@@ -13535,7 +13714,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 1.0.19</small>'
+            title.innerHTML='洛托姆 <small>Suite 1.0.20</small>'
             title.title='拖动标题栏移动面板 · Alt + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -14348,7 +14527,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '1.0.19';
+  const VERSION = '1.0.20';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
