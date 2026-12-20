@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.1.1
+// @version      2.1.2
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.1.1';
+hub.version='2.1.2';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -10191,7 +10191,7 @@ document.addEventListener('error',hub.fallback,true);
           }
         }
         function chaseShell(){return `<div data-chase style="flex:none;background:#153439;border:1px solid #33655f;border-radius:9px;padding:9px;margin:5px 0;line-height:1.6;font-size:12px;white-space:normal">
-          <button type="button" class="dxbtn" style="background:#83e6c6;color:#0c2431;font-weight:700;margin-right:8px">开始追闪</button><b>连续追闪 · 稀有 › 少见 › 常见</b>
+          <button type="button" class="dxbtn" style="background:#83e6c6;color:#0c2431;font-weight:700;margin-right:8px">开始追闪</button><b>稀有 › 少见 › 常见 · 同档优先补闪图</b>
           <small style="display:block">同帧仅选所有形态预计通过的路线，落空也继续。开启自动捕获和异色优先，保持游戏运行。重复可能转糖。</small></div>`}
         function shinyShell(){
             return `<div class="fr3-check"></div><div id="sf-progress"></div>${chaseShell()}
@@ -12749,7 +12749,10 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(why)return finish(why)
             j.frames=s.wildN-j.startN
             if(j.checked!==s){
-              j.checked=s;j.dexCount=Object.keys(s.dex||{}).length
+              j.checked=s
+              const dexKeys=Object.keys(s.dex||{})
+              j.dexCount=dexKeys.length
+              j.registered=new Set(dexKeys.filter(id=>s.dex[id]?.shiny).map(base))
               for(const m of s.mons){
                 if(!m.shiny||!m.uid||j.seen.has(m.uid))continue
                 j.seen.add(m.uid)
@@ -12775,11 +12778,20 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const key=[Math.floor(t/60000),a.unlocked,j.dexCount,...['shiny','capture','dex','rare'].map(k=>s.buffs?.[k]?.until>t?s.buffs[k].key:'')].join('/')
             if(key!==j.scanKey||s.wildN>j.until){
               const {rows}=forecastMaps(s,'auto',-1,t,{chase:true})
-              const owned=new Set(s.mons.filter(m=>m.shiny).map(m=>base(m.id)))
+
               const candidates=rows.filter(r=>!r.locked&&!r.closed&&r.pass===true&&[0,1,2].includes(r.tradeTier)&&r.dist>0&&r.ids.length)
-              const duplicate=r=>+r.ids.some(id=>owned.has(base(id)))
-              candidates.sort((u,v)=>u.idx-v.idx||v.tradeTier-u.tradeTier||duplicate(u)-duplicate(v)||u.first-v.first||u.ch-v.ch)
-              j.targets=candidates;j.scanKey=key;j.until=Math.min(s.wildN+500,candidates[0]?.idx??Infinity)
+              const first=Math.min(...candidates.map(r=>r.idx))
+              j.targets=candidates.filter(r=>r.idx===first)
+              j.sorted=null;j.scanKey=key;j.until=Math.min(s.wildN+500,first)
+            }
+            if(j.sorted!==s){
+              j.sorted=s
+              const owned=new Set(s.mons.filter(m=>m.shiny).map(m=>base(m.id)))
+              for(const r of j.targets){
+                r.missing=r.ids.every(id=>!j.registered.has(base(id))&&!owned.has(base(id)))
+                r.duplicate=r.ids.some(id=>owned.has(base(id)))
+              }
+              j.targets.sort((u,v)=>v.tradeTier-u.tradeTier||v.missing-u.missing||u.duplicate-v.duplicate||u.first-v.first||u.ch-v.ch)
             }
             const next=j.targets[0],left=next?next.idx-s.wildN+1:Infinity
             // Once on the target chapter, count remaining wild nodes from the live cursor.
@@ -12792,7 +12804,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             }
             const aim=next&&(aligned(next)||left>=next.first&&left<=next.end?next:
               left<next.first?j.targets.find(r=>r.idx===next.idx&&(aligned(r)||left>=r.first&&left<=r.end)):null)
-            j.estimate=next?'距可抓候选 '+left+' 遇 · #'+next.idx+' · '+['常见','少见','稀有'][(aim||next).tradeTier]+' '+(aim||next).label:'范围内暂无候选，继续过帧'
+            j.estimate=next?'距可抓候选 '+left+' 遇 · #'+next.idx+((aim||next).missing?' · 补闪图 · ':' · 交易 · ')+['常见','少见','稀有'][(aim||next).tradeTier]+' '+(aim||next).label:'范围内暂无候选，继续过帧'
             const x=j.x
             x.ch=aim?.ch??0;x.reg=aim?.reg||'kanto';x.place=aim?.name||'Route 1'
             const nodes=a.nodes,step=nodes[a.node]
@@ -14231,7 +14243,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.1.1</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.1.2</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -14669,7 +14681,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.1.1';
+  const VERSION = '2.1.2';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
