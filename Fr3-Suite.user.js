@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      1.0.20
+// @version      1.0.21
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、整轮联盟、精英首领多队复核、攻略配队对照、实战记录与图鉴猎人
@@ -28,7 +28,7 @@
 'use strict'
 const hub={};
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='1.0.20';
+hub.version='1.0.21';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -39,18 +39,57 @@ hub.parseUpdate=text=>{
   const i=parts.findIndex((n,k)=>n!==current[k]);
   return {version:m.version,newer:i>=0&&parts[i]>current[i],notes:m.notes};
 };
-hub.fetchUpdate=()=>new Promise((resolve,reject)=>{
-  const fail=()=>reject(Error('暂时无法获取版本，请稍后重试'));
-  if(typeof GM_xmlhttpRequest!=='function')return fail();
-  GM_xmlhttpRequest({method:'GET',url:hub.releaseRoot+'version.json?t='+Date.now(),anonymous:true,nocache:true,timeout:12000,
-    ontimeout:fail,onerror:fail,onabort:fail,onload:r=>{
-      if(r.status!==200||r.finalUrl&&!r.finalUrl.startsWith(hub.releaseRoot))return fail();
-      try{resolve(hub.parseUpdate(r.responseText))}catch{reject(Error('版本文件无效，请稍后重试'))}
-    }});
+hub.compareVersions=(a,b)=>{
+  const x=a.split('.').map(Number),y=b.split('.').map(Number);
+  return x[0]-y[0]||x[1]-y[1]||x[2]-y[2];
+};
+hub.readRelease=(url,api=false)=>new Promise((resolve,reject)=>{
+  const fail=()=>{clearTimeout(timer);reject(Error('无法读取版本信息'))};
+  const timer=setTimeout(fail,9000);
+  const done=body=>{
+    if(typeof body!=='string'||body.length>8192)return fail();
+    clearTimeout(timer);resolve(body);
+  };
+  if(!api&&typeof GM_xmlhttpRequest==='function'){
+    try{
+      GM_xmlhttpRequest({method:'GET',url,anonymous:true,nocache:true,timeout:8500,
+        ontimeout:fail,onerror:fail,onabort:fail,onload:r=>{
+          if(r.status!==200||r.finalUrl&&r.finalUrl.split('?')[0]!==url.split('?')[0])return fail();
+          done(r.responseText);
+        }});
+    }catch{fail()}
+    return;
+  }
+  if(typeof fetch!=='function')return fail();
+  fetch(url,{cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'})
+    .then(r=>{if(!r.ok)throw Error();return r.text()}).then(done,fail);
 });
+hub.fetchUpdate=async manual=>{
+  const stamp='?t='+Date.now();
+  const manifest=hub.readRelease(hub.releaseRoot+'version.json'+stamp).then(hub.parseUpdate);
+  if(!manual)return manifest;
+  const verify=async()=>{
+    let sha='';
+    try{
+      const text=await hub.readRelease('https://api.github.com/repos/LangzeL/PokeCatch-Release/git/ref/heads/main'+stamp,true);
+      const ref=JSON.parse(text);
+      if(ref?.ref==='refs/heads/main'&&ref.object?.type==='commit'&&/^[0-9a-f]{40}$/.test(ref.object.sha))sha=ref.object.sha;
+    }catch{}
+    const base=sha?hub.releaseRoot.replace(/main\/$/,sha+'/'):hub.releaseRoot;
+    const text=await hub.readRelease(base+'Fr3-Suite.meta.js'+stamp);
+    const version=text.match(/^\/\/\s*@version[ \t]+(\S+)\s*$/m)?.[1];
+    return {...hub.parseUpdate(JSON.stringify({version,notes:[]})),sha};
+  };
+  const [entry,meta]=await Promise.allSettled([manifest,verify()]);
+  const a=entry.value,b=meta.value;
+  if(!a&&!b)throw Error('两个版本来源都不可用，请稍后重试。');
+  const best=b&&(!a||hub.compareVersions(b.version,a.version)>=0)?b:a;
+  return {...best,notes:a?.version===best.version?a.notes:[],manual:true,
+    published:a?.version,header:b?.version,sha:best.sha||''};
+};
 hub.mountUpdates=(actions,shell)=>{
   const btn=document.createElement('button');
-  btn.type='button';btn.className='icon-btn';btn.textContent='检查更新';
+  btn.type='button';btn.className='icon-btn';btn.textContent='检查更新';btn.id='fr-check-update';
   actions.prepend(btn);
   const box=document.createElement('section');
   box.setAttribute('aria-label','版本更新');
@@ -59,32 +98,57 @@ hub.mountUpdates=(actions,shell)=>{
   box.innerHTML='<strong role="status"></strong><div style="white-space:pre-line;margin:7px 0 12px"></div><a target="_blank" rel="noopener noreferrer" style="color:#81e4c5;margin-right:14px">立即更新 ↗</a><button type="button" class="icon-btn">关闭</button>';
   shell.append(box);
   const [status,detail,install,close]=box.children;
-  install.href=hub.releaseRoot+'Fr3-Suite.user.js';
-  install.hidden=true;
-  close.onclick=()=>{box.hidden=true;btn.focus()};
+  const script=hub.releaseRoot+'Fr3-Suite.user.js';
+  install.href=script;install.hidden=true;
+  close.onclick=()=>{box.hidden=true;if(busy){epoch++;busy=false;btn.textContent="检查更新"}btn.focus()};
   box.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();close.click()}};
-  let pending=false,manual=false,latest=null;
+  let epoch=0,busy=false;
   function show(m){
-    status.textContent=m.newer?'发现新版本 v'+m.version:'已是最新版本 · v'+hub.version;
-    detail.textContent=m.newer?['当前版本 v'+hub.version,...m.notes.map(n=>'• '+n),'请在油猴确认安装后刷新游戏。使用本地加载器时，请先停用加载器。'].join('\n'):'当前版本无需更新。';
+    const match=m.published===m.header&&!!m.header;
+    const verified=match&&!!m.sha;
+    const older=hub.compareVersions(m.version,hub.version)<0;
+    const lines=['本机 v'+hub.version+' · 云端 v'+m.version];
+    if(m.manual&&!match)lines.push(m.published&&m.header?'版本清单与脚本暂不同步，已取较高版本。':'只有一个来源可用，请稍后再核对。');
+    if(m.manual&&match&&!m.sha)lines.push('暂时无法核对 GitHub 最新提交，缓存可能有延迟。');
+    if(m.newer){
+      status.textContent='发现新版本 v'+m.version;
+      lines.push(...m.notes.map(n=>'• '+n),'请在脚本管理器确认安装，再刷新游戏。若仍显示旧版，请检查是否同时启用了旧脚本或本地加载器。');
+    }else if(older){
+      status.textContent='云端返回了较旧版本';
+      lines.push('请保留当前版本，稍后重试。');
+    }else{
+      status.textContent=verified?'已是最新版本':'暂未发现更高版本';
+      if(verified)lines.push('已核对 GitHub 提交 '+m.sha.slice(0,7)+'。');
+    }
+    detail.textContent=lines.join('\n');
+    install.href=m.sha?hub.releaseRoot.replace(/main\/$/,m.sha+'/')+'Fr3-Suite.user.js':script+'?v='+m.version;
     install.hidden=!m.newer;close.textContent=m.newer?'稍后提醒':'关闭';box.hidden=false;
   }
-  async function check(user){
-    if(user)manual=true;
-    if(pending)return;
-    pending=true;btn.textContent='检查中…';
+  async function check(manual){
+    if(manual&&busy)return;
+    const id=++epoch;
+    if(manual){
+      busy=true;btn.textContent='检查中…';box.hidden=false;
+      status.textContent='正在核对云端版本…';detail.textContent='本机 v'+hub.version;
+      install.hidden=true;close.textContent='关闭';
+    }
+    let result;
     try{
-      latest=await hub.fetchUpdate();
-      if(manual||latest.newer)show(latest);
-    }catch(err){
-      if(manual){status.textContent='检查失败';detail.textContent=err.message;install.hidden=true;close.textContent='关闭';box.hidden=false}
+      result=await hub.fetchUpdate(manual);
+      if(id!==epoch)return;
+      if(manual?!box.hidden:result.newer)show(result);
+    }catch{
+      if(id===epoch&&manual&&!box.hidden){
+        status.textContent='检查失败';detail.textContent='本机 v'+hub.version+'。无法读取云端版本，请检查网络后重试。';
+      }
     }finally{
-      btn.textContent=latest?.newer?'更新 v'+latest.version:'检查更新';
-      btn.classList.toggle('is-ok',!!latest?.newer);
-      pending=false;manual=false;
+      if(id===epoch){
+        busy=false;btn.textContent=result?.newer?'更新 v'+result.version:'检查更新';
+        btn.classList.toggle('is-ok',!!result?.newer);
+      }
     }
   }
-  btn.onclick=()=>latest?.newer?show(latest):check(true);
+  btn.onclick=()=>check(true);
   check(false);
 };
 // End cloud update channel
@@ -13714,7 +13778,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 1.0.20</small>'
+            title.innerHTML='洛托姆 <small>Suite 1.0.21</small>'
             title.title='拖动标题栏移动面板 · Alt + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -14527,7 +14591,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '1.0.20';
+  const VERSION = '1.0.21';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
