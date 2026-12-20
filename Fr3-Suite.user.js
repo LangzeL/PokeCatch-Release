@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      1.0.18
+// @version      1.0.19
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、整轮联盟、精英首领多队复核、攻略配队对照、实战记录与图鉴猎人
@@ -28,7 +28,7 @@
 'use strict'
 const hub={};
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='1.0.18';
+hub.version='1.0.19';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -7225,7 +7225,64 @@ document.addEventListener('error',hub.fallback,true);
     .pkc-tb-mm.is-ok:hover { background: color-mix(in srgb, var(--green, #4cc96a) 24%, #00000040); border-color: var(--green, #4cc96a); }
     :root[data-theme="light"] .pkc-tb-mm.is-ok:hover { background: color-mix(in srgb, var(--green, #167a37) 22%, var(--well, #eef1f6)); border-color: var(--green, #167a37); }
     .pkc-tb-mm:focus-visible, .pkc-tb-ball:focus-visible { outline: 2px solid var(--blue, #63b3ed); outline-offset: 2px; }
-    @media (max-width: 1280px) { #pkc-tb-env { display: none !important; } }
+    #topbar[data-pkc-fit] { min-width:0; justify-content:flex-start; }
+    #topbar[data-pkc-fit] .tb-prof { min-width:138px; }
+    #topbar[data-pkc-fit] .side-wallet,#topbar[data-pkc-fit] .tb-acts,#topbar[data-pkc-fit] .side-money { flex-shrink:0; }
+    #topbar[data-pkc-fit] .side-wallet .side-money { flex:none; }
+    #topbar[data-pkc-fit] .tb-cur:not([hidden]) { display:inline-flex; }
+    #pkc-tb-more,#pkc-tb-details { display:none; }
+    #topbar[data-pkc-fit]:not([data-pkc-fit="full"]) { gap:6px; }
+    #topbar[data-pkc-fit]:not([data-pkc-fit="full"]) :is(.tb-acts,.side-wallet,#pkc-tb-chips) { gap:4px; }
+    #topbar[data-pkc-fit]:not([data-pkc-fit="full"]) :is(.side-money,.tb-online,.tb-save) { padding-inline:6px; }
+    #topbar[data-pkc-fit]:not([data-pkc-fit="full"]) #pkc-tb-ball { margin:0; }
+    #topbar[data-pkc-fit="dense"] :is(.pkc-tb-chip,.pkc-tb-mm,.pkc-tb-mraid) { padding-inline:6px;gap:3px; }
+    #topbar[data-pkc-fit="dense"] #pkc-tb-env { gap:4px; }
+    #topbar[data-pkc-fit="dense"] .tb-prof { gap:5px;padding-inline:2px; }
+    #topbar[data-pkc-fold] #pkc-tb-more {
+      display:inline-flex;position:relative;align-items:center;justify-content:center;flex:none;
+      height:38px;min-width:38px;padding:0 9px;border-radius:11px;border:1px solid var(--line,#40516d);
+      background:var(--panel-2,#1b283e);color:var(--text,#eaf4ff);font:600 13px system-ui;cursor:pointer;touch-action:manipulation
+    }
+    #topbar[data-pkc-fold] #pkc-tb-more[aria-expanded=true] {border-color:#55c9f5;background:color-mix(in srgb,#55c9f5 18%,var(--panel,#182235))}
+    #pkc-tb-more[data-raid]:after {content:"";position:absolute;right:2px;top:2px;width:7px;height:7px;border-radius:50%;background:#ce93ff;box-shadow:0 0 6px #bc69f8}
+    #topbar[data-pkc-fold] #pkc-tb-env {display:none}
+    #topbar[data-pkc-fold] #pkc-tb-env[data-open] {
+      position:fixed;display:grid;top:var(--pkc-y);left:var(--pkc-x);z-index:80;box-sizing:border-box;
+      width:min(360px,calc(100vw - 16px));max-height:calc(100vh - var(--pkc-y) - 12px);
+      max-height:calc(100dvh - var(--pkc-y) - 12px - env(safe-area-inset-bottom,0px));overflow:auto;overscroll-behavior:contain;
+      padding:12px;gap:8px;border:1px solid var(--line,#40516d);border-radius:16px;box-shadow:0 14px 40px #02061766;
+      background:var(--panel,#141e30);color:var(--text,#eaf4ff);grid-template-columns:minmax(0,1fr)
+    }
+    #topbar[data-pkc-fold] #pkc-tb-chips {display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:6px}
+    #topbar[data-pkc-fold] #pkc-tb-env :is(button,.pkc-tb-chip) {height:auto;min-height:40px;white-space:normal;overflow-wrap:anywhere;justify-content:center;padding:6px;line-height:1.45;text-align:center}
+    #topbar[data-pkc-fold] #pkc-tb-env button {min-height:44px;font-size:14px}
+    #topbar[data-pkc-fold] #pkc-tb-details:not(:empty) {display:grid;gap:5px;padding-bottom:8px;border-bottom:1px solid var(--line,#40516d);font:13px/1.5 system-ui;font-variant-numeric:tabular-nums}
+    #pkc-tb-details div {display:flex;gap:8px;justify-content:space-between;overflow-wrap:anywhere}
+    #pkc-tb-details span {color:var(--text-2,#b5c6de)}
+    #topbar:is([data-pkc-fit="tight"],[data-pkc-fit="mini"],[data-pkc-fit="tiny"]) :is(.tb-cur,.tb-online .l,.tb-don .l) {display:none}
+    #topbar:is([data-pkc-fit="tight"],[data-pkc-fit="mini"],[data-pkc-fit="tiny"]) .tb-don {padding:0;width:var(--control-h,38px)}
+    #topbar:is([data-pkc-fit="mini"],[data-pkc-fit="tiny"]) #tb-online,
+    #topbar[data-pkc-fit="tiny"] .side-wallet {display:none}
+    #topbar:is([data-pkc-fit="mini"],[data-pkc-fit="tiny"]) .tb-prof {min-width:46px;padding:0;gap:0}
+    #topbar:is([data-pkc-fit="mini"],[data-pkc-fit="tiny"]) .tb-who {display:none}
+    #topbar:is([data-pkc-fit="mini"],[data-pkc-fit="tiny"]) #pkc-tb-more {padding:0}
+    #topbar[data-pkc-fit="tiny"] .tb-acts {margin-left:auto;gap:2px;flex-wrap:wrap;min-width:0;justify-content:flex-end;flex-shrink:1}
+    #topbar[data-pkc-fit="tiny"] {height:auto;min-height:var(--topbar-h,56px)}
+    #pkc-tb-mraid-tip {min-width:0;box-sizing:border-box;max-width:min(390px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto}
+    html.sleeping #topbar #pkc-tb-more,html.sleeping #topbar #pkc-tb-env {display:none!important}
+    #topbar[data-pkc-fit="brief"] #pkc-tb-env {gap:4px}
+    #topbar[data-pkc-fit="brief"] :is(.pkc-tb-chip,.pkc-tb-mm,.pkc-tb-mraid){padding-inline:6px;gap:3px;height:34px}
+    #topbar[data-pkc-fit="brief"] :is(.tb-don,.tb-online) .l {display:none}
+    #topbar[data-pkc-fit="brief"] .tb-don {padding:0;width:var(--control-h,38px)}
+    #topbar[data-pkc-fit="brief"] [data-pkc-short] {font-size:0}
+    #topbar[data-pkc-fit="brief"] [data-pkc-short]:after {content:attr(data-pkc-short);font-size:12px}
+    #topbar[data-pkc-fit="brief"] [data-pkc-short] .pkc-tb-ic {font-size:13px}
+    #topbar:is([data-pkc-fit="mini"],[data-pkc-fit="tiny"]) {gap:3px;padding-inline:5px}
+    #topbar:is([data-pkc-fit="mini"],[data-pkc-fit="tiny"]) .tb-acts {gap:3px}
+    #topbar[data-pkc-fit="mini"] .side-money {padding-inline:3px;font-size:12px}
+    #topbar[data-pkc-fit="mini"] #pkc-tb-ball {width:38px;height:38px}
+    #topbar[data-pkc-fit="tiny"] .tb-prof {gap:4px}
+
     .pkc-tb-ball { appearance:none; flex:none; width:43px; height:43px; margin-right:6px; padding:0; border:0; border-radius:12px; display:inline-flex; align-items:center; justify-content:center; background:transparent; box-sizing:border-box; cursor:pointer; user-select:none; }
     .pkc-tb-ball-in, .pkc-tb-ball-in > svg { width:100%; height:100%; pointer-events:none; display:block; }
     .pkc-tb-ball-in { filter:drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
@@ -10031,11 +10088,6 @@ document.addEventListener('error',hub.fallback,true);
             el.dataset.asset=name||"-"
             el.style.cssText="flex:none;font-size:12px;line-height:1.55;white-space:normal;color:"+(ok?"var(--muted)":"#ffd483")
             el.textContent=ok?"v0.6.252 · 普通路闪及闪光投球已核对，非闪仅估概率 · "+name:"⚠ "+(name||"未识别游戏包")+" · 游戏包未核对，预测基于 v0.6.252。 "
-            if(url){
-              const link=document.createElement("a")
-              link.href=url.href;link.download=name;link.textContent="下载当前游戏包";link.style.color="#84cfff"
-              el.append(link)
-            }
           }
         }
         function shinyShell(){
@@ -10338,7 +10390,7 @@ document.addEventListener('error',hub.fallback,true);
             const rect = mraidBtn.getBoundingClientRect()
             const tipW = mraidTip.offsetWidth || 300
             const left = Math.max(8, Math.min(rect.left, win.innerWidth - tipW - 8))
-            const top = Math.max(8, rect.bottom + 8)
+            const top = Math.max(8, Math.min(rect.bottom+8,win.innerHeight-mraidTip.offsetHeight-8))
             mraidTip.style.left = `${Math.round(left)}px`
             mraidTip.style.top = `${Math.round(top)}px`
         }
@@ -10388,6 +10440,88 @@ document.addEventListener('error',hub.fallback,true);
         </svg>`
         ballBtn.appendChild(ballIn)
 
+        const moreBtn=document.createElement("button"),barDetails=document.createElement("div")
+        moreBtn.type="button"
+        moreBtn.id="pkc-tb-more"
+        moreBtn.textContent="更多"
+        moreBtn.title="顶栏详情、地图与团战"
+        moreBtn.setAttribute("aria-controls",envBar.id)
+        moreBtn.setAttribute("aria-expanded","false")
+        barDetails.id="pkc-tb-details"
+        envBar.prepend(barDetails)
+        let barHost=null,barFrame=0
+        function positionBarMenu(){
+            const anchor=moreBtn.getBoundingClientRect()
+            const width=envBar.offsetWidth
+            envBar.style.setProperty("--pkc-x",Math.max(8,Math.min(win.innerWidth-width-8,anchor.right-width/2))+"px")
+            envBar.style.setProperty("--pkc-y",Math.ceil(Math.max(anchor.bottom,barHost.getBoundingClientRect().bottom)+5)+"px")
+        }
+        function barMenu(open){
+            envBar.toggleAttribute("data-open",open)
+            moreBtn.setAttribute("aria-expanded",String(open))
+            if(open)positionBarMenu()
+            else hideMraidTip()
+        }
+        moreBtn.onclick=()=>barMenu(!envBar.hasAttribute("data-open"))
+        mraidBtn.addEventListener("click",()=>barMenu(false))
+        const outsideBar=e=>{
+            if(envBar.hasAttribute("data-open")&&!envBar.contains(e.target)&&!moreBtn.contains(e.target))barMenu(false)
+        }
+        document.addEventListener("pointerdown",outsideBar,true)
+        document.addEventListener("focusin",outsideBar,true)
+        document.addEventListener("keydown",e=>{
+            if(e.key==="Escape"&&envBar.hasAttribute("data-open")){barMenu(false);moreBtn.focus();e.stopPropagation()}
+        },true)
+        function fitTopbar(){
+            barFrame=0
+            const bar=barHost,acts=bar?.querySelector(".tb-acts")
+            if(!bar?.isConnected||!acts||!bar.clientWidth)return
+            const styles=win.getComputedStyle(bar)
+            const right=bar.getBoundingClientRect().right-parseFloat(styles.paddingRight)
+            // Measure the actual header, including unlockable currencies and optional controls.
+            for(const mode of ["full","dense","brief","fold","tight","mini","tiny"]){
+                bar.dataset.pkcFit=mode
+                bar.toggleAttribute("data-pkc-fold",!["full","dense","brief"].includes(mode))
+                if(bar.scrollWidth<=bar.clientWidth&&acts.getBoundingClientRect().right<=right+.5)break
+            }
+            const folded=bar.hasAttribute("data-pkc-fold")
+            moreBtn.toggleAttribute("data-raid",!mraidBtn.hidden)
+            moreBtn.setAttribute("aria-label",mraidBtn.hidden?moreBtn.title:moreBtn.title+"，"+mraidBtn.textContent)
+            if(!folded){
+                if(envBar.hasAttribute("data-open"))barMenu(false)
+                if(mraidTip.classList.contains("is-show"))positionMraidTip()
+                return
+            }
+            const details=[]
+            const add=(name,value)=>{if(value)details.push('<div><span>'+esc(name)+'</span><b>'+esc(value)+'</b></div>')}
+            const who=bar.querySelector(".tb-who")
+            if(who)add(bar.querySelector(".side-name")?.textContent||"图鉴",bar.querySelector(".side-dex")?.textContent)
+            for(const el of bar.querySelectorAll(".side-wallet .side-money:not([hidden])")){
+                if(el.offsetWidth)continue
+                const name=({coin:"代币",bp:"对战点数",shard:"碎片"})[el.dataset.cur]||"金币"
+                add(name,el.textContent.trim())
+            }
+            const online=bar.querySelector("#tb-online:not([hidden])")
+            if(online&&!online.offsetWidth)add("在线",online.querySelector("b")?.textContent||online.textContent)
+            const html=details.join("")
+            if(barDetails._last!==html){barDetails._last=html;barDetails.innerHTML=html}
+            if(envBar.hasAttribute("data-open"))positionBarMenu()
+        }
+        function queueBarFit(){if(!barFrame)barFrame=win.requestAnimationFrame(fitTopbar)}
+        const barResize=win.ResizeObserver&&new win.ResizeObserver(queueBarFit)
+        const barChanges=win.MutationObserver&&new win.MutationObserver(records=>{
+            if(records.some(r=>!barDetails.contains(r.target)))queueBarFit()
+        })
+        function observeBar(bar){
+            barHost=bar
+            barResize?.disconnect()
+            barChanges?.disconnect()
+            for(const el of [bar,...bar.children])if(el!==envBar&&el!==moreBtn)barResize?.observe(el)
+            barChanges?.observe(bar,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["hidden","class"]})
+            fitTopbar()
+        }
+        win.addEventListener("resize",queueBarFit,{passive:true})
+        document.fonts?.ready.then(queueBarFit)
         let tbBootObs = null
         function isTopbarMounted() {
             const topbar = document.getElementById("topbar")
@@ -10399,7 +10533,7 @@ document.addEventListener('error',hub.fallback,true);
             const ballOk =
                 !tbActs ||
                 (ballBtn.isConnected && ballBtn.parentNode === tbActs && (tbOnline?.parentNode === tbActs ? ballBtn.nextElementSibling === tbOnline : true))
-            return !!(sideWallet && tbActs && envOk && ballOk)
+            return !!(sideWallet && tbActs && envOk && ballOk && moreBtn.nextElementSibling===ballBtn)
         }
 
         function mountTopbar() {
@@ -10421,7 +10555,9 @@ document.addEventListener('error',hub.fallback,true);
                     tbActs.prepend(ballBtn)
                 }
             }
+            if(tbActs&&moreBtn.nextElementSibling!==ballBtn)ballBtn.before(moreBtn)
             if (isTopbarMounted()) {
+                observeBar(topbar)
                 tbBootObs?.disconnect()
                 tbBootObs = null
                 ensureMapLoopWired()
@@ -10909,6 +11045,7 @@ document.addEventListener('error',hub.fallback,true);
         function syncMapToggleBtn() {
             const on = prefs.fullMap !== false
             mmBtn.textContent = on ? "查看完整地图：开" : "查看完整地图：关"
+            mmBtn.dataset.pkcShort=on?"地图开":"地图关"
             mmBtn.classList.toggle("is-ok", on)
             mmBtn.setAttribute("aria-pressed", String(on))
         }
@@ -11392,6 +11529,9 @@ document.addEventListener('error',hub.fallback,true);
                 `<span class="pkc-tb-chip${lowTide ? " ok" : ""}"><span class="pkc-tb-ic" aria-hidden="true">${lowTide ? "🪨" : "🌊"}</span><span>${lowTide ? "退潮" : "涨潮"}</span></span>`
             ]
             chipsEl.innerHTML = list.join("")
+            const first=chipsEl.firstElementChild
+            first.dataset.pkcShort=phase.zh||String(phase.label||"时段").split("(")[0]
+            first.title=phase.label||phase.zh
         }
 
         function updateTopbarMegaRaid(banner) {
@@ -11417,6 +11557,7 @@ document.addEventListener('error',hub.fallback,true);
             const countSuffix = banner.items.length > 1 ? ` (${banner.items.length})` : ""
             const label = isLive ? `道路天气超级战进行中${countSuffix}` : `${banner.minWait}分钟后 道路天气超级战${countSuffix}`
             mraidBtn.innerHTML = `<span class="pkc-tb-mraid-dot" aria-hidden="true"></span><span>${esc(label)}</span>`
+            mraidBtn.dataset.pkcShort=isLive?"团战中":banner.minWait+"分钟后团战"
             const headTxt = isLive ? "正在进行的道路天气超级战（点击查看排期）" : "30 分钟内即将开始的道路天气超级战（点击查看排期）"
             const rowsHtml = banner.items
                 .map((it) => {
@@ -13394,7 +13535,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 1.0.18</small>'
+            title.innerHTML='洛托姆 <small>Suite 1.0.19</small>'
             title.title='拖动标题栏移动面板 · Alt + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -13405,6 +13546,23 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             foot.innerHTML='<span id="fr-shiny"></span><span id="fr-job"></span><button type="button" class="icon-btn" id="fr-stop" title="停止图鉴、猎捕、区域循环及徽章擦拭">停止任务</button><button type="button" class="icon-btn" id="fr-reset">复位</button><button type="button" id="fr-grip" title="拖动调整尺寸，也可用方向键微调" aria-label="调整面板尺寸"></button>'
             shell.append(foot)
             actions.insertAdjacentHTML("beforeend",'<button type="button" class="icon-btn" id="fr-density"></button><button type="button" aria-label="关闭洛托姆" class="icon-btn" id="fr-close">✕</button>')
+            const packageBtn=document.createElement("button")
+            packageBtn.type="button"
+            packageBtn.id="fr-game-package"
+            packageBtn.className="icon-btn"
+            packageBtn.textContent="下载游戏包"
+            packageBtn.title="下载本页正在使用的游戏脚本 app.*.js"
+            packageBtn.onclick=()=>{
+                const asset=gameAsset()
+                if(!asset)return win.alert("未识别当前游戏包，请等游戏加载完成后再试。")
+                const link=document.createElement("a")
+                link.href=asset.href
+                link.download=asset.pathname.split("/").pop()
+                link.hidden=true
+                root.append(link)
+                try{link.click()}finally{link.remove()}
+            }
+            actions.prepend(packageBtn)
             hub.mountUpdates(actions,shell);
             const find=$("fr-find"),fav=$("fr-fav"),grip=$("fr-grip"),dense=$("fr-density")
             const groups=[['队伍与战斗','fr3','guide','team'],['猎捕','shiny','hunter','dexhunt'],['探索','cond','mega','forms','riddles'],['交易与记录','trade','stats']]
@@ -14190,7 +14348,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '1.0.18';
+  const VERSION = '1.0.19';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
