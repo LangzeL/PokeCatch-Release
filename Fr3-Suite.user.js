@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.0.0
+// @version      2.0.1
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.0.0';
+hub.version='2.0.1';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -10506,7 +10506,8 @@ document.addEventListener('error',hub.fallback,true);
         const envBar = document.createElement("div")
         envBar.className = "pkc-tb-env"
         envBar.id = "pkc-tb-env"
-        envBar.innerHTML = `<div class="pkc-tb-chips" id="pkc-tb-chips"></div><button type="button" class="pkc-tb-mm" id="pkc-tb-mm" title="显示或隐藏完整地图 (Alt+M)"></button><button type="button" class="pkc-tb-mraid" id="pkc-tb-mraid" hidden></button>`
+        const optionLabel=/Mac|iPhone|iPad/i.test(navigator.userAgentData?.platform||navigator.platform||navigator.userAgent||"")?"⌥ Option":"Alt"
+        envBar.innerHTML = `<div class="pkc-tb-chips" id="pkc-tb-chips"></div><button type="button" class="pkc-tb-mm" id="pkc-tb-mm" title="显示或隐藏完整地图 (${optionLabel} + M)"></button><button type="button" class="pkc-tb-mraid" id="pkc-tb-mraid" hidden></button>`
         const chipsEl = envBar.querySelector("#pkc-tb-chips")
         const mmBtn = envBar.querySelector("#pkc-tb-mm")
         const mraidBtn = envBar.querySelector("#pkc-tb-mraid")
@@ -10548,7 +10549,7 @@ document.addEventListener('error',hub.fallback,true);
         ballBtn.type = "button"
         ballBtn.className = "pkc-tb-ball"
         ballBtn.id = "pkc-tb-ball"
-        ballBtn.title = "洛托姆图鉴 (Alt+S)"
+        ballBtn.title = `洛托姆图鉴 (${optionLabel} + S)`
         ballBtn.setAttribute("aria-label", "洛托姆图鉴")
         ballBtn.setAttribute("aria-expanded", "false")
         const ballIn = document.createElement("span")
@@ -10981,14 +10982,31 @@ document.addEventListener('error',hub.fallback,true);
             #fr-trade [data-retry]{display:block;width:100%;margin:9px 0 4px;background:#81e4c5;color:#11283a;min-height:42px;font-weight:700;border:none;border-radius:8px}
             #fr-trade [data-retryinfo]{color:#ffd78c}
             #fr-trade details{margin:8px 0;cursor:pointer}
+            #fr-trade .tr-summary{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:0 0 10px}
+            #fr-trade .tr-summary h3{margin:0}
+            #fr-trade .tr-summary .tr-tools{margin:0;font-size:12px;color:var(--muted)}
+            #fr-trade .tr-summary select{padding:4px 8px}
+            #fr-trade [data-boardstats]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:8px 0 12px}
+            #fr-trade [data-boardstats]>span{background:#19273c;border:1px solid #33455e;padding:7px 10px;border-radius:10px;font-size:12px;color:#b9c9df}
+            #fr-trade [data-boardstats] b{display:block;font-size:19px;font-variant-numeric:tabular-nums;color:#e5efff}
+            #fr-trade [data-boardstats]>span:nth-child(2) b{color:#87ead2}
+            #fr-trade [data-boardstats]>span:last-child b{color:#ffd78c}
+            #fr-trade article[data-kind=yes]{border-left:3px solid #67cfb6;background:linear-gradient(110deg,#163536,#18263c)}
+            #fr-trade article:is([data-kind=expire],[data-kind=cap]){border-left:3px solid #ffc570}
+            #fr-trade article .tr-pair{display:flex;align-items:center;gap:7px;font-weight:600;flex-wrap:wrap;margin-bottom:5px}
+            #fr-trade [data-orders] article .tr-pair img{width:32px;height:32px;image-rendering:pixelated}
             #fr-trade .tr-picks{display:flex;flex-wrap:wrap;gap:6px}
             #fr-trade .tr-picks button{display:inline-flex;align-items:center;gap:5px}
           </style>
-          <h3>我的挂单</h3>
-          <small data-audit></small>
+          <div class="tr-summary"><h3>我的挂单</h3>
           <label class="tr-tools">自动重挂上限<select data-limit><option selected value="1">1 次</option><option value="3">3 次</option><option value="5">5 次</option><option value="10">10 次</option><option value="Infinity">不限次数 · 直到预计成交</option></select></label>
+          </div>
+          <div data-boardstats></div>
+          <small data-audit></small>
+          <details><summary>如何重挂 · 主动撤回不退费</summary>
           <small>先在游戏里从盒子挂一笔指定目标的闪光单，再点预计退回订单上的「自动重挂这单」。只处理选中的一笔。</small>
           <small>主动撤回不退费。确认后请保持前台，预计成交即停。点顶部「停止」可中断。</small>
+          </details>
           <small data-retryinfo role="status"></small>
           <div class="tr-grid" data-orders></div>
           <small>按存档判定，时间为设备当地时间。提前撤回、额度变化或游戏未结算会影响结果。主动撤回不退费。</small>
@@ -11021,7 +11039,7 @@ document.addEventListener('error',hub.fallback,true);
             if(!isOpen||prefs.activeTab!=="tab-trade"||document.hidden)return
             const s=getLatestParsedSave(),now=Date.now()
             field("audit").textContent=hub.reviewText?.()||""
-            if(!s?.trainer||!s.adv||!s.dex){put('rates','等待训练家存档');put('orders','');put('picks','');put('preview','');return}
+            if(!s?.trainer||!s.adv||!s.dex){put('boardstats','');put('rates','等待训练家存档');put('orders','');put('picks','');put('preview','');return}
             const snap=tradeSnapshot(s,now)
 
             put('rule',snap.rounds?'v0.6.29 · 市场'+snap.market.name+'。闪光按需求分轮判定，高需求最迟 30 分钟。自然到期退费，主动撤回不退。':snap.modern?'市场'+snap.market.name+' · 成交按预定判定时段计算，最高 95%。自然到期退费，主动撤回不退。':snap.legacy?'v0.6.27 · 可用次数已扣除挂单占用。':'v0.6.272 · 按挂单日计，可用次数已扣除当天挂单占用。未成交到期退回不扣次数。')
@@ -11050,13 +11068,15 @@ document.addEventListener('error',hub.fallback,true);
             }
             const expiring=snap.orders.filter(o=>o.kind==='expire'&&o.at>now).length
             const yes=snap.orders.filter(o=>o.kind==='yes').sort((a,b)=>a.at-b.at)
+            const back=snap.orders.filter(o=>o.kind==='expire'||o.kind==='cap').length
+            put('boardstats','<span>挂单中<b>'+snap.orders.length+' / 3</b></span><span>预计成交<b>'+yes.length+' 笔</b></span><span>预计退回<b>'+back+' 笔</b></span>')
             const summary='挂单 '+snap.orders.length+'/3 · 预计成交 '+yes.length+' 笔'+(yes.length?' · 最早 '+clock(yes[0].at):'')
             const advice=expiring&&snap.modern?'有 '+expiring+' 笔预计退回，等到期可退手续费。':expiring?'有 '+expiring+' 笔预计退回。急需空位可手动撤回，已付费用不退。':snap.orders.length>=3?'挂单位已满，建议等结算。':'优先看市场可换缺图，再考虑挂单。'
             const status='<p>'+summary+'<br>'+advice+'</p>'
             put('orders',snap.orders.map(o=>{
               const name=id=>o.shiny?label(id):hub.icon(id)+esc(monName(id))
               const left=Math.max(0,Math.ceil((o.at-now)/1000))
-              return `<article data-kind="${o.kind}">${name(o.id)} → ${o.want?name(o.want):'神秘闪光'}<br>
+              return `<article data-kind="${o.kind}"><div class="tr-pair">${name(o.id)} → ${o.want?name(o.want):'神秘闪光'}</div>
                 <b>${o.shiny?'✨ ':''}${o.label}</b>
                 ${o.at?'<small>'+(o.kind==='expire'?'到期 ':'结算 ')+clock(o.at)+' · '+(left?Math.floor(left/60)+' 分 '+left%60+' 秒':'等待游戏处理')+'</small>':''}
                 ${/^world-\d+$/.test(o.key)?'<small>订单 #'+o.key.slice(6)+(o.reason?' · '+o.reason:'')+'</small>':''}
@@ -11276,10 +11296,11 @@ document.addEventListener('error',hub.fallback,true);
                 if (hadFocusInside) ballBtn?.focus?.()
                 return
             }
-            if (e.repeat || !e.altKey || e.ctrlKey || e.metaKey) return
-            const t = e.target
+            if (e.repeat || e.isComposing || e.defaultPrevented || !e.altKey || e.ctrlKey || e.metaKey || e.getModifierState?.("AltGraph") && optionLabel==="Alt") return
+            const t = e.composedPath?.()[0] || e.target
             if (/^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName || "") || t?.isContentEditable) return
-            const k = e.key?.toLowerCase()
+            // Option may produce ß or µ. Match the physical key even when the character changes.
+            const k = e.code==="KeyS" ? "s" : e.code==="KeyM" ? "m" : e.key?.toLowerCase()
             if (k === "s") {
                 e.preventDefault()
                 const next = !isOpen
@@ -13981,6 +14002,8 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #fr-foot{display:flex;align-items:center;border-top:1px solid var(--border);color:var(--muted);flex-wrap:wrap;line-height:1.4;min-width:0}
               #fr-foot #fr-shiny{color:#d9bcff;font-weight:600}
               #fr-foot #fr-job{margin-inline-start:auto}
+              #fr-foot #fr-dash,#fr-foot #fr-eco[aria-pressed=true]{background:#183d38;color:#89f0d0;border-color:#37665f}
+              #hud-shell.fr-phone #fr-foot :is(#fr-dash,#fr-eco){display:none}
               #fr-foot #fr-stop{color:#ffb9ae;border-color:#6f4146}
               #fr-grip{width:20px;height:20px;touch-action:none;cursor:nwse-resize;display:grid;place-items:center;color:#9badc3;background:linear-gradient(135deg,transparent 57%,currentColor 59% 62%,transparent 64% 74%,currentColor 76% 79%,transparent 81%);border:0}
               #hud-shell .panel-body{padding:12px;gap:9px;overflow:auto;overscroll-behavior:contain}
@@ -14069,15 +14092,15 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.0.0</small>'
-            title.title='拖动标题栏移动面板 · Alt + S 开关'
+            title.innerHTML='洛托姆 <small>Suite 2.0.1</small>'
+            title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
             nav.innerHTML='<input id="fr-find" type="search" autocomplete="off" placeholder="功能 / 精灵 / 编号" aria-label="查找功能或输入精灵名后按回车"><button type="button" class="icon-btn" id="fr-fav">☆ 收藏当前页</button>'
             tabs.before(nav);nav.append(tabs)
             tabs.removeAttribute('focusgroup')
             foot.id='fr-foot'
-            foot.innerHTML='<span id="fr-shiny"></span><span id="fr-job"></span><button type="button" class="icon-btn" id="fr-stop" title="停止图鉴、猎捕、区域循环及徽章擦拭">停止任务</button><button type="button" class="icon-btn" id="fr-reset">复位</button><button type="button" id="fr-grip" title="拖动调整尺寸，也可用方向键微调" aria-label="调整面板尺寸"></button>'
+            foot.innerHTML='<span id="fr-shiny"></span><button type="button" class="icon-btn" id="fr-dash">我的仪表盘</button><button type="button" class="icon-btn" id="fr-eco" aria-pressed="false">省电</button><span id="fr-job"></span><button type="button" class="icon-btn" id="fr-stop" title="停止图鉴、猎捕、区域循环及徽章擦拭">停止任务</button><button type="button" class="icon-btn" id="fr-reset">复位</button><button type="button" id="fr-grip" title="拖动调整尺寸，也可用方向键微调" aria-label="调整面板尺寸"></button>'
             shell.append(foot)
             actions.insertAdjacentHTML("beforeend",'<button type="button" class="icon-btn" id="fr-density"></button><button type="button" aria-label="关闭洛托姆" class="icon-btn" id="fr-close">✕</button>')
             const packageBtn=document.createElement("button")
@@ -14164,6 +14187,16 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
                 dense.title='切换为'+dense.textContent+'模式'
             }
             dense.onclick=()=>{prefs.frDense=!prefs.frDense;density();savePrefs(prefs)}
+            function syncEco(){
+                const on=!!prefs.eco,btn=$('fr-eco')
+                btn.textContent=on?'省电已开':'省电未开'
+                btn.setAttribute("aria-pressed",String(on))
+                const checkbox=hub.home.querySelector('[data-pref="eco"]')
+                if(checkbox)checkbox.checked=on
+            }
+            $('fr-dash').onclick=()=>{clear();selectTab('tab-fr3',true);$('panel-tab-fr3').querySelector('.panel-body').scrollTop=0}
+            $('fr-eco').onclick=()=>{prefs.eco=!prefs.eco;savePrefs(prefs);syncEco()}
+            syncEco()
             $('fr-close').onclick=()=>setOpen(false)
             hub.bar()
             $('fr-stop').onclick=()=>{hub.stopAll?.();sync()}
@@ -14263,7 +14296,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               <output data-h="history"></output></details>
               <details><summary>版本 ${hub.version} · 更新与回退</summary>
               <p>攻略站配队、任务管理、耗电优化、刷取与交易对照、可定制侧栏。</p>
-              <div class="fh-line"><a href="https://github.com/LangzeL/PokeCatch-Release/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">完整日志</a><a href="https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/4c179af459cbbe1bcff6e4ae0ed011dcab6f4fae/Fr3-Suite.user.js" target="_blank" rel="noopener noreferrer">安装 2.0.0</a></div><small>回退后可在脚本管理器暂停自动更新。</small></details>`
+              <div class="fh-line"><a href="https://github.com/LangzeL/PokeCatch-Release/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">完整日志</a><a href="https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/2fa0faf5a2b187b0299dba570728e1dca623062b/Fr3-Suite.user.js" target="_blank" rel="noopener noreferrer">安装 2.0.0</a></div><small>回退后可在脚本管理器暂停自动更新。</small></details>`
               home.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>b.dataset.go==='guide'?hub.openGuide():selectTab('tab-'+b.dataset.go))
               home.querySelectorAll('[data-mapto]').forEach(b=>b.onclick=()=>hub.gotoMap?.(b.dataset.mapto))
               hk('stop').onclick=()=>{hub.stopAll?.();hub.render()}
@@ -14294,6 +14327,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               for(const b of home.querySelectorAll('[data-pref]')){
                 b.checked=!!prefs[b.dataset.pref]
                 b.onchange=()=>{prefs[b.dataset.pref]=b.checked;savePrefs(prefs);hub.hideTray?.()
+                  if(b.dataset.pref==="eco")syncEco()
                   if(b.dataset.pref==='sound'&&b.checked)unlockSound()}
               }
               function unlockSound(){try{hub.audio??=new AudioContext();hub.audio.resume().then(()=>hub.beep()).catch(()=>{})}catch{}}
@@ -14392,7 +14426,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
                 if(prefs.activeTab==="tab-fr3")hub.render?.()
                 const text=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value}
                 text('fr-shiny',$('tab-shiny').textContent.replace('闪光预测 · ','下一闪 · '))
-                text('fr-job',hub.retryActive?.()?"交易重挂中":hub.badgeActive?.()?"擦徽章中":hub.dexBusy?.()?'图鉴追踪中':hub.busyRoute?.()?'猎捕或循环中':'Alt + S 开关面板')
+                text('fr-job',hub.retryActive?.()?"交易重挂中":hub.badgeActive?.()?"擦徽章中":hub.dexBusy?.()?'图鉴追踪中':hub.busyRoute?.()?'猎捕或循环中':optionLabel+' + S 开关面板')
             }
             new MutationObserver(pinned).observe(tabs,{subtree:true,attributes:true,attributeFilter:['aria-selected']})
             new MutationObserver(()=>{if(isOpen){clear();sync()}if(phone.matches)mobileMenu(null)}).observe(shell,{attributes:true,attributeFilter:['aria-hidden']})
@@ -14495,7 +14529,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.0.0';
+  const VERSION = '2.0.1';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
