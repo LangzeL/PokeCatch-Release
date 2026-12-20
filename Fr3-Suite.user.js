@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.1.8
+// @version      2.1.9
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.1.8';
+hub.version='2.1.9';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -192,9 +192,37 @@ hub.routeLabel=name=>{
 };
 const pixelKeys={"1": "bulbasaur", "2": "ivysaur", "3": "venusaur", "4": "charmander", "5": "charmeleon", "6": "charizard", "7": "squirtle", "8": "wartortle", "9": "blastoise", "10": "caterpie", "11": "metapod", "12": "butterfree", "13": "weedle", "14": "kakuna", "15": "beedrill", "16": "pidgey", "17": "pidgeotto", "18": "pidgeot", "19": "rattata", "20": "raticate", "21": "spearow", "22": "fearow", "23": "ekans", "24": "arbok", "25": "pikachu", "26": "raichu", "27": "sandshrew", "28": "sandslash", "29": "nidoran-f", "30": "nidorina", "31": "nidoqueen", "32": "nidoran-m", "33": "nidorino", "34": "nidoking", "35": "clefairy", "36": "clefable", "37": "vulpix", "38": "ninetales", "39": "jigglypuff", "40": "wigglytuff", "41": "zubat", "42": "golbat", "43": "oddish", "44": "gloom", "45": "vileplume", "46": "paras", "47": "parasect", "48": "venonat", "49": "venomoth", "50": "diglett", "51": "dugtrio", "52": "meowth", "53": "persian", "54": "psyduck", "55": "golduck", "56": "mankey", "57": "primeape", "58": "growlithe", "59": "arcanine", "60": "poliwag", "61": "poliwhirl", "62": "poliwrath", "63": "abra", "64": "kadabra", "65": "alakazam", "66": "machop", "67": "machoke", "68": "machamp", "69": "bellsprout", "70": "weepinbell", "71": "victreebel", "72": "tentacool", "73": "tentacruel", "74": "geodude", "75": "graveler", "76": "golem", "77": "ponyta", "78": "rapidash", "79": "slowpoke", "80": "slowbro", "81": "magnemite", "82": "magneton", "83": "farfetchd", "84": "doduo", "85": "dodrio", "86": "seel", "87": "dewgong", "88": "grimer", "89": "muk", "90": "shellder", "91": "cloyster", "92": "gastly", "93": "haunter", "94": "gengar", "95": "onix", "96": "drowzee", "97": "hypno", "98": "krabby", "99": "kingler", "100": "voltorb", "101": "electrode", "102": "exeggcute", "103": "exeggutor", "104": "cubone", "105": "marowak", "106": "hitmonlee", "107": "hitmonchan", "108": "lickitung", "109": "koffing", "110": "weezing", "111": "rhyhorn", "112": "rhydon", "113": "chansey", "114": "tangela", "115": "kangaskhan", "116": "horsea", "117": "seadra", "118": "goldeen", "119": "seaking", "120": "staryu", "121": "starmie", "122": "mr-mime", "123": "scyther", "124": "jynx", "125": "electabuzz", "126": "magmar", "127": "pinsir", "128": "tauros", "129": "magikarp", "130": "gyarados", "131": "lapras", "132": "ditto", "133": "eevee", "134": "vaporeon", "135": "jolteon", "136": "flareon", "137": "porygon", "138": "omanyte", "139": "omastar", "140": "kabuto", "141": "kabutops", "142": "aerodactyl", "143": "snorlax", "144": "articuno", "145": "zapdos", "146": "moltres", "147": "dratini", "148": "dragonair", "149": "dragonite", "150": "mewtwo", "151": "mew", "152": "chikorita", "153": "bayleef", "154": "meganium", "155": "cyndaquil", "156": "quilava", "157": "typhlosion", "158": "totodile", "159": "croconaw", "160": "feraligatr", "161": "sentret", "162": "furret", "163": "hoothoot", "164": "noctowl", "165": "ledyba", "166": "ledian", "167": "spinarak", "168": "ariados", "169": "crobat", "170": "chinchou", "171": "lanturn", "172": "pichu", "173": "cleffa", "174": "igglybuff", "175": "togepi", "176": "togetic", "177": "natu", "178": "xatu", "179": "mareep", "180": "flaaffy", "181": "ampharos", "182": "bellossom", "183": "marill", "184": "azumarill", "185": "sudowoodo", "186": "politoed", "187": "hoppip", "188": "skiploom", "189": "jumpluff", "190": "aipom", "191": "sunkern", "192": "sunflora", "193": "yanma", "194": "wooper", "195": "quagsire", "196": "espeon", "197": "umbreon", "198": "murkrow", "199": "slowking", "200": "misdreavus", "201": "unown", "202": "wobbuffet", "203": "girafarig", "204": "pineco", "205": "forretress", "206": "dunsparce", "207": "gligar", "208": "steelix", "209": "snubbull", "210": "granbull", "211": "qwilfish", "212": "scizor", "213": "shuckle", "214": "heracross", "215": "sneasel", "216": "teddiursa", "217": "ursaring", "218": "slugma", "219": "magcargo", "220": "swinub", "221": "piloswine", "222": "corsola", "223": "remoraid", "224": "octillery", "225": "delibird", "226": "mantine", "227": "skarmory", "228": "houndour", "229": "houndoom", "230": "kingdra", "231": "phanpy", "232": "donphan", "233": "porygon2", "234": "stantler", "235": "smeargle", "236": "tyrogue", "237": "hitmontop", "238": "smoochum", "239": "elekid", "240": "magby", "241": "miltank", "242": "blissey", "243": "raikou", "244": "entei", "245": "suicune", "246": "larvitar", "247": "pupitar", "248": "tyranitar", "249": "lugia", "250": "ho-oh", "251": "celebi", "252": "treecko", "253": "grovyle", "254": "sceptile", "255": "torchic", "256": "combusken", "257": "blaziken", "258": "mudkip", "259": "marshtomp", "260": "swampert", "261": "poochyena", "262": "mightyena", "263": "zigzagoon", "264": "linoone", "265": "wurmple", "266": "silcoon", "267": "beautifly", "268": "cascoon", "269": "dustox", "270": "lotad", "271": "lombre", "272": "ludicolo", "273": "seedot", "274": "nuzleaf", "275": "shiftry", "276": "taillow", "277": "swellow", "278": "wingull", "279": "pelipper", "280": "ralts", "281": "kirlia", "282": "gardevoir", "283": "surskit", "284": "masquerain", "285": "shroomish", "286": "breloom", "287": "slakoth", "288": "vigoroth", "289": "slaking", "290": "nincada", "291": "ninjask", "292": "shedinja", "293": "whismur", "294": "loudred", "295": "exploud", "296": "makuhita", "297": "hariyama", "298": "azurill", "299": "nosepass", "300": "skitty", "301": "delcatty", "302": "sableye", "303": "mawile", "304": "aron", "305": "lairon", "306": "aggron", "307": "meditite", "308": "medicham", "309": "electrike", "310": "manectric", "311": "plusle", "312": "minun", "313": "volbeat", "314": "illumise", "315": "roselia", "316": "gulpin", "317": "swalot", "318": "carvanha", "319": "sharpedo", "320": "wailmer", "321": "wailord", "322": "numel", "323": "camerupt", "324": "torkoal", "325": "spoink", "326": "grumpig", "327": "spinda", "328": "trapinch", "329": "vibrava", "330": "flygon", "331": "cacnea", "332": "cacturne", "333": "swablu", "334": "altaria", "335": "zangoose", "336": "seviper", "337": "lunatone", "338": "solrock", "339": "barboach", "340": "whiscash", "341": "corphish", "342": "crawdaunt", "343": "baltoy", "344": "claydol", "345": "lileep", "346": "cradily", "347": "anorith", "348": "armaldo", "349": "feebas", "350": "milotic", "351": "castform", "352": "kecleon", "353": "shuppet", "354": "banette", "355": "duskull", "356": "dusclops", "357": "tropius", "358": "chimecho", "359": "absol", "360": "wynaut", "361": "snorunt", "362": "glalie", "363": "spheal", "364": "sealeo", "365": "walrein", "366": "clamperl", "367": "huntail", "368": "gorebyss", "369": "relicanth", "370": "luvdisc", "371": "bagon", "372": "shelgon", "373": "salamence", "374": "beldum", "375": "metang", "376": "metagross", "377": "regirock", "378": "regice", "379": "registeel", "380": "latias", "381": "latios", "382": "kyogre", "383": "groudon", "384": "rayquaza", "385": "jirachi", "386": "deoxys", "387": "turtwig", "388": "grotle", "389": "torterra", "390": "chimchar", "391": "monferno", "392": "infernape", "393": "piplup", "394": "prinplup", "395": "empoleon", "396": "starly", "397": "staravia", "398": "staraptor", "399": "bidoof", "400": "bibarel", "401": "kricketot", "402": "kricketune", "403": "shinx", "404": "luxio", "405": "luxray", "406": "budew", "407": "roserade", "408": "cranidos", "409": "rampardos", "410": "shieldon", "411": "bastiodon", "412": "burmy", "413": "wormadam", "414": "mothim", "415": "combee", "416": "vespiquen", "417": "pachirisu", "418": "buizel", "419": "floatzel", "420": "cherubi", "421": "cherrim", "422": "shellos", "423": "gastrodon", "424": "ambipom", "425": "drifloon", "426": "drifblim", "427": "buneary", "428": "lopunny", "429": "mismagius", "430": "honchkrow", "431": "glameow", "432": "purugly", "433": "chingling", "434": "stunky", "435": "skuntank", "436": "bronzor", "437": "bronzong", "438": "bonsly", "439": "mime-jr", "440": "happiny", "441": "chatot", "442": "spiritomb", "443": "gible", "444": "gabite", "445": "garchomp", "446": "munchlax", "447": "riolu", "448": "lucario", "449": "hippopotas", "450": "hippowdon", "451": "skorupi", "452": "drapion", "453": "croagunk", "454": "toxicroak", "455": "carnivine", "456": "finneon", "457": "lumineon", "458": "mantyke", "459": "snover", "460": "abomasnow", "461": "weavile", "462": "magnezone", "463": "lickilicky", "464": "rhyperior", "465": "tangrowth", "466": "electivire", "467": "magmortar", "468": "togekiss", "469": "yanmega", "470": "leafeon", "471": "glaceon", "472": "gliscor", "473": "mamoswine", "474": "porygon-z", "475": "gallade", "476": "probopass", "477": "dusknoir", "478": "froslass", "479": "rotom", "480": "uxie", "481": "mesprit", "482": "azelf", "483": "dialga", "484": "palkia", "485": "heatran", "486": "regigigas", "487": "giratina", "488": "cresselia", "489": "phione", "490": "manaphy", "491": "darkrai", "492": "shaymin", "493": "arceus", "494": "victini", "495": "snivy", "496": "servine", "497": "serperior", "498": "tepig", "499": "pignite", "500": "emboar", "501": "oshawott", "502": "dewott", "503": "samurott", "504": "patrat", "505": "watchog", "506": "lillipup", "507": "herdier", "508": "stoutland", "509": "purrloin", "510": "liepard", "511": "pansage", "512": "simisage", "513": "pansear", "514": "simisear", "515": "panpour", "516": "simipour", "517": "munna", "518": "musharna", "519": "pidove", "520": "tranquill", "521": "unfezant", "522": "blitzle", "523": "zebstrika", "524": "roggenrola", "525": "boldore", "526": "gigalith", "527": "woobat", "528": "swoobat", "529": "drilbur", "530": "excadrill", "531": "audino", "532": "timburr", "533": "gurdurr", "534": "conkeldurr", "535": "tympole", "536": "palpitoad", "537": "seismitoad", "538": "throh", "539": "sawk", "540": "sewaddle", "541": "swadloon", "542": "leavanny", "543": "venipede", "544": "whirlipede", "545": "scolipede", "546": "cottonee", "547": "whimsicott", "548": "petilil", "549": "lilligant", "550": "basculin", "551": "sandile", "552": "krokorok", "553": "krookodile", "554": "darumaka", "555": "darmanitan", "556": "maractus", "557": "dwebble", "558": "crustle", "559": "scraggy", "560": "scrafty", "561": "sigilyph", "562": "yamask", "563": "cofagrigus", "564": "tirtouga", "565": "carracosta", "566": "archen", "567": "archeops", "568": "trubbish", "569": "garbodor", "570": "zorua", "571": "zoroark", "572": "minccino", "573": "cinccino", "574": "gothita", "575": "gothorita", "576": "gothitelle", "577": "solosis", "578": "duosion", "579": "reuniclus", "580": "ducklett", "581": "swanna", "582": "vanillite", "583": "vanillish", "584": "vanilluxe", "585": "deerling", "586": "sawsbuck", "587": "emolga", "588": "karrablast", "589": "escavalier", "590": "foongus", "591": "amoonguss", "592": "frillish", "593": "jellicent", "594": "alomomola", "595": "joltik", "596": "galvantula", "597": "ferroseed", "598": "ferrothorn", "599": "klink", "600": "klang", "601": "klinklang", "602": "tynamo", "603": "eelektrik", "604": "eelektross", "605": "elgyem", "606": "beheeyem", "607": "litwick", "608": "lampent", "609": "chandelure", "610": "axew", "611": "fraxure", "612": "haxorus", "613": "cubchoo", "614": "beartic", "615": "cryogonal", "616": "shelmet", "617": "accelgor", "618": "stunfisk", "619": "mienfoo", "620": "mienshao", "621": "druddigon", "622": "golett", "623": "golurk", "624": "pawniard", "625": "bisharp", "626": "bouffalant", "627": "rufflet", "628": "braviary", "629": "vullaby", "630": "mandibuzz", "631": "heatmor", "632": "durant", "633": "deino", "634": "zweilous", "635": "hydreigon", "636": "larvesta", "637": "volcarona", "638": "cobalion", "639": "terrakion", "640": "virizion", "641": "tornadus", "642": "thundurus", "643": "reshiram", "644": "zekrom", "645": "landorus", "646": "kyurem", "647": "keldeo", "648": "meloetta", "649": "genesect", "650": "chespin", "651": "quilladin", "652": "chesnaught", "653": "fennekin", "654": "braixen", "655": "delphox", "656": "froakie", "657": "frogadier", "658": "greninja", "659": "bunnelby", "660": "diggersby", "661": "fletchling", "662": "fletchinder", "663": "talonflame", "664": "scatterbug", "665": "spewpa", "666": "vivillon", "667": "litleo", "668": "pyroar", "669": "flabebe", "670": "floette", "671": "florges", "672": "skiddo", "673": "gogoat", "674": "pancham", "675": "pangoro", "676": "furfrou", "677": "espurr", "678": "meowstic", "679": "honedge", "680": "doublade", "681": "aegislash", "682": "spritzee", "683": "aromatisse", "684": "swirlix", "685": "slurpuff", "686": "inkay", "687": "malamar", "688": "binacle", "689": "barbaracle", "690": "skrelp", "691": "dragalge", "692": "clauncher", "693": "clawitzer", "694": "helioptile", "695": "heliolisk", "696": "tyrunt", "697": "tyrantrum", "698": "amaura", "699": "aurorus", "700": "sylveon", "701": "hawlucha", "702": "dedenne", "703": "carbink", "704": "goomy", "705": "sliggoo", "706": "goodra", "707": "klefki", "708": "phantump", "709": "trevenant", "710": "pumpkaboo", "711": "gourgeist", "712": "bergmite", "713": "avalugg", "714": "noibat", "715": "noivern", "716": "xerneas", "717": "yveltal", "718": "zygarde", "719": "diancie", "720": "hoopa", "721": "volcanion", "17201": "pichu-spiky-eared", "35101": "castform-sunny", "35102": "castform-rainy", "35103": "castform-snowy", "38601": "deoxys-attack", "38602": "deoxys-defense", "38603": "deoxys-speed", "41201": "burmy-sandy", "41202": "burmy-trash", "41301": "wormadam-sandy", "41302": "wormadam-trash", "42101": "cherrim-sunshine", "42201": "shellos-east", "42301": "gastrodon-east", "47901": "rotom-heat", "47902": "rotom-wash", "47903": "rotom-frost", "47904": "rotom-fan", "47905": "rotom-mow", "48701": "giratina-origin", "49201": "shaymin-sky", "49301": "arceus-fire", "49302": "arceus-water", "49303": "arceus-grass", "49304": "arceus-electric", "49305": "arceus-ice", "49306": "arceus-fighting", "49307": "arceus-poison", "49308": "arceus-ground", "49309": "arceus-flying", "49310": "arceus-psychic", "49311": "arceus-bug", "49312": "arceus-rock", "49313": "arceus-ghost", "49314": "arceus-dragon", "49315": "arceus-dark", "49316": "arceus-steel", "49317": "arceus-fairy", "52101": "unfezant-female", "55001": "basculin-blue-striped", "55501": "darmanitan-zen", "58501": "deerling-summer", "58502": "deerling-autumn", "58503": "deerling-winter", "58601": "sawsbuck-summer", "58602": "sawsbuck-autumn", "58603": "sawsbuck-winter", "59201": "frillish-female", "59301": "jellicent-female", "64101": "tornadus-therian", "64201": "thundurus-therian", "64501": "landorus-therian", "64601": "kyurem-black", "64602": "kyurem-white", "64801": "meloetta-pirouette", "64901": "genesect-douse", "64902": "genesect-shock", "64903": "genesect-burn", "64904": "genesect-chill", "66601": "vivillon-archipelago", "66602": "vivillon-continental", "66603": "vivillon-elegant", "66604": "vivillon-fancy", "66605": "vivillon-garden", "66606": "vivillon-high-plains", "66607": "vivillon-icy-snow", "66608": "vivillon-jungle", "66609": "vivillon-marine", "66610": "vivillon-modern", "66611": "vivillon-monsoon", "66612": "vivillon-ocean", "66613": "vivillon-poke-ball", "66614": "vivillon-polar", "66615": "vivillon-river", "66616": "vivillon-sandstorm", "66617": "vivillon-savanna", "66618": "vivillon-sun", "66619": "vivillon-tundra", "66801": "pyroar-female", "66901": "flabebe-yellow", "66902": "flabebe-orange", "66903": "flabebe-blue", "66904": "flabebe-white", "67001": "floette-yellow", "67002": "floette-orange", "67003": "floette-blue", "67004": "floette-white", "67101": "florges-yellow", "67102": "florges-orange", "67103": "florges-blue", "67104": "florges-white", "67601": "furfrou-heart", "67602": "furfrou-star", "67603": "furfrou-diamond", "67604": "furfrou-debutante", "67605": "furfrou-matron", "67606": "furfrou-dandy", "67607": "furfrou-la-reine", "67608": "furfrou-kabuki", "67609": "furfrou-pharaoh", "67801": "meowstic-female", "68101": "aegislash-blade", "70031": "venusaur-mega", "70061": "charizard-mega-x", "70062": "charizard-mega-y", "70091": "blastoise-mega", "70151": "beedrill-mega", "70181": "pidgeot-mega", "70651": "alakazam-mega", "70801": "slowbro-mega", "70941": "gengar-mega", "71001": "pumpkaboo-small", "71002": "pumpkaboo-large", "71003": "pumpkaboo-super", "71101": "gourgeist-small", "71102": "gourgeist-large", "71103": "gourgeist-super", "71151": "kangaskhan-mega", "71271": "pinsir-mega", "71301": "gyarados-mega", "71421": "aerodactyl-mega", "71501": "mewtwo-mega-x", "71502": "mewtwo-mega-y", "71811": "ampharos-mega", "72001": "hoopa-unbound", "72081": "steelix-mega", "72121": "scizor-mega", "72141": "heracross-mega", "72291": "houndoom-mega", "72481": "tyranitar-mega", "72541": "sceptile-mega", "72571": "blaziken-mega", "72601": "swampert-mega", "72821": "gardevoir-mega", "73021": "sableye-mega", "73031": "mawile-mega", "73061": "aggron-mega", "73081": "medicham-mega", "73101": "manectric-mega", "73191": "sharpedo-mega", "73231": "camerupt-mega", "73341": "altaria-mega", "73541": "banette-mega", "73591": "absol-mega", "73621": "glalie-mega", "73731": "salamence-mega", "73761": "metagross-mega", "73801": "latias-mega", "73811": "latios-mega", "73821": "kyogre-primal", "73831": "groudon-primal", "73841": "rayquaza-mega", "74281": "lopunny-mega", "74451": "garchomp-mega", "74481": "lucario-mega", "74601": "abomasnow-mega", "74751": "gallade-mega", "75311": "audino-mega", "77191": "diancie-mega"};
 
-hub.spriteUrl=(id,shiny=false)=>pixelKeys[+id]?'https://raw.githubusercontent.com/msikma/pokesprite/master/pokemon-gen8/'+(shiny?'shiny':'regular')+'/'+encodeURIComponent(pixelKeys[+id])+'.png':'/assets/pokemon/'+Number(id)+'.png';
+// Keep the original game URL for artwork even when a companion script loads a blob.
+hub.preloadedGame=()=>{
+  const own=u=>u.origin===location.origin
+  const bundle=u=>own(u)&&/^\/bundle\/app\.[a-z0-9_-]+\.js$/i.test(u.pathname)
+  if(!Array.from(document.scripts||[]).some(el=>el.src?.startsWith('blob:')&&own(new URL(el.src))))return null
+  const urls=new Set()
+  for(const link of document.querySelectorAll('link[rel="preload"][as="script"][href]')){
+    const u=new URL(link.href,location.href)
+    if(bundle(u))urls.add(u.href)
+  }
+  for(const entry of performance.getEntriesByType?.('resource')||[]){
+    if(!entry.name.includes('/bundle/app.'))continue
+    const u=new URL(entry.name,location.href)
+    if(bundle(u))urls.add(u.href)
+  }
+  return urls.size===1?new URL([...urls][0]):null
+}
+hub.iconRev=()=>{
+  if(hub.rev)return hub.rev
+  if(Date.now()<(hub.iconRetry||0))return ''
+  hub.iconRetry=Date.now()+3000
+  const url=document.querySelector('img[src*="assets/pokemon/"][src*="?i="]')?.src
+  if(url){
+    const u=new URL(url,location.href)
+    if(u.origin===location.origin&&/^\?i=[\w.-]{1,40}$/.test(u.search))hub.rev=u.search
+  }
+  return hub.rev||''
+}
+hub.spriteUrl=(id,shiny=false)=>pixelKeys[+id]?'https://raw.githubusercontent.com/msikma/pokesprite/master/pokemon-gen8/'+(shiny?'shiny':'regular')+'/'+encodeURIComponent(pixelKeys[+id])+'.png':'/assets/pokemon/'+Number(id)+'.png'+hub.iconRev();
 hub.icon=(id,shiny=false)=>'<img alt="" loading="lazy" referrerpolicy="no-referrer" width="34" height="34" style="image-rendering:pixelated;vertical-align:middle;object-fit:contain" data-fr-pixel="'+Number(id)+'" src="'+hub.spriteUrl(id,shiny)+'">';
-hub.fallback=e=>{const img=e.target,id=img?.dataset?.frPixel;if(!id)return;if(img.dataset.tried){img.hidden=true;return}img.dataset.tried='1';img.src='/assets/pokemon/'+Number(id)+'.png'};
+hub.fallback=e=>{const img=e.target,id=img?.dataset?.frPixel;if(!id)return;if(img.dataset.tried){img.hidden=true;return}img.dataset.tried='1';img.src='/assets/pokemon/'+Number(id)+'.png'+hub.iconRev()};
 document.addEventListener('error',hub.fallback,true);
 
 
@@ -576,6 +604,7 @@ document.addEventListener('error',hub.fallback,true);
         try {
             const u = new URL(s, document.baseURI || win.location.href)
             if ((u.protocol !== "http:" && u.protocol !== "https:") || u.origin !== win.location.origin) return ""
+            if(!u.search&&/^\/assets\/pokemon\/(?:shiny\/)?\d+\.png$/.test(u.pathname))u.search=hub.iconRev()
             return u.href.replace(/["\\)]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
         } catch {
             return ""
@@ -3340,9 +3369,10 @@ document.addEventListener('error',hub.fallback,true);
                 if (isMegaRaid && !zT) progressStr += " · 精英 I 胜后 1% 捕获，失败重打"
                 if (histT > zT) progressStr += ` (旧版${histT}/5)`
                 if (zT >= 5) {
-                    if (cx?.caught) progressStr += " · ✦已捕获"
-                    else if (cx?.won || isMegaRaid) progressStr += " · ✦二阶段(1%可捕)"
-                    else progressStr += " · ✦一阶段(待首胜)"
+                    if (rec?.cxf) progressStr += " · ✦分形态已捕获 " + Object.values(rec.cxf).filter(v=>v?.caught).length + " 种"
+                    else if (cx?.caught) progressStr += " · ✦已捕获"
+                    else if (isMegaRaid && !(rec?.mc?.caught || rec?.got?.[1]==="capture")) progressStr += " · 需先完成超级神兽捕获"
+                    else progressStr += " · ✦异色挑战（胜后 1% 捕获，无需额外首胜）"
                 }
                 const row = [reg.zh, formatDexId(zoneId), monName(zoneId), locZh, formatEliteStatus(zT, zUnlocked), progressStr]
                 if (isMegaRaid) megaRaidRows.push(row)
@@ -4379,7 +4409,7 @@ document.addEventListener('error',hub.fallback,true);
                             sub: "✦ 异色首领",
                             ...getMonTierMeta(cId),
                             caughtBefore: ctx.hasShinyDex?.(cId),
-                            condLabel: "常驻（异色直抓）",
+                            condLabel: "异色挑战 · 战胜后投球，无需额外首胜",
                             hasTimeCond: false,
                             activeNow: true,
                             nextStart: 0,
@@ -10179,7 +10209,7 @@ document.addEventListener('error',hub.fallback,true);
             const u=new URL(el.src,location.href)
             if(u.origin===location.origin&&/^\/bundle\/app\.[a-z0-9_-]+\.js$/i.test(u.pathname))return u
           }
-          return null
+          return hub.preloadedGame()
         }
         function checkAsset(){
           const url=gameAsset(),name=url?.pathname.split("/").pop(),ok=name==="app.8dc73ae946.js"||name==="app.3e8639af06.js"||name==="app.4fd8e4e847.js"
@@ -10193,10 +10223,10 @@ document.addEventListener('error',hub.fallback,true);
         function chaseShell(){return `<div data-chase style="flex:none;background:#153439;border:1px solid #33655f;border-radius:9px;padding:9px;margin:5px 0;line-height:1.6;font-size:12px;white-space:normal">
           <button type="button" class="dxbtn" style="background:#83e6c6;color:#0c2431;font-weight:700;margin-right:8px">开始追闪</button><b>稀有 › 少见 › 常见 · 同档优先补闪图</b>
           <label style="display:inline-flex;gap:4px;align-items:center;margin-left:6px;cursor:pointer"><input type="checkbox" data-grass-only checked>只走草</label>
-          <small style="display:block">只走草优先刷开局草丛，仅追首段路闪。关闭可走更远路线。同帧仅选所有形态预计通过的路线，落空也继续。开启自动捕获和异色优先，保持游戏运行。游戏更新自动重载续追，重复可能转糖。</small>
+          <small style="display:block">只走草在野战结束时核对进度，优先刷开局草丛，仅追首段路闪。关闭可走更远路线。同帧仅选所有形态预计通过的路线，落空也继续。开启自动捕获和异色优先，保持游戏运行。游戏更新自动重载续追，重复可能转糖。</small>
           <details><summary style="cursor:pointer;color:#91e4d1">效率诊断 · 分段耗时</summary>
           <div data-chase-times style="font-variant-numeric:tabular-nums">启动追闪后统计，停止后保留本次结果。</div>
-          <div style="opacity:.8">按页面和存档采样估算，投球含动画。插件耗时已包含在各阶段中。</div></details></div>`}
+          <div style="opacity:.8">按页面和存档采样估算，投球含动画。快检仅在只走草时触发，沿用当前倍速。插件耗时已包含在各阶段中。</div></details></div>`}
         function shinyShell(){
             return `<div class="fr3-check"></div><div id="sf-progress"></div>${chaseShell()}
             <div class="pkc-subtabs" id="sf-menu">
@@ -12741,7 +12771,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const avg=j.frames?sec((d.at-j.since)/j.frames):'—'
             const msg='平均每遇 '+avg+' · 野战 '+sec(d.wild)+' · 投球 '+sec(d.ball)+' · 训练家 '+sec(d.trainer)+
               ' · 切图 '+sec(d.map)+' · 重开冷却 '+sec(d.cool)+' · 暂停与弹窗 '+sec(d.pause)+' · 行进及其他 '+sec(d.other)+
-              ' · 插件单次检查 '+(d.calls?(d.cost/d.calls).toFixed(1)+' ms':'—')
+              ' · 结算快检 '+d.edges+' 次 · 插件单次检查 '+(d.calls?(d.cost/d.calls).toFixed(1)+' ms':'—')
             for(const box of chasePanels){
               const el=box.querySelector('[data-chase-times]')
               if(el&&el.textContent!==msg)el.textContent=msg
@@ -12836,6 +12866,43 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             }
             return ''
           }
+          // The game clears the enemy slot on victory. A rerender may also clear it,
+          // so this is only a wakeup. Never infer victory or a frame from the DOM.
+          function watchGrass(j){
+            if(!j.grass||typeof MutationObserver!=='function')return
+            const slot=document.querySelector('#enemy-slot')
+            if(!slot||slot===j.slot)return
+            j.edge?.disconnect()
+            j.slot=slot
+            j.edge=new MutationObserver(changes=>{
+              if(job!==j||!slot.isConnected||document.hidden||slot.querySelector('.enemy')||
+                 !changes.some(c=>Array.from(c.removedNodes).some(n=>n.matches?.('.enemy:not(.fxclone)'))))return
+              if(!document.querySelector('#screen-adventure.active')||document.querySelector('.modal'))return
+              const t=Date.now()
+              if(t-(j.edgeAt||0)<850)return
+              try{
+                const s=read(),a=s?.adv
+                if(chaseGuard(s)||profile(s)!==j.profile||a.pending||a.paused||j.verify||
+                   a.battle&&a.battle.kind!=='wild'||a.battle?.enemies?.some(m=>m.shiny))return
+                // One save can span multiple encounters. Synchronize at a route
+                // boundary or close to a candidate, not on every UI repaint.
+                const run=a.nodes?.slice(a.node,a.node+3)
+                if(!run?.length)return
+                if(a.chapter===0&&run.length===3&&run.every(v=>v?.type==='wild'&&!v.special&&!v.phenom&&!v.roamer&&!v.megaRaid)&&
+                   j.targets?.[0]?.idx-s.wildN>3)return
+                const speed=document.querySelector('#speed-btns button.on[data-speed]:not([disabled])')
+                if(!speed||+speed.dataset.speed!==a.speed||!(a.speed>0)||!speed.getClientRects().length)return
+                j.edgeAt=t
+                speed.click()
+                if(job!==j||document.querySelector('.modal'))return
+                const fresh=read()
+                if(!fresh||fresh===s)return
+                j.diag.edges++
+                poll()
+              }catch{j.edge?.disconnect()}
+            })
+            j.edge.observe(slot,{childList:true})
+          }
           function launchChase(resume=null){
             if(job?.chase)return finish("已手动停止")
             if(job||hub.busyRoute?.())return chaseStatus("请先停止其他任务",false)
@@ -12854,7 +12921,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             }
             j.sampleSince=Date.now();j.samples=[{t:j.sampleSince,n:s.wildN-j.startN}]
             const d=j.diag={at:j.sampleSince,phase:'other',painted:0}
-            for(const k of ['wild','trainer','ball','map','cool','pause','other','calls','cost']){
+            for(const k of ['wild','trainer','ball','map','cool','pause','other','calls','cost','edges']){
               const v=resume?.timing?.[k]
               d[k]=Number.isFinite(v)&&v>=0?v:0
             }
@@ -12962,8 +13029,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               if(t-j.verify>8500)return finish("地图重玩未确认")
               else return
             }
-            if(j.chain&&document.querySelector(".modal"))return render(j,"请先关闭游戏弹窗")
-              const mark=[a.chapter,a.node,s.wildN,a.runs].join('/')
+            const mark=[a.chapter,a.node,s.wildN,a.runs].join('/')
             if(j.mark!==mark){j.mark=mark;j.progressAt=t}
             if(t-j.progressAt>180000){
               j.scanKey=null
@@ -13043,7 +13109,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           }
           function finish(msg){
             if(!job)return
-            const j=job;job=null;clearInterval(timer);j.cards?.disconnect();if(!j.chase)prior=j
+            const j=job;job=null;clearInterval(timer);j.cards?.disconnect();j.edge?.disconnect();if(!j.chase)prior=j
             if(j.chase){
               measure(j,Date.now());diagnostics(j,true)
               try{win.sessionStorage.removeItem(resumeKey)}catch{}
@@ -13242,7 +13308,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const begin=j.chase&&typeof performance!=='undefined'?performance.now():null
             try{
               const s=read(),a=s?.adv,t=Date.now();let x=j.x
-              if(j.chase)measure(j,t)
+              if(j.chase){measure(j,t);if(!j.slot?.isConnected)watchGrass(j)}
               if(!a||profile(s)!==j.profile)return finish("存档或训练家已变化")
               if(hub.busyRoute?.())return finish("其他猎捕或循环已启动")
               if(!Number.isSafeInteger(s.wildN)||s.wildN<0||s.fmt!=null&&s.fmt!==2)return finish("存档格式或野遇序号异常")
@@ -14494,7 +14560,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.1.8</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.1.9</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -14932,7 +14998,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.1.8';
+  const VERSION = '2.1.9';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -15151,7 +15217,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
 
   function bundleUrl() {
     const src = $$('script[src]').map(s => s.src).find(u => /\/bundle\/app\.[a-z0-9_-]+\.js(?:[?#].*)?$/i.test(u));
-    return src || null;
+    return src || hub.preloadedGame()?.href || null;
   }
 
   /**
@@ -21373,9 +21439,9 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     || pickHead();
 
   /** The game's sprite box, so the rows read as native (assets/pokemon/{id}.png). */
-  const sprOf = (id, h = 36) => `<div class="sprbox" style="height:${h}px;width:${h}px;flex:0 0 auto"><img src="assets/pokemon/${id}.png" alt="" data-id="${id}" style="width:100%;height:100%;object-fit:contain"></div>`;
+  const sprOf = (id, h = 36) => `<div class="sprbox" style="height:${h}px;width:${h}px;flex:0 0 auto"><img src="assets/pokemon/${id}.png${hub.iconRev()}" alt="" data-id="${id}" style="width:100%;height:100%;object-fit:contain"></div>`;
   /** The game's team-set button leader sprite (the big offset box, exactly as #team-sets renders it). */
-  const tsLead = m => m ? `<span class="ts-lead"><div class="sprbox" style="height:32px"><img src="assets/pokemon/${m.id}.png" alt="" data-id="${m.id}" data-k="1" style="width:68px;height:56px;transform:translate(0px, 0px)"></div></span>`
+  const tsLead = m => m ? `<span class="ts-lead"><div class="sprbox" style="height:32px"><img src="assets/pokemon/${m.id}.png${hub.iconRev()}" alt="" data-id="${m.id}" data-k="1" style="width:68px;height:56px;transform:translate(0px, 0px)"></div></span>`
     : '<span class="ts-lead ts-none">+</span>';
   const teamSprites = (uids, save) => (uids || []).slice(0, 6).map(uid => {
     const m = monByUid(save, uid);
