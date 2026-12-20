@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.1.5
+// @version      2.1.6
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.1.5';
+hub.version='2.1.6';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -10192,7 +10192,8 @@ document.addEventListener('error',hub.fallback,true);
         }
         function chaseShell(){return `<div data-chase style="flex:none;background:#153439;border:1px solid #33655f;border-radius:9px;padding:9px;margin:5px 0;line-height:1.6;font-size:12px;white-space:normal">
           <button type="button" class="dxbtn" style="background:#83e6c6;color:#0c2431;font-weight:700;margin-right:8px">开始追闪</button><b>稀有 › 少见 › 常见 · 同档优先补闪图</b>
-          <small style="display:block">同帧仅选所有形态预计通过的路线，落空也继续。开启自动捕获和异色优先，保持游戏运行。游戏更新自动重载续追，重复可能转糖。</small></div>`}
+          <label style="display:inline-flex;gap:4px;align-items:center;margin-left:6px;cursor:pointer"><input type="checkbox" data-grass-only checked>只走草</label>
+          <small style="display:block">只走草优先刷开局草丛，仅追首段路闪。关闭可走更远路线。同帧仅选所有形态预计通过的路线，落空也继续。开启自动捕获和异色优先，保持游戏运行。游戏更新自动重载续追，重复可能转糖。</small></div>`}
         function shinyShell(){
             return `<div class="fr3-check"></div><div id="sf-progress"></div>${chaseShell()}
             <div class="pkc-subtabs" id="sf-menu">
@@ -12437,7 +12438,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    if(!row.closed)offset+=raw.wild
    row.end=offset
    rows.push(row)
-   if(plan.chase){row.reg=reg.key;if(row.locked)continue}
+   if(plan.chase){row.reg=reg.key;if(row.locked||plan.grassOnly&&row.first!==1)continue}
    if(row.closed){row.label="当前不可进入";continue}
    if(idx===null){row.label="扫描范围内无命中";continue}
    try{
@@ -12720,8 +12721,28 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           region.onchange=()=>showProgress()
           dx("area").addEventListener("change",()=>{if(!job&&regions[dx("area").value]){region.value=dx("area").value;showProgress()}})
           const chasePanels=Array.from(root.querySelectorAll?.('[data-chase]')||[])
+          const grassControls=chasePanels.map(box=>box.querySelector('[data-grass-only]'))
+          const setGrass=value=>{for(const input of grassControls)input.checked=value}
+          for(const input of grassControls)input.onchange=()=>setGrass(input.checked)
+          function chaseStats(j,t){
+            const elapsed=Math.max(0,t-j.since),seconds=Math.floor(elapsed/1000)
+            const clock=[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(n=>String(n).padStart(2,'0')).join(':')
+            const frames=j.frames||0,rate=elapsed>=1000?(frames*60000/elapsed).toFixed(1):'—'
+            const samples=j.samples
+            if(samples.at(-1)?.n!==frames)samples.push({t,n:frames})
+            while(samples.length>1&&samples[1].t<=t-60000)samples.shift()
+            const recent=t-j.sampleSince>=60000?frames-samples[0].n:'采样中'
+            return clock+' · 平均 '+rate+' 遇/分 · 近60秒 '+recent+' · 训练家 '+j.trainers+' 场 · 切图 '+j.replays+' 次'
+          }
+          function countTrainer(j,a){
+            const b=a.battle
+            if(b?.kind!=='trainer'){j.trainerKey=null;return}
+            const key=[a.chapter,a.runs,a.node,b.trainer].join('/')
+            if(key!==j.trainerKey){j.trainers++;j.trainerKey=key}
+          }
           function chaseStatus(msg,active){
             for(const box of chasePanels){
+              box.querySelector('[data-grass-only]').disabled=active
               box.querySelector('button').textContent=active?'停止追闪':'开始追闪'
               box.querySelector('small').textContent=msg
             }
@@ -12741,8 +12762,8 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           const resumeKey='fr3.chase.gameUpdate.1'
           function rememberChase(j){
             try{
-              const {profile,since,startN,lastN,met,caught,replays,lastHit}=j
-              win.sessionStorage.setItem(resumeKey,JSON.stringify({profile,since,startN,lastN,met,caught,replays,lastHit,at:Date.now()}))
+              const {profile,since,startN,lastN,met,caught,replays,lastHit,grass,trainers,trainerKey}=j
+              win.sessionStorage.setItem(resumeKey,JSON.stringify({profile,since,startN,lastN,met,caught,replays,lastHit,grass,trainers,trainerKey,at:Date.now()}))
               return true
             }catch{return false}
           }
@@ -12798,11 +12819,16 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(why)return chaseStatus(why,false)
             const j=job={chase:true,confirmed:new WeakSet(),profile:profile(s),since:Date.now(),startN:s.wildN,seen:new Set(s.mons.map(m=>m.uid)),
               x:{ch:0,name:"连续追闪"},met:0,caught:0,balls:0,replays:0,tries:0,lastClick:0}
-            j.updateAt=0
+            j.grass=resume?resume.grass!==false:grassControls[0]?.checked!==false
+            setGrass(j.grass)
+            j.trainers=0;j.updateAt=0
             if(resume){
               for(const k of ['since','startN','met','caught','replays','lastHit'])j[k]=resume[k]
               j.updateAt=resume.at;j.resuming=true
+              j.trainers=Number.isSafeInteger(resume.trainers)?resume.trainers:0
+              j.trainerKey=resume.trainerKey
             }
+            j.sampleSince=Date.now();j.samples=[{t:j.sampleSince,n:s.wildN-j.startN}]
             timer=setInterval(poll,300);poll()
           }
           for(const box of chasePanels)box.querySelector('button').onclick=()=>launchChase()
@@ -12833,6 +12859,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const a=s.adv,why=chaseGuard(s)
             if(why)return finish(why)
             j.frames=s.wildN-j.startN
+            countTrainer(j,a)
             if(j.checked!==s){
               j.checked=s
               const dexKeys=Object.keys(s.dex||{})
@@ -12868,11 +12895,14 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               }
               j.resuming=false
             }
-            if(a.pending||b||a.paused){
+            const step=a.nodes?.[a.node]
+            // Ordinary trainer battles have no wild frame. Never reset an active wild encounter.
+            const leaveTrainer=j.grass&&b?.kind==='trainer'&&step?.type==='trainer'&&!b.boss&&!b.league&&!b.tower&&!step.gymTrainer
+            if(a.pending||b&&!leaveTrainer||a.paused){
               j.progressAt=t
               if(j.verify)j.verify=t
               if(j.opened&&document.querySelector('#screen-map.active')){document.querySelector('#tabs [data-screen="adventure"]')?.click();j.opened=false}
-              return render(j,shiny?"遇闪，等待游戏投球":a.paused?"游戏暂停":a.pending?"等待结算":b?"战斗中":"等待关闭弹窗")
+              return render(j,shiny?"遇闪，等待游戏投球":a.paused?"游戏暂停":a.pending?"等待结算":b?.kind==="wild"?"野遇结算中":"战斗中")
             }
             if(!a.nodes?.length||!Number.isInteger(a.node))return render(j,"等待加载")
             if(j.verify){
@@ -12889,9 +12919,9 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             }
             const key=[Math.floor(t/60000),a.unlocked,j.dexCount,...['shiny','capture','dex','rare'].map(k=>s.buffs?.[k]?.until>t?s.buffs[k].key:'')].join('/')
             if(key!==j.scanKey||s.wildN>j.until){
-              const {rows}=forecastMaps(s,'auto',-1,t,{chase:true})
+              const {rows}=forecastMaps(s,'auto',-1,t,{chase:true,grassOnly:j.grass})
 
-              const candidates=rows.filter(r=>!r.locked&&!r.closed&&r.pass===true&&[0,1,2].includes(r.tradeTier)&&r.dist>0&&r.ids.length)
+              const candidates=rows.filter(r=>(!j.grass||r.first===1)&&!r.locked&&!r.closed&&r.pass===true&&[0,1,2].includes(r.tradeTier)&&r.dist>0&&r.ids.length)
               const first=Math.min(...candidates.map(r=>r.idx))
               j.targets=candidates.filter(r=>r.idx===first)
               j.sorted=null;j.scanKey=key;j.until=Math.min(s.wildN+500,first)
@@ -12911,28 +12941,33 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             function aligned(r){
               if(!r||a.chapter!==r.ch)return false
               let n=left
-              for(let i=a.node;i<a.nodes.length;i++)if(a.nodes[i]?.type==='wild'&&!--n)return a.nodes[i].name===r.name
+              for(let i=a.node;i<a.nodes.length;i++){
+                const v=a.nodes[i]
+                if(j.grass&&(v?.type!=='wild'||v.roamer||v.phenom||v.special||v.megaRaid))return false
+                if(v?.type==='wild'&&!--n)return v.name===r.name
+              }
               return false
             }
-            const aim=next&&(aligned(next)||left>=next.first&&left<=next.end?next:
+            // Enter on the last encounter so a random trainer between wild nodes cannot block the target.
+            const aim=j.grass?(left===1?next:null):next&&(aligned(next)||left>=next.first&&left<=next.end?next:
               left<next.first?j.targets.find(r=>r.idx===next.idx&&(aligned(r)||left>=r.first&&left<=r.end)):null)
             j.estimate=next?'距可抓候选 '+left+' 遇 · #'+next.idx+((aim||next).missing?' · 补闪图 · ':' · 交易 · ')+['常见','少见','稀有'][(aim||next).tradeTier]+' '+(aim||next).label:'范围内暂无候选，继续过帧'
             const x=j.x
             x.ch=aim?.ch??0;x.reg=aim?.reg||'kanto';x.place=aim?.name||'Route 1'
-            const nodes=a.nodes,step=nodes[a.node]
+            const safeWild=step?.type==="wild"&&!step.roamer&&!step.phenom&&!step.special&&!step.megaRaid
             let stay=false
             if(a.chapter===x.ch){
               if(aim){
                 stay=aligned(aim)
               }else{
-                stay=step?.type==='wild'&&['Route 1','Route 2'].includes(step.name)
+                stay=j.grass?safeWild&&['Route 1','Route 2'].includes(step.name):step?.type==='wild'&&['Route 1','Route 2'].includes(step.name)
               }
-              if(a.node===0&&!stay)stay=true
+              if(a.node===0&&!stay&&(!j.grass||!['trainer','gym','static'].includes(step?.type)))stay=true
             }
             if(stay){
               j.tries=0
               if(j.opened){document.querySelector('#tabs [data-screen="adventure"]')?.click();j.opened=false}
-              return render(j,aim?'追闪 · '+hub.routeLabel(x.place):'快速过帧')
+              return render(j,aim?'追闪 · '+hub.routeLabel(x.place):j.grass?'只走草':'快速过帧')
             }
             return a.chapter===x.ch?'over':'other'
           }
@@ -12940,7 +12975,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const active=j===job
             strategy.disabled=auto.disabled=region.disabled=!!job
             if(j.chase){
-              const status='已过 '+(j.frames||0)+' 帧 · 观测遇闪 '+j.met+' · 新增 '+j.caught+' 只｜'+msg+(active&&j.estimate?' · '+j.estimate:'')
+              const status=chaseStats(j,Date.now())+'｜已过 '+(j.frames||0)+' 帧 · 观测遇闪 '+j.met+' · 新增 '+j.caught+' 只｜'+msg+(active&&j.estimate?' · '+j.estimate:'')
               if(line.textContent!==status){line.textContent=status;chaseStatus(status,active)}
               tray.hidden=!active
               return
@@ -13203,7 +13238,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               if(pos==="absent")return finish("当前地图没有目标野遇节点，请重查时段")
               if(pos==="going"){j.entered=true;render(j,(j.outOfPool?"目标暂未出现，继续循环原路段":"刷取中")+" · 第 "+(a.node+1)+" 步"+(j.chain&&x.idx>=s.wildN?" · 预计还差 "+(x.idx-s.wildN+1)+" 次野遇":""));return}
               }
-              if(t-j.lastClick<3500)return render(j,"等待下一轮")
+              if(t-j.lastClick<(j.grass?650:3500))return render(j,"等待下一轮")
               if(!j.tries)j.mapAt=t
               if(++j.tries>28)return finish("找不到地图重玩按钮，请检查是否有弹窗")
               const map=document.querySelector("#screen-map.active")
@@ -13222,7 +13257,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               if(!btn){if(!j.rowAt||t-j.rowAt>1300){row.click();j.rowAt=t}return}
               if(read()!==s||j!==job||j.chase&&document.querySelector(".modal"))return
               j.mapWait=Math.min(5000,Math.max(0,t-j.mapAt));j.from=a.chapter;j.oldNode=a.node;j.oldRuns=a.runs;j.verify=t;j.lastClick=t;j.inRoute=false
-              render(j,pos==="over"?"路段已刷完，正在重玩":"正在切换章节")
+              render(j,j.grass&&a.battle?.kind==="trainer"?"退出训练家战":pos==="over"?"路段已刷完，正在重玩":"正在切换章节")
               btn.click()
             }catch(e){finish("停止 · "+e.message)}
           }
@@ -14357,7 +14392,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.1.5</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.1.6</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -14795,7 +14830,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.1.5';
+  const VERSION = '2.1.6';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
