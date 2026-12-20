@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.1.7
+// @version      2.1.8
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.1.7';
+hub.version='2.1.8';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -10193,7 +10193,10 @@ document.addEventListener('error',hub.fallback,true);
         function chaseShell(){return `<div data-chase style="flex:none;background:#153439;border:1px solid #33655f;border-radius:9px;padding:9px;margin:5px 0;line-height:1.6;font-size:12px;white-space:normal">
           <button type="button" class="dxbtn" style="background:#83e6c6;color:#0c2431;font-weight:700;margin-right:8px">开始追闪</button><b>稀有 › 少见 › 常见 · 同档优先补闪图</b>
           <label style="display:inline-flex;gap:4px;align-items:center;margin-left:6px;cursor:pointer"><input type="checkbox" data-grass-only checked>只走草</label>
-          <small style="display:block">只走草优先刷开局草丛，仅追首段路闪。关闭可走更远路线。同帧仅选所有形态预计通过的路线，落空也继续。开启自动捕获和异色优先，保持游戏运行。游戏更新自动重载续追，重复可能转糖。</small></div>`}
+          <small style="display:block">只走草优先刷开局草丛，仅追首段路闪。关闭可走更远路线。同帧仅选所有形态预计通过的路线，落空也继续。开启自动捕获和异色优先，保持游戏运行。游戏更新自动重载续追，重复可能转糖。</small>
+          <details><summary style="cursor:pointer;color:#91e4d1">效率诊断 · 分段耗时</summary>
+          <div data-chase-times style="font-variant-numeric:tabular-nums">启动追闪后统计，停止后保留本次结果。</div>
+          <div style="opacity:.8">按页面和存档采样估算，投球含动画。插件耗时已包含在各阶段中。</div></details></div>`}
         function shinyShell(){
             return `<div class="fr3-check"></div><div id="sf-progress"></div>${chaseShell()}
             <div class="pkc-subtabs" id="sf-menu">
@@ -12724,6 +12727,27 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           const grassControls=chasePanels.map(box=>box.querySelector('[data-grass-only]'))
           const setGrass=value=>{for(const input of grassControls)input.checked=value}
           for(const input of grassControls)input.onchange=()=>setGrass(input.checked)
+          function measure(j,t){
+            const d=j.diag
+            const dt=Math.max(0,t-d.at)
+            d[d.phase]+=dt
+            d.at=t
+          }
+          function diagnostics(j,force=false){
+            const d=j.diag
+            if(!force&&d.at-d.painted<1000)return
+            d.painted=d.at
+            const sec=ms=>(ms/1000).toFixed(1)+' 秒'
+            const avg=j.frames?sec((d.at-j.since)/j.frames):'—'
+            const msg='平均每遇 '+avg+' · 野战 '+sec(d.wild)+' · 投球 '+sec(d.ball)+' · 训练家 '+sec(d.trainer)+
+              ' · 切图 '+sec(d.map)+' · 重开冷却 '+sec(d.cool)+' · 暂停与弹窗 '+sec(d.pause)+' · 行进及其他 '+sec(d.other)+
+              ' · 插件单次检查 '+(d.calls?(d.cost/d.calls).toFixed(1)+' ms':'—')
+            for(const box of chasePanels){
+              const el=box.querySelector('[data-chase-times]')
+              if(el&&el.textContent!==msg)el.textContent=msg
+            }
+            d.text=msg
+          }
           function chaseStats(j,t){
             const elapsed=Math.max(0,t-j.since),seconds=Math.floor(elapsed/1000)
             const clock=[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(n=>String(n).padStart(2,'0')).join(':')
@@ -12763,7 +12787,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           function rememberChase(j){
             try{
               const {profile,since,startN,lastN,met,caught,replays,lastHit,grass,trainers,trainerKey}=j
-              win.sessionStorage.setItem(resumeKey,JSON.stringify({profile,since,startN,lastN,met,caught,replays,lastHit,grass,trainers,trainerKey,at:Date.now()}))
+              win.sessionStorage.setItem(resumeKey,JSON.stringify({profile,since,startN,lastN,met,caught,replays,lastHit,grass,trainers,trainerKey,timing:j.diag,at:Date.now()}))
               return true
             }catch{return false}
           }
@@ -12829,6 +12853,12 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               j.trainerKey=resume.trainerKey
             }
             j.sampleSince=Date.now();j.samples=[{t:j.sampleSince,n:s.wildN-j.startN}]
+            const d=j.diag={at:j.sampleSince,phase:'other',painted:0}
+            for(const k of ['wild','trainer','ball','map','cool','pause','other','calls','cost']){
+              const v=resume?.timing?.[k]
+              d[k]=Number.isFinite(v)&&v>=0?v:0
+            }
+            if(resume)d.other+=Math.max(0,j.sampleSince-(resume.timing?.at||resume.at))
             const host=document.querySelector('#modal-root')
             if(host&&typeof MutationObserver==='function'){
               j.cards=new MutationObserver(()=>{
@@ -12896,6 +12926,9 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const b=a.battle,shiny=b?.kind==='wild'&&b.enemies?.find(m=>m.shiny&&!m.nocatch&&Number.isInteger(m.wk))
             if(shiny&&j.lastHit!==shiny.wk){j.lastHit=shiny.wk;j.met++}
             const modal=document.querySelector('.modal')
+            j.diag.phase=modal||a.paused||a.pending?'pause':
+              document.querySelector('#enemy-slot .enemy.in-ball')?'ball':
+              b?.kind==='trainer'?'trainer':b?.kind==='wild'?'wild':j.verify?'map':'other'
             if(modal){
               j.progressAt=t;j.tries=0
               if(j.verify)j.verify=t
@@ -12929,7 +12962,8 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               if(t-j.verify>8500)return finish("地图重玩未确认")
               else return
             }
-            const mark=[a.chapter,a.node,s.wildN,a.runs].join('/')
+            if(j.chain&&document.querySelector(".modal"))return render(j,"请先关闭游戏弹窗")
+              const mark=[a.chapter,a.node,s.wildN,a.runs].join('/')
             if(j.mark!==mark){j.mark=mark;j.progressAt=t}
             if(t-j.progressAt>180000){
               j.scanKey=null
@@ -13010,7 +13044,10 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           function finish(msg){
             if(!job)return
             const j=job;job=null;clearInterval(timer);j.cards?.disconnect();if(!j.chase)prior=j
-            if(j.chase)try{win.sessionStorage.removeItem(resumeKey)}catch{}
+            if(j.chase){
+              measure(j,Date.now());diagnostics(j,true)
+              try{win.sessionStorage.removeItem(resumeKey)}catch{}
+            }
             render(j,msg,true)
             if(j.opened&&document.querySelector("#screen-map.active"))document.querySelector('#tabs [data-screen="adventure"]')?.click()
             raw="";cache=null
@@ -13072,22 +13109,30 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             return ""
           }
           function queue(j,msg){
-            j.scanning=true;j.gen=null;j.stamp="";j.left=0;j.verify=0
+            j.scanning=true;j.gen=null;j.preview=null;j.stamp="";j.left=0;j.verify=0
             render(j,msg,true)
           }
           function choose(j,s,t){
             const a=s.adv
-            if(a.paused||a.pending||a.battle)return render(j,"等待游戏继续或战斗结算")
+            if(a.paused)return render(j,"游戏已暂停，请继续冒险")
+            if(a.pending)return render(j,"等待事件结算")
             if(!Number.isInteger(a.node)||!a.nodes?.length)return render(j,"等待地图加载")
-            if(!j.gen||j.scanN!==s.wildN){
+            if(!j.gen&&!j.preview){
+              j.scanHour=Math.floor(t/3600000)
               j.scanN=s.wildN
               j.gen=forecastMaps(s,"auto",0,t,{normal:true,chain:true,area:j.chain,query:"",missing:true,cap:"auto",limit:500})
             }
-            let out;const until=performance.now()+12
-            do{out=j.gen.next()}while(!out.done&&performance.now()<until)
-            if(!out.done)return render(j,"查找可捕捉的缺图…")
-            j.gen=null
-            const {rows,start,errors}=out.value,[label,lo,hi]=regions[j.chain]
+            let out=j.preview
+            if(!out){
+              const until=performance.now()+12
+              do{out=j.gen.next()}while(!out.done&&performance.now()<until)
+              if(!out.done)return render(j,"查找可捕捉的缺图…")
+              j.gen=null
+            }
+            j.preview=null
+            const start=s.wildN
+            if(start<j.scanN||start>=j.scanN+500||j.scanHour!==Math.floor(t/3600000))return queue(j,"野遇或时段变化，重新搜索")
+            const {rows,errors}=out.value,[label,lo,hi]=regions[j.chain]
             function reachable(x){
               const distance=x.idx-start+1
               if(x.ch!==a.chapter||locationOf(a,x)!=="going")return distance>=x.first
@@ -13102,11 +13147,13 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             valid.sort((a,b)=>a.idx-b.idx||b.p*b.cap-a.p*a.cap||a.end-b.end)
             const x=valid[0]
             showProgress(s)
+            if(!x&&start!==j.scanN)return queue(j,"候选目标已过，重新搜索")
             if(!x){j.x={owner:j.profile,name:label,place:"搜索结束"};return finish(errors.length?"未找到目标，部分路段读取失败":"当前 500 次内无合适目标，已停。可换时段再试")}
             j.x={...x,owner:j.profile,baseline:0};j.initial=0;j.before=new Set((s.mons||[]).map(m=>m.uid))
             j.thrown=s.stats?.throws;j.entered=false;j.tries=0;j.inRoute=false;j.scanning=false
             j.checkedOver=locationOf(a,x)==="over";j.hour=Math.floor(t/3600000)
-            render(j,"下一目标 #"+x.id+" · 预计还有 "+(x.idx-start+1)+" 次野遇",true)
+            if(a.battle)j.preview=out
+            render(j,(a.battle?"战斗中预选，结算后复核 #":"下一目标 #")+x.id+" · 预计还有 "+(x.idx-start+1)+" 次野遇",true)
           }
           // Time completed map steps only. Ignore partial starts, pauses and skipped saves.
           function planFarm(j,s,t){
@@ -13192,8 +13239,10 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           }
           function poll(){
             const j=job;if(!j)return
+            const begin=j.chase&&typeof performance!=='undefined'?performance.now():null
             try{
-              const s=read(),a=s?.adv,t=Date.now(),x=j.x
+              const s=read(),a=s?.adv,t=Date.now();let x=j.x
+              if(j.chase)measure(j,t)
               if(!a||profile(s)!==j.profile)return finish("存档或训练家已变化")
               if(hub.busyRoute?.())return finish("其他猎捕或循环已启动")
               if(!Number.isSafeInteger(s.wildN)||s.wildN<0||s.fmt!=null&&s.fmt!==2)return finish("存档格式或野遇序号异常")
@@ -13211,6 +13260,11 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
                 if(special(a)||s.wildN<j.startN-1)return finish("特殊活动或进度回退，已停")
                 if(!a.capture?.on||!["new","missing"].includes(a.capture.target))return finish("请先将自动捕获设为仅抓新怪，再继续")
                 if(j.scanning)return choose(j,s,t)
+                if(j.preview&&!a.battle&&!a.pending&&!a.paused){
+                  record(j,s);if(job!==j||j.scanning)return
+                  choose(j,s,t);if(job!==j||j.scanning||j.preview)return
+                  x=j.x
+                }
               }
               if(a.chapter===x.ch&&a.nodes?.[a.node]?.name===x.place&&locationOf(a,x)==="going"&&!j.inRoute){
                 j.inRoute=true;j.runs++;render(j,"已到目标路段",true)
@@ -13243,9 +13297,19 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               }
               if(j.entered&&pos==="other"&&a.chapter!==x.ch+1)return finish("已切换地图")
               if(a.paused||a.pending||a.battle){
+                if(j.chain&&a.battle&&!a.pending&&!a.paused&&!document.querySelector(".modal")){
+                  const key=[a.chapter,a.node,a.runs,s.wildN,a.battle.kind].join("/")
+                  if(j.battleKey!==key){j.battleKey=key;j.syncAt=t+3600}
+                  if(t>=j.syncAt){
+                    j.syncAt=t+5000
+                    const speed=document.querySelector('#speed-btns button.on[data-speed]:not([disabled])')
+                    if(speed&&+speed.dataset.speed===a.speed&&a.speed>0&&speed.getClientRects().length&&job===j&&read()===s)speed.click()
+                  }
+                }
                 if(j.opened&&document.querySelector("#screen-map.active")){document.querySelector('#tabs [data-screen="adventure"]')?.click();j.opened=false}
-                render(j,a.paused?"已暂停，等游戏继续":a.pending?"等待事件结算":j.stamp?"目标战斗中，等待投球":"等待战斗结算");return
+                render(j,a.paused?"已暂停，等游戏继续":a.pending?"等待事件结算":j.stamp?"目标战斗中，等待投球":j.chain?"已预选 #"+x.id+"，等待"+(a.battle.kind==="wild"?"野战":"战斗")+"结算":"等待战斗结算");return
               }
+              if(j.chain&&document.querySelector(".modal"))return render(j,"请先关闭游戏弹窗")
               const mark=[a.chapter,a.node,s.wildN,a.runs].join("/")
               if(mark!==j.watch||t-(j.polled||0)>10000){j.watch=mark;j.progressAt=t}
               j.polled=t
@@ -13257,35 +13321,47 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               if(pos==="going"){j.entered=true;render(j,(j.outOfPool?"目标暂未出现，继续循环原路段":"刷取中")+" · 第 "+(a.node+1)+" 步"+(j.chain&&x.idx>=s.wildN?" · 预计还差 "+(x.idx-s.wildN+1)+" 次野遇":""));return}
               }
               const returning=j.chase&&t<j.returnUntil
-              if(!returning&&t-j.lastClick<(j.grass?650:3500))return render(j,"等待下一轮")
+              if(!returning&&t-j.lastClick<(j.grass?650:3500)){
+                if(j.chase)j.diag.phase='cool'
+                return render(j,"等待下一轮")
+              }
+              if(j.chase)j.diag.phase='map'
+              const fast=returning||j.grass
+              const ready=()=>job===j&&read()===s&&!document.querySelector('.modal')
               if(!j.tries)j.mapAt=t
               if(++j.tries>28)return finish("找不到地图重玩按钮，请检查是否有弹窗")
               let map=document.querySelector("#screen-map.active")
               if(!map){
                 if(!j.opened||j.tries%8===0)document.querySelector('#tabs [data-screen="map"]')?.click()
                 j.opened=true;render(j,"打开地图…")
-                if(!returning||!(map=document.querySelector("#screen-map.active")))return
+                if(!fast||!(map=document.querySelector("#screen-map.active")))return
               }
-              if(returning&&(job!==j||read()!==s||document.querySelector('.modal')))return
+              if(fast&&!ready())return
               let row=map.querySelector('.mp-row[data-ch="'+x.ch+'"]')
               if(!row){
                 const rg=map.querySelector('.rg.open[data-rg="'+x.reg+'"]')
                 if(rg&&!rg.classList.contains("active"))rg.click()
-                if(!returning||!(row=map.querySelector('.mp-row[data-ch="'+x.ch+'"]')))return
+                if(!fast||!ready()||!(row=map.querySelector('.mp-row[data-ch="'+x.ch+'"]')))return
               }
               const findButton=()=>map.querySelector('.mp-restart[data-restart="'+x.ch+'"]:not([disabled])')||
                 (pos==="other"&&map.querySelector('.mp-go[data-go="'+x.ch+'"]:not([disabled])'))
               let btn=findButton()
               if(!btn){
                 if(!j.rowAt||t-j.rowAt>1300){row.click();j.rowAt=t}
-                if(!returning||!(btn=findButton()))return
+                if(!fast||!(btn=findButton()))return
               }
-              if(read()!==s||j!==job||j.chase&&document.querySelector(".modal"))return
+              if(read()!==s||j!==job||(j.chase||j.chain)&&document.querySelector(".modal"))return
               if(returning)j.returnUntil=0
               j.mapWait=Math.min(5000,Math.max(0,t-j.mapAt));j.from=a.chapter;j.oldNode=a.node;j.oldRuns=a.runs;j.verify=t;j.lastClick=t;j.inRoute=false
               render(j,j.grass&&a.battle?.kind==="trainer"?"退出训练家战":pos==="over"?"路段已刷完，正在重玩":"正在切换章节")
               btn.click()
             }catch(e){finish("停止 · "+e.message)}
+            finally{
+              if(j.chase&&job===j){
+                if(begin!==null){j.diag.cost+=performance.now()-begin;j.diag.calls++}
+                diagnostics(j)
+              }
+            }
           }
           function start(x,prev,repeat=prev?.repeat===true){
             if(hub.busyRoute?.()){dx("status").textContent="请先停止其他猎捕或循环";return}
@@ -13321,7 +13397,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             return job?"":dx("status").textContent||info.textContent
           }
           hub.dexBusy=()=>!!job
-          hub.dexInfo=()=>job?{chase:!!job.chase,since:job.since,name:job.x.name,met:job.met,balls:job.balls,caught:job.caught,text:job.chase?line.textContent:info.textContent,repeat:!!job.repeat}:null
+          hub.dexInfo=()=>job?{timing:job.diag?.text,chase:!!job.chase,since:job.since,name:job.x.name,met:job.met,balls:job.balls,caught:job.caught,text:job.chase?line.textContent:info.textContent,repeat:!!job.repeat}:null
           hub.restoreDex=()=>{if(!job&&prior)again.onclick()}
           hub.hasPrior=()=>!!prior&&!job
           hub.hideTray=()=>{tray.style.maxWidth=prefs.mini?"min(255px,85vw)":"min(400px,90vw)"}
@@ -14418,7 +14494,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.1.7</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.1.8</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -14856,7 +14932,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.1.7';
+  const VERSION = '2.1.8';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
