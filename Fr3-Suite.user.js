@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      1.0.17
+// @version      1.0.18
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、整轮联盟、精英首领多队复核、攻略配队对照、实战记录与图鉴猎人
@@ -28,7 +28,7 @@
 'use strict'
 const hub={};
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='1.0.17';
+hub.version='1.0.18';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -9950,17 +9950,39 @@ document.addEventListener('error',hub.fallback,true);
         return tier?.left>0&&!snapshot.shiny.has(id)?id:0
     }
 
-    // Build a minimal snapshot for the public guide's documented import message.
-    function retryOrder(s,key,now=Date.now()){
-        const x=s?.worldOuts?.find(v=>v?.id===key),m=x?.mon
-        if(hasRounds(x)||!x?.world||!m?.shiny||!m.uid||!/^world-\d+$/.test(key)||x.sending||x.friends||x.restUntil||s.link)return null
-        if(![m.id,x.want].every(n=>Number.isInteger(n)&&n>0&&n<=721)||m.id===x.want||m.fav||x.slot!==-1)return null
-        if(!Number.isFinite(x.expires)||x.expires<=now+8000||!Number.isFinite(x.ready)||x.ready<0||worldResult(x,!!document.querySelector('script[src*="app.89a670ab8f.js"]'))!==false||!(x.dem>0))return null
-        if(s.dex?.[x.want]?.n!==1||!Array.isArray(s.mons)||s.mons.some(v=>v?.shiny&&v.id===m.id))return null
+    function retryBlock(s,x,now=Date.now()){
+        const m=x?.mon
+        if(!x?.world||!m?.shiny||!m.uid||!/^world-\d+$/.test(x.id)||x.sending||x.friends||x.restUntil||s.link)
+            return '仅支持已发布的公开闪光世界挂单'
+        if(![m.id,x.want].every(n=>Number.isInteger(n)&&n>0&&n<=721)||m.id===x.want)
+            return '请指定想换的精灵，神秘单或特殊形态需手动处理'
+        if(m.fav||x.slot!==-1||s.team?.includes(m.uid))return '仅支持从盒子送出的非收藏精灵'
+        if(!Number.isFinite(x.expires)||x.expires<=now+8000)return '即将到期，请等游戏退回'
+        if(x.dem===0)return '无需求，重挂同一组合无效，请等退款或换目标'
+        const rounds=hasRounds(x)||!!document.querySelector('script[src*="app.3e8639af06.js"]')
+        if(rounds){
+            if(x.dem===3||x.sure||x.ready>0||x.no===false)return '已有成交预期，请保留挂单'
+            const d=x.dem
+            if(![1,2].includes(d)||x.id!=='world-'+x.at||x.at>now||x.expires!==x.at+10800000||
+               x.tx!==(d===1?20:8)||x.tf!==(d===1?.07:.17)||x.tt!==(d===1?180:90)||
+               x.tp!==.012||x.tr!==.82||x.ta!==.25||x.sure!==false||!(x.t0>0)||!Number.isFinite(x.t0)||
+               x.ready!==0||roundResult({...x,no:undefined})!==0)
+                return '分轮结果未确认，保留原单'
+        }
+        if(!Number.isFinite(x.ready)||x.ready<0||worldResult(x,!!document.querySelector('script[src*="app.89a670ab8f.js"]'))!==false||!(x.dem>0))return '尚未确认退回，保留原单'
+        if(s.dex?.[x.want]?.n!==1)return '目标需要先收录普通形态'
+        const duplicate=v=>v?.shiny&&v.id===m.id
+        if(!Array.isArray(s.mons)||s.mons.some(duplicate)||s.pension?.mons?.some(v=>duplicate(v.mon))||s.under?.slots?.some(v=>v?.mons?.some(duplicate)))return '有同种闪光或无法核对个体，请手动处理'
         const snap=tradeSnapshot(s,now),tier=snap.tierOf(m.id),t=snap.tiers[tier]
-        if(snap.legacy||!t||!t.ids.includes(x.want)||!t.ids.includes(m.id)||x.paid!==[75000,300000,1125000][tier])return null
-        if(t.used+t.pending>t.cap||(!t.left&&x.day&&x.day!==snap.day))return null
-        return x
+        if(snap.legacy||!t||!t.ids.includes(x.want)||!t.ids.includes(m.id)||x.paid!==[75000,300000,1125000][tier])return '档位、地区或手续费无法确认'
+        if(t.used+t.pending>t.cap||(!t.left&&x.day&&x.day!==snap.day))return '该档今日额度不足'
+        if(rounds&&(!s.trainer?.id||!Array.isArray(s.team)||s.team.length<6))return '请先带满 6 只，避免撤回的精灵自动入队'
+        if((rounds&&!Number.isFinite(s.money))||s.money<x.paid)return '余额不足或无法确认，保留原单'
+        return ''
+    }
+    function retryOrder(s,key,now=Date.now()){
+        const x=s?.worldOuts?.find(v=>v?.id===key)
+        return x&&!retryBlock(s,x,now)?x:null
     }
     function guideSnapshot(s){
         if(!s?.trainer||!Array.isArray(s.mons))return null
@@ -10524,7 +10546,7 @@ document.addEventListener('error',hub.fallback,true);
         })()
         function setupRetry(field){
           let active=null
-          const supported=()=>['app.d9a7100d3f.js','app.89a670ab8f.js'].includes(gameAsset()?.pathname.split('/').pop())
+          const supported=()=>['app.d9a7100d3f.js','app.89a670ab8f.js','app.3e8639af06.js'].includes(gameAsset()?.pathname.split('/').pop())
           const note=document.createElement('div')
           note.style.cssText='position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483647;max-width:92vw;width:max-content;white-space:normal;background:#16283e;color:#ecf6ff;border:1px solid #77c7bf;border-radius:12px;padding:10px;box-shadow:0 4px 24px #0007;font:14px/1.6 sans-serif;pointer-events:auto'
           note.innerHTML='<span></span>　<button type="button" style="color:white;background:#90443d;padding:5px 10px;border:0;border-radius:6px;cursor:pointer">停止</button>'
@@ -10533,9 +10555,9 @@ document.addEventListener('error',hub.fallback,true);
             note.firstChild.textContent=field('retryinfo').textContent=msg
             note.lastChild.textContent=active?'停止':'关闭';note.hidden=false
           }
-          const stop=()=>{if(active)active.abort=true;else note.hidden=true}
+          const stop=()=>{if(active){active.abort=true;show('正在停止，请核对最后一单')}else note.hidden=true}
           hub.stopTradeRetry=stop
-          note.lastChild.onclick=stop
+          note.lastChild.onclick=stop;note.lastChild.style.minHeight='40px'
           const interrupt=e=>{if(active&&e.isTrusted)stop()}
           const pause=()=>{if(active&&document.hidden)stop()}
           document.addEventListener('visibilitychange',pause)
@@ -10562,7 +10584,7 @@ document.addEventListener('error',hub.fallback,true);
               b.click()
             }
             const tab=async k=>{
-              const sel='[data-ot-tab="'+k+'"]'
+              const sel='.ot-tabs [data-ot-tab="'+k+'"]'
               const b=await wait(()=>one(screen(),sel),'找不到交易标签')
               if(!b.classList.contains('on'))click(b)
               await wait(()=>one(screen(),sel+'.on'),'交易页未就绪')
@@ -10573,17 +10595,21 @@ document.addEventListener('error',hub.fallback,true);
               return list?.length===1&&same(list[0])&&!s.team?.includes(m.uid)&&!s.worldOuts?.some(v=>v.mon?.uid===m.uid)
             }
             const validate=()=>{
-              const v=retryOrder(save(),x.id)
-              if(!v||!same(v.mon)||v.want!==w||v.paid!==price)throw Error('订单或额度已变，保留现状')
+              const current=save()
+              if(!Number.isFinite(current.money)||current.money<price)throw Error('余额不足，保留挂单')
+              if(!Array.isArray(current.team)||current.team.length<6)throw Error('请先带满 6 只，保留挂单')
+              const v=retryOrder(current,x.id)
+              if(!v||!!hasRounds(v)!==job.rounds||!same(v.mon)||v.want!==w||v.paid!==price)throw Error('订单或额度已变，保留现状')
             }
             if(document.querySelector('.modal'))throw Error('请先关闭游戏弹窗')
             if(!screen())click(one(document,'#tabs [data-screen="trade"]'))
             while(job.count<job.max){
-              show('第 '+(job.count+1)+' 次 · 核对预计退回的订单')
+              show('重挂 '+(job.count+1)+' / '+(Number.isFinite(job.max)?job.max:'不限')+' · 核对订单中，请勿操作')
               await tab('mine')
               const wd=await wait(()=>one(screen(),'button[data-wd="'+x.id+'"]'),'未找到原挂单')
               const row=wd.closest('.ot-link')
               validate()
+              if(job.rounds&&!one(row,'.ot-dem.d'+x.dem))throw Error('游戏需求档位与存档不符，保留原单')
               if(!box(row,'give',m.id)||!box(row,'get',w)||document.querySelector('.modal'))throw Error('原订单无法核对')
               click(wd)
               const cancel=await wait(()=>one(modal(),'.modal-actions button.danger'),'无法核对撤单窗口')
@@ -10607,16 +10633,18 @@ document.addEventListener('error',hub.fallback,true);
               const d=modal(),fee=post.querySelector('.ot-lbl-full')?.textContent.replace(/\D/g,'')
               if(!available()||!box(d,'give',m.id)||!box(d,'get',w)||!d?.contains(post)||d.querySelector('.ot-friends.on,.ot-dem.d0')||Number(fee)!==price||post.disabled)throw Error('余额、需求或订单核对未通过')
               const s=save(),a=tradeSnapshot(s)
-              if(!a.tiers[a.tierOf(m.id)]?.left||s.dex?.[w]?.n!==1)throw Error('可用次数或目标已变')
+              if(job.rounds&&!one(d,'.ot-dem.d1,.ot-dem.d2,.ot-dem.d3'))throw Error('无法确认新挂单需求，已停止')
+              if(!Number.isFinite(s.money)||s.money<price||!a.tiers[a.tierOf(m.id)]?.left||s.dex?.[w]?.n!==1)throw Error('可用次数或目标已变')
               const old=new Set(s.worldOuts?.map(v=>v.id))
               show('正在提交，请勿重复操作')
               click(post)
               job.submitted=true
               x=await wait(()=>save()?.worldOuts?.find(v=>!old.has(v.id)&&v.world&&same(v.mon)&&v.want===w&&v.paid===price),'未确认结果，请检查我的挂单',10000)
               job.count++;job.submitted=false
+              if(job.rounds&&!hasRounds(x))return '新订单数据不全，保留订单等待游戏结算'
               const predicted=worldResult(x,gameAsset()?.pathname.endsWith('/app.89a670ab8f.js'))
               if(predicted===null)return '订单数据不全，保留订单等待游戏结算'
-              if(predicted)return '预计成交，已停止重挂。保留订单等待 '+new Date(x.ready).toLocaleTimeString('zh-CN')+' 结算'
+              if(predicted)return '预计成交，已停止重挂。保留订单等待 '+new Date(job.rounds?roundResult(x):x.ready).toLocaleTimeString('zh-CN')+' 结算'
               if(job.count>=job.max)return '达到重挂上限，最后一单保留'
               validate()
               show('仍预计退回 · 已重挂 '+job.count+' 次，3 秒后继续')
@@ -10627,12 +10655,13 @@ document.addEventListener('error',hub.fallback,true);
             const key=e.target.closest('button[data-retry]')?.dataset.retry
             if(!key||active)return
             const s=save(),x=retryOrder(s,key)
-            if(!supported()||!x)return show('当前版本或订单不支持重挂，请刷新查看')
+            if(!supported()||!x||!s.trainer?.id||!Number.isFinite(s.money)||s.money<x.paid||!(s.team?.length>=6))return show('当前版本或订单不支持重挂，请刷新查看')
             const max=Number(field('limit').value)
             if(![1,3,5,10,Infinity].includes(max))return
             const cap=Number.isFinite(max)?'最多重挂 '+max+' 次，最多另付 '+(max*x.paid).toLocaleString()+' ₽':'不限次数，可能耗尽游戏币'
-            if(!window.confirm('自动撤回并重挂闪光 '+monName(x.mon.id)+' → '+monName(x.want)+'？每次另付 '+x.paid.toLocaleString()+' ₽。'+cap+'。预计成交即停。中途停止可能已撤单或扣费。主动撤单不退费。操作期间请留在交易页。'))return
-            const job=active={max,user:s.trainer.id,count:0}
+            if(!window.confirm('预计成交就停，不保证一定换到。\n自动撤回并重挂闪光 '+monName(x.mon.id)+' → '+monName(x.want)+'？每次另付 '+x.paid.toLocaleString()+' ₽。'+cap+'。预计成交即停。中途停止可能已撤单或扣费。主动撤单不退费。请保持前台，点顶部停止或切后台会中断。'))return
+            const job=active={max,user:s.trainer.id,count:0,rounds:gameAsset()?.pathname.endsWith('/app.3e8639af06.js')}
+            note.hidden=true
             setOpen(false)
             document.addEventListener('pointerdown',interrupt,true)
             document.addEventListener('keydown',interrupt,true)
@@ -10644,7 +10673,19 @@ document.addEventListener('error',hub.fallback,true);
               show(result+' · 已确认重挂 '+job.count+' 次，另付 '+(job.count*x.paid).toLocaleString()+' ₽'+(job.submitted?'，最后一次提交待核实':''))
             }
           })
-          return (s,o)=>supported()&&o.kind==='expire'&&retryOrder(s,o.key)?'<button type="button" class="dxbtn" data-retry="'+o.key+'">自动重挂</button>':''
+          return (s,o)=>{
+            if(!o.shiny)return '<small>仅闪光世界挂单可重挂</small>'
+            if(o.kind==='yes')return '<small>预计成交，无需重挂</small>'
+            if(o.kind!=='expire')return '<small>未确认会退回，保留原单</small>'
+            if(!supported())return '<small>当前游戏版本未核对，暂不自动重挂</small>'
+            const x=s.worldOuts?.find(v=>v?.id===o.key)
+            const why=retryBlock(s,x)
+            if(why)return '<small>'+why+'</small>'
+            if(!s.trainer?.id||!Number.isFinite(s.money)||s.money<x.paid||!(s.team?.length>=6))return '<small>请带满 6 只并确认余额足够</small>'
+            const limit=Number(field('limit').value)
+            const cost=Number.isFinite(limit)?'最多另付 '+(limit*x.paid).toLocaleString('zh-CN')+' ₽':'不限次数，可能耗尽余额'
+            return '<button class="dxbtn" type="button" data-retry="'+o.key+'">自动重挂这单</button><small>每次 '+x.paid.toLocaleString('zh-CN')+' ₽ · '+cost+'</small>'
+          }
         }
         const tradeUI=(()=>{
           const el=$("fr-trade")
@@ -10661,10 +10702,19 @@ document.addEventListener('error',hub.fallback,true);
             #fr-trade [data-kind=expire] b{color:#ffd78c}
             #fr-trade .tr-tools{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
             #fr-trade .tr-tools>*{max-width:100%;flex:1 1 auto;min-width:0;padding:7px;border:1px solid #435572;background:#111d31;color:inherit;border-radius:7px}
+            #fr-trade [data-retry]{display:block;width:100%;margin:9px 0 4px;background:#81e4c5;color:#11283a;min-height:42px;font-weight:700;border:none;border-radius:8px}
+            #fr-trade [data-retryinfo]{color:#ffd78c}
             #fr-trade details{margin:8px 0;cursor:pointer}
             #fr-trade .tr-picks{display:flex;flex-wrap:wrap;gap:6px}
             #fr-trade .tr-picks button{display:inline-flex;align-items:center;gap:5px}
           </style>
+          <h3>我的挂单</h3>
+          <label class="tr-tools">自动重挂上限<select data-limit><option selected value="1">1 次</option><option value="3">3 次</option><option value="5">5 次</option><option value="10">10 次</option><option value="Infinity">不限次数 · 直到预计成交</option></select></label>
+          <small>先在游戏里从盒子挂一笔指定目标的闪光单，再点预计退回订单上的「自动重挂这单」。只处理选中的一笔。</small>
+          <small>主动撤回不退费。确认后请保持前台，预计成交即停。点顶部「停止」可中断。</small>
+          <small data-retryinfo role="status"></small>
+          <div class="tr-grid" data-orders></div>
+          <small>按存档判定，时间为设备当地时间。提前撤回、额度变化或游戏未结算会影响结果。主动撤回不退费。</small>
           <h3>闪光交易 · 今日可用</h3>
           <div class="tr-grid" data-rates></div>
           <small><span data-rule></span>巴黎零点重置。</small>
@@ -10679,11 +10729,6 @@ document.addEventListener('error',hub.fallback,true);
           <small>沿用上方送出条件。只比较盒中基础物种，排除队员、收藏和已预计换到的目标。各方案独立比较，游戏内确认资格与余额。</small>
           <div data-advice></div><div class="tr-grid" data-plans></div>
           <details data-oldmath><summary>预期如何计算</summary><small>v0.6.281 按需求和结算时段估算单次成交率。成功时间已计入 ±20% 波动。平均耗时按当前概率不变、失败等满 180 分钟后立即重挂估算，新版自然到期退费，忽略额度重置、操作间隔和其他订单。主动撤回不退费。</small></details>
-          <h3>我的挂单</h3>
-          <label class="tr-tools">自动重挂上限<select data-limit><option value="1">1 次</option><option selected value="3">3 次</option><option value="5">5 次</option><option value="10">10 次</option><option value="Infinity">不限次数 · 直到预计成交</option></select></label>
-          <small data-retryinfo>仅适用于有需求、预计退回的指定闪光世界挂单。每次收费。支持 v0.6.272 和 v0.6.281，队伍、同种多只、好友或神秘单不自动处理。</small>
-          <div class="tr-grid" data-orders></div>
-          <small>按存档判定，时间为设备当地时间。提前撤回、额度变化或游戏未结算会影响结果。主动撤回不退费。</small>
           <h3>可换的缺图闪光 <button type="button" class="dxbtn" data-board>查看闪光报价 ↗</button></h3>
           <div class="tr-picks" data-picks></div>
           <small>仅筛选游戏当前已加载、标为可换且还有本档次数的报价。沿用游戏的搜索与筛选。点击精灵定位原卡片，交易由你确认。</small>`
@@ -10700,10 +10745,8 @@ document.addEventListener('error',hub.fallback,true);
             const s=getLatestParsedSave(),now=Date.now()
             if(!s?.trainer||!s.adv||!s.dex){put('rates','等待训练家存档');put('orders','');put('picks','');put('preview','');return}
             const snap=tradeSnapshot(s,now)
-            field('limit').parentElement && (field('limit').parentElement.hidden=snap.rounds)
-            field('retryinfo').hidden=snap.rounds
             field('oldmath').hidden=snap.rounds
-            put('rule',snap.rounds?'v0.6.29 · 市场'+snap.market.name+'。闪光按需求分轮判定，高需求最迟 30 分钟。自然到期退费，主动撤回不退。自动重挂未启用。':snap.modern?'市场'+snap.market.name+' · 成交按预定判定时段计算，最高 95%。自然到期退费，主动撤回不退。':snap.legacy?'v0.6.27 · 可用次数已扣除挂单占用。':'v0.6.272 · 按挂单日计，可用次数已扣除当天挂单占用。未成交到期退回不扣次数。')
+            put('rule',snap.rounds?'v0.6.29 · 市场'+snap.market.name+'。闪光按需求分轮判定，高需求最迟 30 分钟。自然到期退费，主动撤回不退。':snap.modern?'市场'+snap.market.name+' · 成交按预定判定时段计算，最高 95%。自然到期退费，主动撤回不退。':snap.legacy?'v0.6.27 · 可用次数已扣除挂单占用。':'v0.6.272 · 按挂单日计，可用次数已扣除当天挂单占用。未成交到期退回不扣次数。')
             put('rates',snap.tiers.map((t,i)=>`<article>${TIER_DATA.meta[i][2]}　<strong>${t.left} / ${t.cap}</strong>　已用 ${t.used} · 占用 ${t.pending}
              <small>闪光收集 ${t.got} / ${t.ids.length} · ${pct(t.ratio)}</small>
              ${snap.modern?'按交易双方的需求估算':'接受率 '+(t.ids.length?pct(t.rate):'—')}</article>`).join(''))
@@ -10742,7 +10785,7 @@ document.addEventListener('error',hub.fallback,true);
                 ${retryButton(s,o)}
                 ${o.paid>0?'<small>已付 '+o.paid.toLocaleString('zh-CN')+' ₽</small>':''}
                 ${o.expires>0&&o.expires!==o.at?'<small>到期 '+clock(o.expires)+'</small>':''}</article>`
-            }).join('')||'<small>没有正在发布的订单</small>')
+            }).join('')||'<small>还没有挂单。先去游戏交易页，选闪光，点送出一侧的加号并指定目标。</small>')
             const list=board()
             if(!list||!document.querySelector('#screen-trade.active [data-ot-tab="1"].on'))return put('advice',status),put('picks','<small>请先打开游戏的交易 → 闪光页，再查看这里。</small>')
             const ids=new Set()
@@ -10755,7 +10798,7 @@ document.addEventListener('error',hub.fallback,true);
             else put('advice','<p>'+summary+'<br>市场有 '+found.length+' 个可换目标，优先查看下方报价并核对送出个体。</p><small>'+advice+'</small>')
             put('picks',Array.from(ids,id=>'<button type="button" class="dxbtn" data-pick="'+id+'">'+label(id)+'</button>').join('')||'<small>当前列表没有可换的缺图闪光，或报价尚未加载。</small>')
           }
-          field('search').oninput=field('want').oninput=field('mode').onchange=field('single').onchange=display
+          field('search').oninput=field('want').oninput=field('mode').onchange=field('single').onchange=field('limit').onchange=display
           field('board').onclick=()=>{
             const tab=document.querySelector('#tabs [data-screen="trade"]')
             if(!board()&&!tab){put('picks','请在游戏内打开交易页面。');return}
@@ -13351,7 +13394,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 1.0.17</small>'
+            title.innerHTML='洛托姆 <small>Suite 1.0.18</small>'
             title.title='拖动标题栏移动面板 · Alt + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -14147,7 +14190,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '1.0.17';
+  const VERSION = '1.0.18';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
