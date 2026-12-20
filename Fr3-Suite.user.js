@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.1.3
+// @version      2.1.4
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.1.3';
+hub.version='2.1.4';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -12742,12 +12742,31 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(job||hub.busyRoute?.())return chaseStatus("请先停止其他任务",false)
             const s=read(),why=chaseGuard(s)
             if(why)return chaseStatus(why,false)
-            const j=job={chase:true,profile:profile(s),since:Date.now(),startN:s.wildN,seen:new Set(s.mons.map(m=>m.uid)),
+            const j=job={chase:true,confirmed:new WeakSet(),profile:profile(s),since:Date.now(),startN:s.wildN,seen:new Set(s.mons.map(m=>m.uid)),
               x:{ch:0,name:"连续追闪"},met:0,caught:0,balls:0,replays:0,tries:0,lastClick:0}
             timer=setInterval(poll,300);poll()
           }
           for(const box of chasePanels)box.querySelector('button').onclick=launchChase
           hub.chase=launchChase
+          function confirmChaseCard(j,s,modal){
+            // The capture animation can finish before the post-battle save is flushed.
+            if(!modal.matches('#modal-root.open > .modal.dexcard-modal')||document.querySelectorAll('.modal').length!==1||j.confirmed.has(modal))return false
+            const head=modal.querySelector(':scope > .modal-body > .dexcard.v2 > .dc-head')
+            const actions=modal.querySelector(':scope > .modal-actions.solo')
+            const button=actions?.querySelector(':scope > button.btn.gold:only-child')
+            if(!head?.querySelector('h2 .shiny-mk')||!head.querySelector('.dc-new')||!button||button.disabled||
+               modal.querySelector('.dc-x,.dc-nav,form,input,select,textarea')||!button.getClientRects().length)return false
+            const number=head.querySelector('.dc-sum > span > b')?.textContent.trim().match(/^(\d{1,4})(?:-.*)?$/)
+            if(!number||!+number[1])return false
+            const match=m=>m?.shiny&&base(m.id)===+number[1]&&Number.isInteger(m.wk)&&m.wk>=0&&m.wk===s.wildN-1
+            const b=s.adv.battle
+            const inBattle=b?.kind==='wild'&&!b.roam&&!b.megaRaid&&b.enemies?.some(m=>match(m)&&!m.nocatch)
+            const caught=s.mons.some(match)
+            if(!(caught||inBattle)||job!==j||read()!==s||!button.isConnected)return false
+            j.confirmed.add(modal)
+            button.click()
+            return true
+          }
           function chaseStep(j,s,t){
             const a=s.adv,why=chaseGuard(s)
             if(why)return finish(why)
@@ -12765,7 +12784,13 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             }
             const b=a.battle,shiny=b?.kind==='wild'&&b.enemies?.find(m=>m.shiny&&!m.nocatch&&Number.isInteger(m.wk))
             if(shiny&&j.lastHit!==shiny.wk){j.lastHit=shiny.wk;j.met++}
-            if(a.pending||b||a.paused||document.querySelector('.modal')){
+            const modal=document.querySelector('.modal')
+            if(modal){
+              const ok=confirmChaseCard(j,s,modal)
+              if(job===j)render(j,ok?'已确认闪光捕获，等待结算':'等待关闭其他弹窗')
+              return
+            }
+            if(a.pending||b||a.paused){
               if(j.opened&&document.querySelector('#screen-map.active')){document.querySelector('#tabs [data-screen="adventure"]')?.click();j.opened=false}
               return render(j,shiny?"遇闪，等待游戏投球":a.paused?"游戏暂停":a.pending?"等待结算":b?"战斗中":"等待关闭弹窗")
             }
@@ -14247,7 +14272,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.1.3</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.1.4</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -14685,7 +14710,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.1.3';
+  const VERSION = '2.1.4';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
