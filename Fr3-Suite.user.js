@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.1.4
+// @version      2.1.5
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.1.4';
+hub.version='2.1.5';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -9992,7 +9992,7 @@ document.addEventListener('error',hub.fallback,true);
         return {lo,hi,prob,mean,fee,cost:fee,wait:mean+180*(1/prob-1)}
     }
     function tradeSnapshot(save,now=Date.now()){
-        const rounds=!!document.querySelector('script[src*="app.3e8639af06.js"]')||!!save.worldOuts?.some(hasRounds)||hasRounds(save.tradeOut)
+        const rounds=!!document.querySelector('script[src*="app.3e8639af06.js"],script[src*="app.8dc73ae946.js"]')||!!save.worldOuts?.some(hasRounds)||hasRounds(save.tradeOut)
         const modern=rounds||!!document.querySelector('script[src*="app.89a670ab8f.js"]')||!!save.worldOuts?.some(x=>x?.ask!=null||x?.roll!=null)
         const legacy=!!document.querySelector('script[src*="app.2c1dc664ea.js"]')
         const dex=save.dex||{},adv=save.adv||{},open=new Set(["kanto",...(save.travel?.to||[])])
@@ -10108,7 +10108,7 @@ document.addEventListener('error',hub.fallback,true);
         if(m.fav||x.slot!==-1||s.team?.includes(m.uid))return '仅支持从盒子送出的非收藏精灵'
         if(!Number.isFinite(x.expires)||x.expires<=now+8000)return '即将到期，请等游戏退回'
         if(x.dem===0)return '无需求，重挂同一组合无效，请等退款或换目标'
-        const rounds=hasRounds(x)||!!document.querySelector('script[src*="app.3e8639af06.js"]')
+        const rounds=hasRounds(x)||!!document.querySelector('script[src*="app.3e8639af06.js"],script[src*="app.8dc73ae946.js"]')
         if(rounds){
             if(x.dem===3||x.sure||x.ready>0||x.no===false)return '已有成交预期，请保留挂单'
             const d=x.dem
@@ -10162,8 +10162,8 @@ document.addEventListener('error',hub.fallback,true);
         hub.beep=()=>{if(!prefs.sound)return;try{const c=hub.audio;if(c?.state!=="running")return
           const a=c.createOscillator(),g=c.createGain();a.connect(g);g.connect(c.destination)
           a.frequency.value=880;g.gain.setValueAtTime(.065,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.23);a.start();a.stop(c.currentTime+.24)}catch{}}
-        hub.support=name=>["app.4fd8e4e847.js","app.3e8639af06.js"].includes(name)?
-          "普通野遇闪光与投球规则已核对 · "+(name==="app.3e8639af06.js"?"分轮交易 · 队伍请查攻略":"交易版本待核对"):
+        hub.support=name=>["app.4fd8e4e847.js","app.3e8639af06.js","app.8dc73ae946.js"].includes(name)?
+          "普通野遇闪光与投球规则已核对 · "+(name!=="app.4fd8e4e847.js"?"分轮交易 · 队伍请查攻略":"交易版本待核对"):
           "闪光与捕获预测待核对 · "+(["app.89a670ab8f.js","app.d9a7100d3f.js"].includes(name)?"旧版交易":"交易待核对，禁止自动重挂")
         document.addEventListener("pointerdown",()=>{if(prefs.sound&&!hub.audio)try{hub.audio=new AudioContext();hub.audio.resume().catch(()=>{})}catch{}},{capture:true})
         const host = document.createElement("aside")
@@ -10182,17 +10182,17 @@ document.addEventListener('error',hub.fallback,true);
           return null
         }
         function checkAsset(){
-          const url=gameAsset(),name=url?.pathname.split("/").pop(),ok=name==="app.3e8639af06.js"||name==="app.4fd8e4e847.js"
+          const url=gameAsset(),name=url?.pathname.split("/").pop(),ok=name==="app.8dc73ae946.js"||name==="app.3e8639af06.js"||name==="app.4fd8e4e847.js"
           for(const el of root.querySelectorAll(".fr3-check")){
             if(el.dataset.asset===(name||"-"))continue
             el.dataset.asset=name||"-"
             el.style.cssText="flex:none;font-size:12px;line-height:1.55;white-space:normal;color:"+(ok?"var(--muted)":"#ffd483")
-            el.textContent=ok?(name==="app.3e8639af06.js"?"v0.6.29":"v0.6.252")+" · 普通路闪及闪光投球已核对，非闪仅估概率 · "+name:"⚠ "+(name||"未识别游戏包")+" · 游戏包未核对，预测基于 v0.6.252。 "
+            el.textContent=ok?(name==="app.8dc73ae946.js"?"v0.6.291":name==="app.3e8639af06.js"?"v0.6.29":"v0.6.252")+" · 普通路闪及闪光投球已核对，非闪仅估概率 · "+name:"⚠ "+(name||"未识别游戏包")+" · 游戏包未核对，预测基于 v0.6.252。 "
           }
         }
         function chaseShell(){return `<div data-chase style="flex:none;background:#153439;border:1px solid #33655f;border-radius:9px;padding:9px;margin:5px 0;line-height:1.6;font-size:12px;white-space:normal">
           <button type="button" class="dxbtn" style="background:#83e6c6;color:#0c2431;font-weight:700;margin-right:8px">开始追闪</button><b>稀有 › 少见 › 常见 · 同档优先补闪图</b>
-          <small style="display:block">同帧仅选所有形态预计通过的路线，落空也继续。开启自动捕获和异色优先，保持游戏运行。重复可能转糖。</small></div>`}
+          <small style="display:block">同帧仅选所有形态预计通过的路线，落空也继续。开启自动捕获和异色优先，保持游戏运行。游戏更新自动重载续追，重复可能转糖。</small></div>`}
         function shinyShell(){
             return `<div class="fr3-check"></div><div id="sf-progress"></div>${chaseShell()}
             <div class="pkc-subtabs" id="sf-menu">
@@ -10824,7 +10824,7 @@ document.addEventListener('error',hub.fallback,true);
         hub.openGuide=()=>{setOpen(true);selectTab("tab-guide");$("fr-guide").querySelector('[data-page="optimizer"]')?.click()}
         function setupRetry(field){
           let active=null
-          const supported=()=>['app.d9a7100d3f.js','app.89a670ab8f.js','app.3e8639af06.js'].includes(gameAsset()?.pathname.split('/').pop())
+          const supported=()=>['app.d9a7100d3f.js','app.89a670ab8f.js','app.3e8639af06.js','app.8dc73ae946.js'].includes(gameAsset()?.pathname.split('/').pop())
           const note=document.createElement('div')
           note.style.cssText='position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483647;max-width:92vw;width:max-content;white-space:normal;background:#16283e;color:#ecf6ff;border:1px solid #77c7bf;border-radius:12px;padding:10px;box-shadow:0 4px 24px #0007;font:14px/1.6 sans-serif;pointer-events:auto'
           note.innerHTML='<span></span>　<button type="button" style="color:white;background:#90443d;padding:5px 10px;border:0;border-radius:6px;cursor:pointer">停止</button>'
@@ -10939,7 +10939,7 @@ document.addEventListener('error',hub.fallback,true);
             if(hub.busyRoute?.()||hub.dexBusy?.())return show("请先停止其他任务，再重挂")
             const cap=Number.isFinite(max)?'最多重挂 '+max+' 次，最多另付 '+(max*x.paid).toLocaleString()+' ₽':'不限次数，可能耗尽游戏币'
             if(!window.confirm('预计成交就停，不保证一定换到。\n自动撤回并重挂闪光 '+monName(x.mon.id)+' → '+monName(x.want)+'？每次另付 '+x.paid.toLocaleString()+' ₽。'+cap+'。预计成交即停。中途停止可能已撤单或扣费。主动撤单不退费。保持前台，点击页面、按键或切后台会中断。'))return
-            const job=active={max,user:s.trainer.id,count:0,rounds:gameAsset()?.pathname.endsWith('/app.3e8639af06.js')}
+            const job=active={max,user:s.trainer.id,count:0,rounds:['app.3e8639af06.js','app.8dc73ae946.js'].includes(gameAsset()?.pathname.split('/').pop())}
             hub.retrySince=Date.now()
             note.hidden=true
             setOpen(false)
@@ -11047,7 +11047,7 @@ document.addEventListener('error',hub.fallback,true);
             if(!s?.trainer||!s.adv||!s.dex){put('boardstats','');put('retryhint','');put('rates','等待训练家存档');put('orders','');put('picks','');put('preview','');return}
             const snap=tradeSnapshot(s,now)
 
-            put('rule',snap.rounds?'v0.6.29 · 市场'+snap.market.name+'。闪光按需求分轮判定，高需求最迟 30 分钟。自然到期退费，主动撤回不退。':snap.modern?'市场'+snap.market.name+' · 成交按预定判定时段计算，最高 95%。自然到期退费，主动撤回不退。':snap.legacy?'v0.6.27 · 可用次数已扣除挂单占用。':'v0.6.272 · 按挂单日计，可用次数已扣除当天挂单占用。未成交到期退回不扣次数。')
+            put('rule',snap.rounds?'v0.6.29 系列 · 市场'+snap.market.name+'。闪光按需求分轮判定，高需求最迟 30 分钟。自然到期退费，主动撤回不退。':snap.modern?'市场'+snap.market.name+' · 成交按预定判定时段计算，最高 95%。自然到期退费，主动撤回不退。':snap.legacy?'v0.6.27 · 可用次数已扣除挂单占用。':'v0.6.272 · 按挂单日计，可用次数已扣除当天挂单占用。未成交到期退回不扣次数。')
             put('rates',snap.tiers.map((t,i)=>`<article>${TIER_DATA.meta[i][2]}　<strong>${t.left} / ${t.cap}</strong>　已用 ${t.used} · 占用 ${t.pending}
              <small>闪光收集 ${t.got} / ${t.ids.length} · ${pct(t.ratio)}</small>
              ${snap.modern?'按交易双方的需求估算':'接受率 '+(t.ids.length?pct(t.rate):'—')}</article>`).join(''))
@@ -12737,28 +12737,90 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(!c?.on||(!c.shiny&&['new','missing'].includes(c.target)))return "请先开启游戏自动捕获和异色优先"
             return ""
           }
-          function launchChase(){
+          // One-shot continuity only for the game's own updater, never a normal refresh.
+          const resumeKey='fr3.chase.gameUpdate.1'
+          function rememberChase(j){
+            try{
+              const {profile,since,startN,lastN,met,caught,replays,lastHit}=j
+              win.sessionStorage.setItem(resumeKey,JSON.stringify({profile,since,startN,lastN,met,caught,replays,lastHit,at:Date.now()}))
+              return true
+            }catch{return false}
+          }
+          win.addEventListener?.('pagehide',()=>{
+            try{
+              if(job?.chase&&win.sessionStorage.getItem('pokecatch.updated')==='1')rememberChase(job)
+              else win.sessionStorage.removeItem(resumeKey)
+            }catch{}
+          })
+          function restoreChase(){
+            let data
+            try{
+              data=JSON.parse(win.sessionStorage.getItem(resumeKey))
+              win.sessionStorage.removeItem(resumeKey)
+            }catch{return}
+            if(!data||![data.at,data.since,data.startN,data.lastN,data.met,data.caught,data.replays].every(n=>Number.isSafeInteger(n)&&n>=0)||data.startN>data.lastN)return
+            if(Date.now()<data.at||Date.now()-data.at>180000)return
+            const s=read()
+            if(job||hub.busyRoute?.()||profile(s)!==data.profile||s.wildN<data.lastN||chaseGuard(s)){
+              if(!job)chaseStatus('更新后存档或运行条件变化，请核对后手动开始追闪',false)
+              return
+            }
+            launchChase(data)
+          }
+          function chaseNotice(j,s,modal,t){
+            if(!modal.matches('#modal-root.open > .modal.dexcard-modal')||document.querySelectorAll('.modal').length!==1||
+               modal.querySelector('input,textarea,select,form')||j.confirmed.has(modal))return ''
+            const body=modal.querySelector(':scope > .modal-body')
+            const solo=modal.querySelector(':scope > .modal-actions.solo > button.btn:only-child')
+            if(!body||!solo||solo.disabled||!solo.getClientRects().length||job!==j||read()!==s)return ''
+            if(modal.classList.contains('up-modal')&&solo.classList.contains('primary')&&body.querySelector(':scope > .sup-banner')&&
+               body.querySelector(':scope > p.cl-note')&&!body.querySelector('button')){
+              if(t-j.updateAt<300000)return '短时间内重复更新，等待手动处理'
+              if(!rememberChase(j))return '无法保存追闪进度，等待手动更新'
+              j.confirmed.add(modal)
+              j.updateAt=t
+              solo.click()
+              return '游戏更新中，重载后自动核对并恢复追闪'
+            }
+            if(modal.classList.contains('oc-modal')&&solo.classList.contains('gold')&&body.querySelector(':scope > .dc-facts.oc-facts')){
+              const close=body.querySelector(':scope > .dc-head .dc-sum > button.dc-x')
+              if(close&&!close.disabled&&close.getClientRects().length){
+                j.confirmed.add(modal);close.click()
+                return '已关闭离线统计，重新定位'
+              }
+            }
+            return ''
+          }
+          function launchChase(resume=null){
             if(job?.chase)return finish("已手动停止")
             if(job||hub.busyRoute?.())return chaseStatus("请先停止其他任务",false)
             const s=read(),why=chaseGuard(s)
             if(why)return chaseStatus(why,false)
             const j=job={chase:true,confirmed:new WeakSet(),profile:profile(s),since:Date.now(),startN:s.wildN,seen:new Set(s.mons.map(m=>m.uid)),
               x:{ch:0,name:"连续追闪"},met:0,caught:0,balls:0,replays:0,tries:0,lastClick:0}
+            j.updateAt=0
+            if(resume){
+              for(const k of ['since','startN','met','caught','replays','lastHit'])j[k]=resume[k]
+              j.updateAt=resume.at;j.resuming=true
+            }
             timer=setInterval(poll,300);poll()
           }
-          for(const box of chasePanels)box.querySelector('button').onclick=launchChase
-          hub.chase=launchChase
+          for(const box of chasePanels)box.querySelector('button').onclick=()=>launchChase()
+          hub.chase=()=>launchChase()
           function confirmChaseCard(j,s,modal){
             // The capture animation can finish before the post-battle save is flushed.
             if(!modal.matches('#modal-root.open > .modal.dexcard-modal')||document.querySelectorAll('.modal').length!==1||j.confirmed.has(modal))return false
             const head=modal.querySelector(':scope > .modal-body > .dexcard.v2 > .dc-head')
             const actions=modal.querySelector(':scope > .modal-actions.solo')
             const button=actions?.querySelector(':scope > button.btn.gold:only-child')
-            if(!head?.querySelector('h2 .shiny-mk')||!head.querySelector('.dc-new')||!button||button.disabled||
+            if(!head?.querySelector('.dc-new')||!button||button.disabled||
                modal.querySelector('.dc-x,.dc-nav,form,input,select,textarea')||!button.getClientRects().length)return false
             const number=head.querySelector('.dc-sum > span > b')?.textContent.trim().match(/^(\d{1,4})(?:-.*)?$/)
             if(!number||!+number[1])return false
-            const match=m=>m?.shiny&&base(m.id)===+number[1]&&Number.isInteger(m.wk)&&m.wk>=0&&m.wk===s.wildN-1
+            const shiny=!!head.querySelector('h2 .shiny-mk')
+            const match=m=>m&&!!m.shiny===shiny&&base(m.id)===+number[1]&&(shiny?
+              Number.isInteger(m.wk)&&m.wk>=0&&m.wk===s.wildN-1:
+              m.uid&&j.fresh?.get(m.uid)===s.wildN)
             const b=s.adv.battle
             const inBattle=b?.kind==='wild'&&!b.roam&&!b.megaRaid&&b.enemies?.some(m=>match(m)&&!m.nocatch)
             const caught=s.mons.some(match)
@@ -12777,7 +12839,12 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               j.dexCount=dexKeys.length
               j.registered=new Set(dexKeys.filter(id=>s.dex[id]?.shiny).map(base))
               for(const m of s.mons){
-                if(!m.shiny||!m.uid||j.seen.has(m.uid))continue
+                if(!m.uid||j.seen.has(m.uid))continue
+                if(!m.shiny){
+                  j.seen.add(m.uid)
+                  if(s.wildN>j.startN&&m.caughtAt>=j.since)(j.fresh??=new Map()).set(m.uid,s.wildN)
+                  continue
+                }
                 j.seen.add(m.uid)
                 if(Number.isInteger(m.wk)&&m.wk>=j.startN&&m.wk<s.wildN){j.caught++;j.scanKey=null}
               }
@@ -12786,11 +12853,24 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(shiny&&j.lastHit!==shiny.wk){j.lastHit=shiny.wk;j.met++}
             const modal=document.querySelector('.modal')
             if(modal){
+              j.progressAt=t;j.tries=0
+              if(j.verify)j.verify=t
+              const notice=chaseNotice(j,s,modal,t)
+              if(notice)return render(j,notice)
               const ok=confirmChaseCard(j,s,modal)
-              if(job===j)render(j,ok?'已确认闪光捕获，等待结算':'等待关闭其他弹窗')
+              if(job===j)render(j,ok?'已确认捕获，等待结算':'等待手动处理 · '+(modal.querySelector('h2')?.textContent?.trim().slice(0,32)||'其他弹窗'))
               return
             }
+            if(j.resuming){
+              if(!document.querySelector('#screen-adventure.active,#screen-map.active')){
+                if(t-j.updateAt>180000)return finish('更新后冒险未就绪，请手动开始')
+                return render(j,'游戏已更新，等待冒险加载')
+              }
+              j.resuming=false
+            }
             if(a.pending||b||a.paused){
+              j.progressAt=t
+              if(j.verify)j.verify=t
               if(j.opened&&document.querySelector('#screen-map.active')){document.querySelector('#tabs [data-screen="adventure"]')?.click();j.opened=false}
               return render(j,shiny?"遇闪，等待游戏投球":a.paused?"游戏暂停":a.pending?"等待结算":b?"战斗中":"等待关闭弹窗")
             }
@@ -12803,7 +12883,10 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             }
             const mark=[a.chapter,a.node,s.wildN,a.runs].join('/')
             if(j.mark!==mark){j.mark=mark;j.progressAt=t}
-            if(t-j.progressAt>180000)return finish("冒险停滞，请核对游戏状态")
+            if(t-j.progressAt>180000){
+              j.scanKey=null
+              return render(j,'等待冒险继续，进度变化后自动重算')
+            }
             const key=[Math.floor(t/60000),a.unlocked,j.dexCount,...['shiny','capture','dex','rare'].map(k=>s.buffs?.[k]?.until>t?s.buffs[k].key:'')].join('/')
             if(key!==j.scanKey||s.wildN>j.until){
               const {rows}=forecastMaps(s,'auto',-1,t,{chase:true})
@@ -12874,6 +12957,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           function finish(msg){
             if(!job)return
             const j=job;job=null;clearInterval(timer);if(!j.chase)prior=j
+            if(j.chase)try{win.sessionStorage.removeItem(resumeKey)}catch{}
             render(j,msg,true)
             if(j.opened&&document.querySelector("#screen-map.active"))document.querySelector('#tabs [data-screen="adventure"]')?.click()
             raw="";cache=null
@@ -13196,6 +13280,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             showProgress(s)
             if(profile(s)&&last?.x?.owner===profile(s)){if(regions[last.chain]){region.value=last.chain;showProgress(s)}prior=last;render(last,"上次记录 · 已停止")}
           }catch{}
+          if(typeof setTimeout==='function')setTimeout(restoreChase,500)
         }
         let dxChoices=[]
         routeFarm()
@@ -13564,7 +13649,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               if(m.active.length)html+=hint('加成到期 · '+m.active.join(' / '))
               if(m.warning)html+=warn(m.warning)
               if(b?.kind==='wild'&&b.wk+1===s.wildN)html+=hint('本场未结算，序号可能回退')
-              html+=hint('按当前加成估算，含目标次'+(/app\.(4fd8e4e847|3e8639af06)\.js$/.test(gameAsset()?.pathname)?'':' · 此版本待核对'))
+              html+=hint('按当前加成估算，含目标次'+(/app\.(4fd8e4e847|3e8639af06|8dc73ae946)\.js$/.test(gameAsset()?.pathname)?'':' · 此版本待核对'))
               renderWidget('shiny',v===1?'下一次出闪':v?'还差 '+num(v)+' 次':'暂无命中',html)
             }catch(e){renderWidget('shiny','暂停预测',hint(e.message))}
           }
@@ -14272,7 +14357,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.1.4</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.1.5</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -14710,7 +14795,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.1.4';
+  const VERSION = '2.1.5';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
