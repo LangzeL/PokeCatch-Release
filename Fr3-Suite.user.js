@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.1.0
+// @version      2.1.1
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.1.0';
+hub.version='2.1.1';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -10191,8 +10191,8 @@ document.addEventListener('error',hub.fallback,true);
           }
         }
         function chaseShell(){return `<div data-chase style="flex:none;background:#153439;border:1px solid #33655f;border-radius:9px;padding:9px;margin:5px 0;line-height:1.6;font-size:12px;white-space:normal">
-          <button type="button" class="dxbtn" style="background:#83e6c6;color:#0c2431;font-weight:700;margin-right:8px">开始追闪</button><b>不限物种 · 连续追闪</b>
-          <small style="display:block">自动切图，抓完或落空继续。开启自动捕获和异色优先，保持游戏运行。重复可能转糖。</small></div>`}
+          <button type="button" class="dxbtn" style="background:#83e6c6;color:#0c2431;font-weight:700;margin-right:8px">开始追闪</button><b>连续追闪 · 稀有 › 少见 › 常见</b>
+          <small style="display:block">同帧仅选所有形态预计通过的路线，落空也继续。开启自动捕获和异色优先，保持游戏运行。重复可能转糖。</small></div>`}
         function shinyShell(){
             return `<div class="fr3-check"></div><div id="sf-progress"></div>${chaseShell()}
             <div class="pkc-subtabs" id="sf-menu">
@@ -12463,6 +12463,11 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       const tests=options.map(x=>catchTest(seed,pos,dex[base(x.id)],mult))
       const all=tests.length>0&&tests.every(v=>v?.ok)
       if(search&&!all)continue
+      if(plan.chase){
+        const tiers=options.map(x=>DEX_TIER_MAP.get(+x.id)??DEX_TIER_MAP.get(base(x.id)))
+        if(!all||tiers.some(k=>![0,1,2].includes(k)))continue
+        row.tradeTier=Math.min(...tiers)
+      }
       if(search&&plan.species&&!options.some(x=>String(x.id)===plan.species.replace(/^#/,"")||monName(x.id).toLowerCase().includes(plan.species)))continue
       row.idx=pos;row.dist=pos-start+1;row.ids=options.map(x=>x.id)
       row.label=options.map(x=>monName(x.id)+(options.length>1?" "+(x.p*100).toFixed(1).replace(/\.0$/,"")+"%":"")).join(" / ")
@@ -12771,9 +12776,9 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(key!==j.scanKey||s.wildN>j.until){
               const {rows}=forecastMaps(s,'auto',-1,t,{chase:true})
               const owned=new Set(s.mons.filter(m=>m.shiny).map(m=>base(m.id)))
-              const candidates=rows.filter(r=>!r.locked&&!r.closed&&r.pass&&r.dist>0&&r.ids.length)
+              const candidates=rows.filter(r=>!r.locked&&!r.closed&&r.pass===true&&[0,1,2].includes(r.tradeTier)&&r.dist>0&&r.ids.length)
               const duplicate=r=>+r.ids.some(id=>owned.has(base(id)))
-              candidates.sort((u,v)=>u.idx-v.idx||duplicate(u)-duplicate(v)||u.first-v.first||u.ch-v.ch)
+              candidates.sort((u,v)=>u.idx-v.idx||v.tradeTier-u.tradeTier||duplicate(u)-duplicate(v)||u.first-v.first||u.ch-v.ch)
               j.targets=candidates;j.scanKey=key;j.until=Math.min(s.wildN+500,candidates[0]?.idx??Infinity)
             }
             const next=j.targets[0],left=next?next.idx-s.wildN+1:Infinity
@@ -12787,7 +12792,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             }
             const aim=next&&(aligned(next)||left>=next.first&&left<=next.end?next:
               left<next.first?j.targets.find(r=>r.idx===next.idx&&(aligned(r)||left>=r.first&&left<=r.end)):null)
-            j.estimate=next?'距可抓候选 '+left+' 遇 · #'+next.idx+' '+(aim||next).label:'范围内暂无候选，继续过帧'
+            j.estimate=next?'距可抓候选 '+left+' 遇 · #'+next.idx+' · '+['常见','少见','稀有'][(aim||next).tradeTier]+' '+(aim||next).label:'范围内暂无候选，继续过帧'
             const x=j.x
             x.ch=aim?.ch??0;x.reg=aim?.reg||'kanto';x.place=aim?.name||'Route 1'
             const nodes=a.nodes,step=nodes[a.node]
@@ -14226,7 +14231,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.1.0</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.1.1</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -14664,7 +14669,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.1.0';
+  const VERSION = '2.1.1';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
