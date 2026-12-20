@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.0.2
+// @version      2.1.0
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.0.2';
+hub.version='2.1.0';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -10190,8 +10190,11 @@ document.addEventListener('error',hub.fallback,true);
             el.textContent=ok?(name==="app.3e8639af06.js"?"v0.6.29":"v0.6.252")+" · 普通路闪及闪光投球已核对，非闪仅估概率 · "+name:"⚠ "+(name||"未识别游戏包")+" · 游戏包未核对，预测基于 v0.6.252。 "
           }
         }
+        function chaseShell(){return `<div data-chase style="flex:none;background:#153439;border:1px solid #33655f;border-radius:9px;padding:9px;margin:5px 0;line-height:1.6;font-size:12px;white-space:normal">
+          <button type="button" class="dxbtn" style="background:#83e6c6;color:#0c2431;font-weight:700;margin-right:8px">开始追闪</button><b>不限物种 · 连续追闪</b>
+          <small style="display:block">自动切图，抓完或落空继续。开启自动捕获和异色优先，保持游戏运行。重复可能转糖。</small></div>`}
         function shinyShell(){
-            return `<div class="fr3-check"></div><div id="sf-progress"></div>
+            return `<div class="fr3-check"></div><div id="sf-progress"></div>${chaseShell()}
             <div class="pkc-subtabs" id="sf-menu">
             <button class="pkc-subtab is-on" id="sf-map">地图刷闪</button>
             <button class="pkc-subtab" id="sf-summary">闪光序列</button>
@@ -10232,7 +10235,7 @@ document.addEventListener('error',hub.fallback,true);
         <div class="cond-place">「刷此图鉴」抓到即停。「循环刷取」固定精灵和路段，已收录也可刷，刷完该路段自动重玩，不限次数，按停止结束。重复捕获可能转为糖果，沿途其他精灵按游戏设置捕获。按存档采样计数，可能漏记。按当前天气、图鉴与遇敌树果不变估算。次数含目标，重玩窗口按从章头出发估算。普通投球随机，需开启捕获并有空位。优先补图按单次成功率 ÷ 等待次数排序。仅普通路线，不含特殊遭遇。</div>
         ${buildTableShell("dx","图鉴猎人",["目标","章节 / 路段","距离 / 重玩","目标概率 / 捕获","单次成功率"])}`}
         function hunterShell(){return `
-        <div class="fr3-check"></div><div id="hh-form">
+        <div class="fr3-check"></div>${chaseShell()}<div id="hh-form">
         <input id="hh-q" type="search" placeholder="名称或编号，如迷你龙 / 147" aria-label="目标">
         <select id="hh-area" aria-label="地区"><option value="open">已解锁</option><option value="here">本章</option><option value="all">全部含锁定</option><option value="kanto">关都</option><option value="johto">城都</option><option value="hoenn">丰缘</option><option value="sinnoh">神奥</option><option value="unova">合众</option><option value="kalos">卡洛斯</option></select>
         <select id="hh-tier" aria-label="稀有度"><option value="0">全部稀有度</option><option value="1">隐藏常见</option><option value="2">稀有及以上</option></select>
@@ -12414,6 +12417,8 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
  if(plan.rare&&plan.rare!=="auto")save.buffs.rare=plan.rare==="off"?null:{key:plan.rare,until:Infinity}
  if(plan.dex&&plan.dex!=="auto")save.buffs.dex=plan.dex==="off"?null:{key:"enigma-berry",until:Infinity}
  const rows=[]
+ const remaining=plan.chase?(adv.nodes||[]).slice(adv.node).filter(v=>v?.type==="wild"):[]
+ const chaseTests=new Map()
  for(const [ch,chapter] of r.CHAPTERS.entries()){
   if(chapter.league||(plan.side&&ch!==cur))continue
   n.S.adv.chapter=ch
@@ -12432,6 +12437,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    if(!row.closed)offset+=raw.wild
    row.end=offset
    rows.push(row)
+   if(plan.chase){row.reg=reg.key;if(row.locked)continue}
    if(row.closed){row.label="当前不可进入";continue}
    if(idx===null){row.label="扫描范围内无命中";continue}
    try{
@@ -12440,11 +12446,20 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     const myth=reg.mythical
     const search=rank===-1
     for(const pos of search?targets(den):[idx]){
-      if(search&&pos-start+1<row.first)continue
+      if(search&&pos-start+1<row.first&&!(plan.chase&&ch===cur&&remaining[pos-start]?.name===row.name))continue
+      if(plan.chase){
+        // Every ordinary species has the same 60% pre-buff ceiling.
+        if(!chaseTests.has(pos))chaseTests.set(pos,catchTest(seed,pos,{captureRate:255},mult).ok)
+        if(!chaseTests.get(pos))continue
+      }
       const roll=he(pos)
       const special=myth&&!node.way&&roll()<r.MEW_CHANCE
       const pick=special?myth:re(pool??=oe(ve(node,ch),ch),roll)
       const options=special?[{id:pick.id,p:1}]:fe(D(pick.id,pick.level,ch)).filter(x=>x.p>0)
+      if(plan.chase&&options.some(x=>{
+        const v=dex[base(x.id)]
+        return !v||v.unique||v.legendary||v.mythical||v.mega||base(x.id)===132
+      }))continue
       const tests=options.map(x=>catchTest(seed,pos,dex[base(x.id)],mult))
       const all=tests.length>0&&tests.every(v=>v?.ok)
       if(search&&!all)continue
@@ -12699,9 +12714,108 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           }
           region.onchange=()=>showProgress()
           dx("area").addEventListener("change",()=>{if(!job&&regions[dx("area").value]){region.value=dx("area").value;showProgress()}})
+          const chasePanels=Array.from(root.querySelectorAll?.('[data-chase]')||[])
+          function chaseStatus(msg,active){
+            for(const box of chasePanels){
+              box.querySelector('button').textContent=active?'停止追闪':'开始追闪'
+              box.querySelector('small').textContent=msg
+            }
+          }
+          function chaseGuard(s){
+            if(!s?.adv||!profile(s)||!Array.isArray(s.mons)||!Number.isSafeInteger(s.wildN)||s.wildN<0||s.fmt!==2)return "请先完成一次普通野遇并保存"
+            if(special(s.adv)||s.link)return "请先回到普通冒险并结束联动"
+            const c=s.adv.capture
+            if(!c?.on||(!c.shiny&&['new','missing'].includes(c.target)))return "请先开启游戏自动捕获和异色优先"
+            return ""
+          }
+          function launchChase(){
+            if(job?.chase)return finish("已手动停止")
+            if(job||hub.busyRoute?.())return chaseStatus("请先停止其他任务",false)
+            const s=read(),why=chaseGuard(s)
+            if(why)return chaseStatus(why,false)
+            const j=job={chase:true,profile:profile(s),since:Date.now(),startN:s.wildN,seen:new Set(s.mons.map(m=>m.uid)),
+              x:{ch:0,name:"连续追闪"},met:0,caught:0,balls:0,replays:0,tries:0,lastClick:0}
+            timer=setInterval(poll,300);poll()
+          }
+          for(const box of chasePanels)box.querySelector('button').onclick=launchChase
+          hub.chase=launchChase
+          function chaseStep(j,s,t){
+            const a=s.adv,why=chaseGuard(s)
+            if(why)return finish(why)
+            j.frames=s.wildN-j.startN
+            if(j.checked!==s){
+              j.checked=s;j.dexCount=Object.keys(s.dex||{}).length
+              for(const m of s.mons){
+                if(!m.shiny||!m.uid||j.seen.has(m.uid))continue
+                j.seen.add(m.uid)
+                if(Number.isInteger(m.wk)&&m.wk>=j.startN&&m.wk<s.wildN){j.caught++;j.scanKey=null}
+              }
+            }
+            const b=a.battle,shiny=b?.kind==='wild'&&b.enemies?.find(m=>m.shiny&&!m.nocatch&&Number.isInteger(m.wk))
+            if(shiny&&j.lastHit!==shiny.wk){j.lastHit=shiny.wk;j.met++}
+            if(a.pending||b||a.paused||document.querySelector('.modal')){
+              if(j.opened&&document.querySelector('#screen-map.active')){document.querySelector('#tabs [data-screen="adventure"]')?.click();j.opened=false}
+              return render(j,shiny?"遇闪，等待游戏投球":a.paused?"游戏暂停":a.pending?"等待结算":b?"战斗中":"等待关闭弹窗")
+            }
+            if(!a.nodes?.length||!Number.isInteger(a.node))return render(j,"等待加载")
+            if(j.verify){
+              if(a.chapter===j.x.ch&&(j.from!==a.chapter||a.node<j.oldNode||a.runs>j.oldRuns)){
+                j.verify=0;j.replays++;j.tries=0;j.opened=false;j.rowAt=0
+              }else if(t-j.verify>8500)return finish("地图重玩未确认")
+              else return
+            }
+            const mark=[a.chapter,a.node,s.wildN,a.runs].join('/')
+            if(j.mark!==mark){j.mark=mark;j.progressAt=t}
+            if(t-j.progressAt>180000)return finish("冒险停滞，请核对游戏状态")
+            const key=[Math.floor(t/60000),a.unlocked,j.dexCount,...['shiny','capture','dex','rare'].map(k=>s.buffs?.[k]?.until>t?s.buffs[k].key:'')].join('/')
+            if(key!==j.scanKey||s.wildN>j.until){
+              const {rows}=forecastMaps(s,'auto',-1,t,{chase:true})
+              const owned=new Set(s.mons.filter(m=>m.shiny).map(m=>base(m.id)))
+              const candidates=rows.filter(r=>!r.locked&&!r.closed&&r.pass&&r.dist>0&&r.ids.length)
+              const duplicate=r=>+r.ids.some(id=>owned.has(base(id)))
+              candidates.sort((u,v)=>u.idx-v.idx||duplicate(u)-duplicate(v)||u.first-v.first||u.ch-v.ch)
+              j.targets=candidates;j.scanKey=key;j.until=Math.min(s.wildN+500,candidates[0]?.idx??Infinity)
+            }
+            const next=j.targets[0],left=next?next.idx-s.wildN+1:Infinity
+            // Once on the target chapter, count remaining wild nodes from the live cursor.
+            // The first/end bounds apply only to a fresh replay, not the ongoing run.
+            function aligned(r){
+              if(!r||a.chapter!==r.ch)return false
+              let n=left
+              for(let i=a.node;i<a.nodes.length;i++)if(a.nodes[i]?.type==='wild'&&!--n)return a.nodes[i].name===r.name
+              return false
+            }
+            const aim=next&&(aligned(next)||left>=next.first&&left<=next.end?next:
+              left<next.first?j.targets.find(r=>r.idx===next.idx&&(aligned(r)||left>=r.first&&left<=r.end)):null)
+            j.estimate=next?'距可抓候选 '+left+' 遇 · #'+next.idx+' '+(aim||next).label:'范围内暂无候选，继续过帧'
+            const x=j.x
+            x.ch=aim?.ch??0;x.reg=aim?.reg||'kanto';x.place=aim?.name||'Route 1'
+            const nodes=a.nodes,step=nodes[a.node]
+            let stay=false
+            if(a.chapter===x.ch){
+              if(aim){
+                stay=aligned(aim)
+              }else{
+                stay=step?.type==='wild'&&['Route 1','Route 2'].includes(step.name)
+              }
+              if(a.node===0&&!stay)stay=true
+            }
+            if(stay){
+              j.tries=0
+              if(j.opened){document.querySelector('#tabs [data-screen="adventure"]')?.click();j.opened=false}
+              return render(j,aim?'追闪 · '+hub.routeLabel(x.place):'快速过帧')
+            }
+            return a.chapter===x.ch?'over':'other'
+          }
           function render(j,msg,write=false){
             const active=j===job
             strategy.disabled=auto.disabled=region.disabled=!!job
+            if(j.chase){
+              const status='已过 '+(j.frames||0)+' 帧 · 观测遇闪 '+j.met+' · 新增 '+j.caught+' 只｜'+msg+(active&&j.estimate?' · '+j.estimate:'')
+              if(line.textContent!==status){line.textContent=status;chaseStatus(status,active)}
+              tray.hidden=!active
+              return
+            }
             const txt=(j.repeat?"∞ 循环刷取 · ":"")+(j.chain?regions[j.chain][0]+"连刷 · 已补 "+j.caught+" 种｜":"")+j.x.name+" · "+hub.routeLabel(j.x.place)+"｜路段尝试 "+j.runs+" 次 · 遇到 "+j.met+" 只 · 投球 "+j.balls+" 次 · 重开 "+j.replays+" 次"+(j.chain?"":" · 捕获 "+j.caught)+"｜"+msg+(active&&j.estimate?" · "+j.estimate:"")
             panel.hidden=false;stop.hidden=!active;again.hidden=active||(!j.repeat&&!j.chain&&!!j.caught)
             if(info.textContent!==txt)info.textContent=txt
@@ -12713,7 +12827,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           }
           function finish(msg){
             if(!job)return
-            const j=job;job=null;clearInterval(timer);prior=j
+            const j=job;job=null;clearInterval(timer);if(!j.chase)prior=j
             render(j,msg,true)
             if(j.opened&&document.querySelector("#screen-map.active"))document.querySelector('#tabs [data-screen="adventure"]')?.click()
             raw="";cache=null
@@ -12905,6 +13019,11 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
                 j.lastN=s.wildN;j.startN=s.wildN;return queue(j,"野遇退回一格，重算目标")
               }
               j.lastN=s.wildN
+              let pos
+              if(j.chase){
+                pos=chaseStep(j,s,t)
+                if(!pos||j!==job)return
+              }else{
               if(j.chain){
                 if(special(a)||s.wildN<j.startN-1)return finish("特殊活动或进度回退，已停")
                 if(!a.capture?.on||!["new","missing"].includes(a.capture.target))return finish("请先将自动捕获设为仅抓新怪，再继续")
@@ -12916,7 +13035,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               record(j,s);if(job!==j||j.scanning)return
               const reason=blocked(j,s);if(reason)return finish(reason)
               if(!j.chain)planFarm(j,s,t)
-              const pos=locationOf(a,x,j.limit)
+              pos=locationOf(a,x,j.limit)
               if(j.repeat&&!j.verify&&!a.pending&&!a.battle&&!a.paused){
                 const why=repeatPool(j,s,t)
                 if(j.outOfPool&&j.validPool&&typeof prefs!=="undefined"&&prefs.waitPool){
@@ -12953,6 +13072,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               if(pos==="loading")return render(j,"等待地图加载")
               if(pos==="absent")return finish("当前地图没有目标野遇节点，请重查时段")
               if(pos==="going"){j.entered=true;render(j,(j.outOfPool?"目标暂未出现，继续循环原路段":"刷取中")+" · 第 "+(a.node+1)+" 步"+(j.chain&&x.idx>=s.wildN?" · 预计还差 "+(x.idx-s.wildN+1)+" 次野遇":""));return}
+              }
               if(t-j.lastClick<3500)return render(j,"等待下一轮")
               if(!j.tries)j.mapAt=t
               if(++j.tries>28)return finish("找不到地图重玩按钮，请检查是否有弹窗")
@@ -12970,7 +13090,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               const btn=map.querySelector('.mp-restart[data-restart="'+x.ch+'"]:not([disabled])')||
                 (pos==="other"&&map.querySelector('.mp-go[data-go="'+x.ch+'"]:not([disabled])'))
               if(!btn){if(!j.rowAt||t-j.rowAt>1300){row.click();j.rowAt=t}return}
-              if(read()!==s||j!==job)return
+              if(read()!==s||j!==job||j.chase&&document.querySelector(".modal"))return
               j.mapWait=Math.min(5000,Math.max(0,t-j.mapAt));j.from=a.chapter;j.oldNode=a.node;j.oldRuns=a.runs;j.verify=t;j.lastClick=t;j.inRoute=false
               render(j,pos==="over"?"路段已刷完，正在重玩":"正在切换章节")
               btn.click()
@@ -13010,7 +13130,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             return job?"":dx("status").textContent||info.textContent
           }
           hub.dexBusy=()=>!!job
-          hub.dexInfo=()=>job?{since:job.since,name:job.x.name,met:job.met,balls:job.balls,caught:job.caught,text:info.textContent,repeat:!!job.repeat}:null
+          hub.dexInfo=()=>job?{chase:!!job.chase,since:job.since,name:job.x.name,met:job.met,balls:job.balls,caught:job.caught,text:job.chase?line.textContent:info.textContent,repeat:!!job.repeat}:null
           hub.restoreDex=()=>{if(!job&&prior)again.onclick()}
           hub.hasPrior=()=>!!prior&&!job
           hub.hideTray=()=>{tray.style.maxWidth=prefs.mini?"min(255px,85vw)":"min(400px,90vw)"}
@@ -14106,7 +14226,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.0.2</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.1.0</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -14387,7 +14507,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               say('hour',rates?.[8]>=60000?Math.round(rates[0]*3600000/rates[8]).toLocaleString()+' ₽':'采样中')
               say('battles',rates?rates[1].toLocaleString()+' 场':'采样中')
               say('support',(bundle||'未识别游戏包')+' · '+hub.support(bundle))
-              const jobs=[{k:'dex',title:'图鉴猎人',since:d?.since,on:!!d},...(hub.routeState?.()||[]),{k:'retry',title:'自动重挂',since:hub.retrySince,on:hub.retryActive?.()},{k:'badge',title:'擦徽章',since:hub.badgeSince,on:hub.badgeActive?.()},{k:'farm',title:'道具循环设置',on:hub.farming?.()}]
+              const jobs=[{k:'dex',title:d?.chase?'连续追闪':'图鉴猎人',since:d?.since,on:!!d},...(hub.routeState?.()||[]),{k:'retry',title:'自动重挂',since:hub.retrySince,on:hub.retryActive?.()},{k:'badge',title:'擦徽章',since:hub.badgeSince,on:hub.badgeActive?.()},{k:'farm',title:'道具循环设置',on:hub.farming?.()}]
               const stops={dex:hub.stopDex,retry:hub.stopTradeRetry,badge:hub.stopBadge,farm:hub.cancelFarm}
               for(const x of jobs){
                 let row=hk('task-'+x.k)
@@ -14398,6 +14518,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
                   row.lastChild.onclick=()=>{if(stops[x.k])stops[x.k]();else hub.endRoute?.(x.k);hub.render()}
                   hk('jobs').append(row)
                 }
+                if(row.firstChild.textContent!==x.title)row.firstChild.textContent=x.title
                 if(!!x.on!==clocks.has(x.k)){
                   events.unshift(new Date().toLocaleTimeString()+" "+x.title+(x.on?"启动":"结束"))
                   events.length=Math.min(4,events.length)
@@ -14543,7 +14664,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.0.2';
+  const VERSION = '2.1.0';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
