@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.1.2
+// @version      2.1.3
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.1.2';
+hub.version='2.1.3';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -12727,7 +12727,11 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             }
           }
           function chaseGuard(s){
-            if(!s?.adv||!profile(s)||!Array.isArray(s.mons)||!Number.isSafeInteger(s.wildN)||s.wildN<0||s.fmt!==2)return "请先完成一次普通野遇并保存"
+            if(!s?.adv||!profile(s))return "未读到训练家和冒险进度，请先进入游戏"
+            // unpackSaveWireV2 removes fmt and mz after decoding.
+            if(s.fmt!=null&&s.fmt!==2)return "存档格式尚未支持，已暂停追闪"
+            if(!Array.isArray(s.mons))return "未读到精灵列表，请检查存档是否已加载"
+            if(!Number.isSafeInteger(s.wildN)||s.wildN<0)return "未读到有效野遇序号，请完成一次普通野遇并保存"
             if(special(s.adv)||s.link)return "请先回到普通冒险并结束联动"
             const c=s.adv.capture
             if(!c?.on||(!c.shiny&&['new','missing'].includes(c.target)))return "请先开启游戏自动捕获和异色优先"
@@ -14243,7 +14247,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.1.2</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.1.3</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -14681,7 +14685,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.1.2';
+  const VERSION = '2.1.3';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
