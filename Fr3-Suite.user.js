@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      1.0.22
+// @version      2.0.0
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
-// @description  洛托姆、整轮联盟、精英首领多队复核、攻略配队对照、实战记录与图鉴猎人
+// @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
 // @author       Fr3 · Rotom + GrumpyOwl / mblicx · 战斗公式参考 local (MIT)
 // @license      MIT
 // @match        https://pokecatch-online.app/*
@@ -15,6 +15,8 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_xmlhttpRequest
+// @grant        GM_listValues
+// @grant        GM_deleteValue
 // @grant        unsafeWindow
 // @connect      self
 // @connect      raw.githubusercontent.com
@@ -27,8 +29,34 @@
 ;(()=>{
 'use strict'
 const hub={};
+hub.metrics=new Map()
+hub.measure=(key,fn)=>{
+ const start=performance.now()
+ try{return fn()}finally{
+  const ms=performance.now()-start,v=hub.metrics.get(key)||{n:0,total:0,peak:0}
+  v.n++;v.total+=ms;v.peak=Math.max(ms,v.peak);hub.metrics.set(key,v)
+ }
+}
+hub.review=(state,s,now,forecast)=>{
+ const log=Array.isArray(s.tradeLog)?s.tradeLog:[]
+ for(const x of log){
+  const hit=state.pending.find(o=>o.key===x.tid)
+  if(!hit||!['world-back','world-done','world-cap'].includes(x.step)||x.at<hit.seen)continue
+  const done=x.step==='world-done'
+  if(done===hit.win)state.ok++
+  state.total++;state.pending=state.pending.filter(o=>o!==hit)
+ }
+ const live=[...(s.worldOuts||[]),s.tradeOut].filter(x=>x?.world&&x.id&&x.mon?.shiny)
+ state.pending=state.pending.filter(o=>live.some(x=>x.id===o.key))
+ if(!live.some(x=>!state.pending.some(o=>o.key===x.id)))return
+ for(const o of forecast().orders){
+  if(!live.some(x=>x.id===o.key)||!['yes','expire','cap'].includes(o.kind)||o.at<=now||state.pending.some(p=>p.key===o.key))continue
+  state.pending.push({key:o.key,win:o.kind==='yes',seen:now})
+ }
+}
+
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='1.0.22';
+hub.version='2.0.0';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -6912,7 +6940,7 @@ document.addEventListener('error',hub.fallback,true);
 
     function loadPrefs() {
         const def = {
-            activeTab: "tab-team",
+            activeTab: "tab-fr3",
             condSubTab: "all",
             megaCat: "all",
             megaFilter: "all",
@@ -10130,6 +10158,14 @@ document.addEventListener('error',hub.fallback,true);
         ensurePageOverlayStyles()
 
         const prefs = loadPrefs()
+        hub.eco=()=>!!prefs.eco
+        hub.beep=()=>{if(!prefs.sound)return;try{const c=hub.audio;if(c?.state!=="running")return
+          const a=c.createOscillator(),g=c.createGain();a.connect(g);g.connect(c.destination)
+          a.frequency.value=880;g.gain.setValueAtTime(.065,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.23);a.start();a.stop(c.currentTime+.24)}catch{}}
+        hub.support=name=>["app.4fd8e4e847.js","app.3e8639af06.js"].includes(name)?
+          "普通野遇闪光与投球规则已核对 · "+(name==="app.3e8639af06.js"?"分轮交易 · 队伍请查攻略":"交易版本待核对"):
+          "闪光与捕获预测待核对 · "+(["app.89a670ab8f.js","app.d9a7100d3f.js"].includes(name)?"旧版交易":"交易待核对，禁止自动重挂")
+        document.addEventListener("pointerdown",()=>{if(prefs.sound&&!hub.audio)try{hub.audio=new AudioContext();hub.audio.resume().catch(()=>{})}catch{}},{capture:true})
         const host = document.createElement("aside")
         host.id = "pkc-helper-host"
         host.setAttribute("aria-label", "Poke'Catch辅助工具")
@@ -10146,12 +10182,12 @@ document.addEventListener('error',hub.fallback,true);
           return null
         }
         function checkAsset(){
-          const url=gameAsset(),name=url?.pathname.split("/").pop(),ok=name==="app.4fd8e4e847.js"
+          const url=gameAsset(),name=url?.pathname.split("/").pop(),ok=name==="app.3e8639af06.js"||name==="app.4fd8e4e847.js"
           for(const el of root.querySelectorAll(".fr3-check")){
             if(el.dataset.asset===(name||"-"))continue
             el.dataset.asset=name||"-"
             el.style.cssText="flex:none;font-size:12px;line-height:1.55;white-space:normal;color:"+(ok?"var(--muted)":"#ffd483")
-            el.textContent=ok?"v0.6.252 · 普通路闪及闪光投球已核对，非闪仅估概率 · "+name:"⚠ "+(name||"未识别游戏包")+" · 游戏包未核对，预测基于 v0.6.252。 "
+            el.textContent=ok?(name==="app.3e8639af06.js"?"v0.6.29":"v0.6.252")+" · 普通路闪及闪光投球已核对，非闪仅估概率 · "+name:"⚠ "+(name||"未识别游戏包")+" · 游戏包未核对，预测基于 v0.6.252。 "
           }
         }
         function shinyShell(){
@@ -10216,7 +10252,7 @@ document.addEventListener('error',hub.fallback,true);
         ${buildTableShell("hh","闪光猎人",["目标 / 形态概率","章节 / 天气样本","所需加成","投球判定","距离 / 重玩"])}`}
         let shinyUpdate=()=>{}
         const TABS = [
-            { id:"tab-fr3",label:"副本配队" },
+            { id:"tab-fr3",label:"我的仪表盘" },
             { id:"tab-guide",label:"攻略工作台" },
             { id:"tab-trade",label:"交易助手" },
             { id: "tab-team", label: "变化技能监测", caption: "变化技能监测", headers: ["名称", "变化技能状态"] },
@@ -10335,6 +10371,7 @@ document.addEventListener('error',hub.fallback,true);
         hub.close=()=>setOpen(false)
         hub.to=id=>selectTab(id)
         hub.render?.()
+        hub.showSuite=()=>isOpen
         // Fr3 local statistics. Only aggregate deltas are persisted, never the game save.
         const journal=(()=>{
             const el=$("fr-ledger"),hour=3600000,minute=60000
@@ -10425,15 +10462,39 @@ document.addEventListener('error',hub.fallback,true);
                 else range=id
                 paint()
             })
-            return {sideRates(s,t){
+            return {sideRates(s,t,span=60){
                 if(!book||key!=="fr3.rotom.stats.v1."+JSON.stringify([s.trainer.id,s.trainer.since]))return null
                 const m=Math.floor(t/minute)
-                return Object.keys(book.mins).filter(x=>+x>m-60&&+x<=m).reduce((a,x)=>plus(a,book.mins[x]),zero())
+                return Object.keys(book.mins).filter(x=>+x>m-span&&+x<=m).reduce((a,x)=>plus(a,book.mins[x]),zero())
             },boss(t,s,f){
               if(s&&book?.boss?.key!==journal.bossKey?.(s,f))return null
               return journal.speed?.(book?.boss,t)
             },sample(S,t){try{update(S,t)}catch{el.textContent="本地统计读取失败，游戏存档未改动。";book=null}},paint,setLeft(v){remaining=v}}
         })()
+        hub.income=()=>{const s=getLatestParsedSave(),now=Date.now()
+          if(!s?.trainer)return "等待存档"
+          const rate=n=>{const a=journal.sideRates(s,now,n);return a?.[8]>=60000?Math.round(a[0]*3600000/a[8]).toLocaleString()+" ₽/时":"采样中"}
+          return "近 60 分钟 "+rate(60)+" · 近 5 分钟 "+rate(5)
+        }
+        let lastReview="",review=null,oldCaught,oldShiny,reviewMiss=false
+        hub.reviewText=()=>review?.total?"交易回测 · "+review.ok+" / "+review.total+" 笔预测相符（仅有结算记录的世界闪单）":"交易回测 · 等待可核对的结算"
+        function observeReview(s,now){
+          if(!s?.trainer)return
+          const k="fr3.review.v2."+JSON.stringify([s.trainer.id,s.trainer.since])
+          if(k!==lastReview){
+            lastReview=k;review=null;oldCaught=null;oldShiny=null
+            try{review=JSON.parse(win.localStorage.getItem(k))}catch{}
+            if(!Array.isArray(review?.pending)||!Number.isInteger(review.total)||!Number.isInteger(review.ok))review={pending:[],ok:0,total:0}
+          }
+          const shiny=s.adv?.battle?.enemies?.find(m=>m.shiny)
+          const tag=shiny?String(shiny.uid??s.wildN):""
+          const pre=JSON.stringify(review)
+          const prior=review.pending.slice()
+          if(prior.length||s.worldOuts?.length||s.tradeOut?.world)hub.review(review,s,now,()=>tradeSnapshot(s,now))
+          if(pre!==JSON.stringify(review))try{win.localStorage.setItem(k,JSON.stringify(review))}catch{}
+          if(oldCaught!=null&&(s.stats?.caught>oldCaught||tag&&tag!==oldShiny||s.tradeLog?.some(x=>x.step==="world-done"&&prior.some(y=>y.key===x.tid))))hub.beep()
+          oldCaught=s.stats?.caught??0;oldShiny=tag
+        }
 
         const shell = $("hud-shell")
         const dragHandle = $("hud-drag-handle"),
@@ -10449,6 +10510,7 @@ document.addEventListener('error',hub.fallback,true);
         const chipsEl = envBar.querySelector("#pkc-tb-chips")
         const mmBtn = envBar.querySelector("#pkc-tb-mm")
         const mraidBtn = envBar.querySelector("#pkc-tb-mraid")
+        hub.bar=()=>{for(const [key,e] of Object.entries({chips:chipsEl,map:mmBtn,raid:mraidBtn}))e.style.display=prefs.frBar?.[key]?"none":"";queueBarFit()}
         const mraidTip = document.createElement("div")
         mraidTip.id = "pkc-tb-mraid-tip"
         mraidTip.setAttribute("role", "tooltip")
@@ -10683,6 +10745,10 @@ document.addEventListener('error',hub.fallback,true);
           <small>点击卡片加载第三方攻略。两站模型均早于游戏 v0.6.272，交易与实战以当前游戏为准。</small>
           <div class="fg-grid">${pages.map(([key,title,info])=>'<button type="button" data-page="'+key+'"><b>'+title+'</b><small>'+info+'</small></button>').join('')}</div>
           <small>打开时不会发送游戏存档。需配队或计算库存时，可手动分享一次精简数据。站点可能保留上次导入，可在站内清除。</small>
+          <div class="fg-bar"><a data-elite target="_blank" rel="noopener noreferrer">精英攻略 ↗</a>
+          <a href="${tools[2][2]}guide/legendary-route" target="_blank" rel="noopener noreferrer">神兽路线 ↗</a>
+          <a href="${tools[2][2]}guide/bloc-boss" target="_blank" rel="noopener noreferrer">方块首领 ↗</a>
+          <a href="https://www.pokecatch-shushu.xyz/" target="_blank" rel="noopener noreferrer">鼠鼠攻略 ↗</a></div>
           <p><a data-repo target="_blank" rel="noopener noreferrer">查看来源 ↗</a></p>
           <dialog aria-label="在线攻略工作台"><div class="fg-bar"><b data-name></b>
           <button type="button" data-send disabled>导入精简数据</button>
@@ -10704,6 +10770,8 @@ document.addEventListener('error',hub.fallback,true);
           q('site').onchange()
           function local(){
             const s=getLatestParsedSave()
+            const z=s?.adv?.zone,base=tools[2][2]+"guide/"
+            q('elite').href=base+(Number.isInteger(z?.id)?'legendary-challenges?boss='+z.id+'&diff='+(+z.tier||0):'legendary-challenges')
             const got=new Set(),stars=new Set()
             for(const [k,v] of Object.entries(s?.dex||{})){
               if(!v||+k>=90000||isMegaId(+k)||(+k>20100&&+k<=20127))continue
@@ -10749,6 +10817,7 @@ document.addEventListener('error',hub.fallback,true);
           }
           return {local,close,isShowing:()=>dialog.open}
         })()
+        hub.openGuide=()=>{setOpen(true);selectTab("tab-guide");$("fr-guide").querySelector('[data-page="optimizer"]')?.click()}
         function setupRetry(field){
           let active=null
           const supported=()=>['app.d9a7100d3f.js','app.89a670ab8f.js','app.3e8639af06.js'].includes(gameAsset()?.pathname.split('/').pop())
@@ -10761,7 +10830,7 @@ document.addEventListener('error',hub.fallback,true);
             note.lastChild.textContent=active?'停止':'关闭';note.hidden=false
           }
           const stop=()=>{if(active){active.abort=true;show('正在停止，请核对最后一单')}else note.hidden=true}
-          hub.stopTradeRetry=stop
+          hub.stopTradeRetry=stop;hub.retryActive=()=>!!active
           note.lastChild.onclick=stop;note.lastChild.style.minHeight='40px'
           const interrupt=e=>{if(active&&e.isTrusted)stop()}
           const pause=()=>{if(active&&document.hidden)stop()}
@@ -10863,9 +10932,11 @@ document.addEventListener('error',hub.fallback,true);
             if(!supported()||!x||!s.trainer?.id||!Number.isFinite(s.money)||s.money<x.paid||!(s.team?.length>=6))return show('当前版本或订单不支持重挂，请刷新查看')
             const max=Number(field('limit').value)
             if(![1,3,5,10,Infinity].includes(max))return
+            if(hub.busyRoute?.()||hub.dexBusy?.())return show("请先停止其他任务，再重挂")
             const cap=Number.isFinite(max)?'最多重挂 '+max+' 次，最多另付 '+(max*x.paid).toLocaleString()+' ₽':'不限次数，可能耗尽游戏币'
             if(!window.confirm('预计成交就停，不保证一定换到。\n自动撤回并重挂闪光 '+monName(x.mon.id)+' → '+monName(x.want)+'？每次另付 '+x.paid.toLocaleString()+' ₽。'+cap+'。预计成交即停。中途停止可能已撤单或扣费。主动撤单不退费。请保持前台，点顶部停止或切后台会中断。'))return
             const job=active={max,user:s.trainer.id,count:0,rounds:gameAsset()?.pathname.endsWith('/app.3e8639af06.js')}
+            hub.retrySince=Date.now()
             note.hidden=true
             setOpen(false)
             document.addEventListener('pointerdown',interrupt,true)
@@ -10914,6 +10985,7 @@ document.addEventListener('error',hub.fallback,true);
             #fr-trade .tr-picks button{display:inline-flex;align-items:center;gap:5px}
           </style>
           <h3>我的挂单</h3>
+          <small data-audit></small>
           <label class="tr-tools">自动重挂上限<select data-limit><option selected value="1">1 次</option><option value="3">3 次</option><option value="5">5 次</option><option value="10">10 次</option><option value="Infinity">不限次数 · 直到预计成交</option></select></label>
           <small>先在游戏里从盒子挂一笔指定目标的闪光单，再点预计退回订单上的「自动重挂这单」。只处理选中的一笔。</small>
           <small>主动撤回不退费。确认后请保持前台，预计成交即停。点顶部「停止」可中断。</small>
@@ -10933,7 +11005,7 @@ document.addEventListener('error',hub.fallback,true);
           <label><input type="checkbox" data-single> 允许列出仅有一只的闪光</label>
           <small>沿用上方送出条件。只比较盒中基础物种，排除队员、收藏和已预计换到的目标。各方案独立比较，游戏内确认资格与余额。</small>
           <div data-advice></div><div class="tr-grid" data-plans></div>
-          <details data-oldmath><summary>预期如何计算</summary><small>v0.6.281 按需求和结算时段估算单次成交率。成功时间已计入 ±20% 波动。平均耗时按当前概率不变、失败等满 180 分钟后立即重挂估算，新版自然到期退费，忽略额度重置、操作间隔和其他订单。主动撤回不退费。</small></details>
+
           <h3>可换的缺图闪光 <button type="button" class="dxbtn" data-board>查看闪光报价 ↗</button></h3>
           <div class="tr-picks" data-picks></div>
           <small>仅筛选游戏当前已加载、标为可换且还有本档次数的报价。沿用游戏的搜索与筛选。点击精灵定位原卡片，交易由你确认。</small>`
@@ -10948,9 +11020,10 @@ document.addEventListener('error',hub.fallback,true);
           function display(){
             if(!isOpen||prefs.activeTab!=="tab-trade"||document.hidden)return
             const s=getLatestParsedSave(),now=Date.now()
+            field("audit").textContent=hub.reviewText?.()||""
             if(!s?.trainer||!s.adv||!s.dex){put('rates','等待训练家存档');put('orders','');put('picks','');put('preview','');return}
             const snap=tradeSnapshot(s,now)
-            field('oldmath').hidden=snap.rounds
+
             put('rule',snap.rounds?'v0.6.29 · 市场'+snap.market.name+'。闪光按需求分轮判定，高需求最迟 30 分钟。自然到期退费，主动撤回不退。':snap.modern?'市场'+snap.market.name+' · 成交按预定判定时段计算，最高 95%。自然到期退费，主动撤回不退。':snap.legacy?'v0.6.27 · 可用次数已扣除挂单占用。':'v0.6.272 · 按挂单日计，可用次数已扣除当天挂单占用。未成交到期退回不扣次数。')
             put('rates',snap.tiers.map((t,i)=>`<article>${TIER_DATA.meta[i][2]}　<strong>${t.left} / ${t.cap}</strong>　已用 ${t.used} · 占用 ${t.pending}
              <small>闪光收集 ${t.got} / ${t.ids.length} · ${pct(t.ratio)}</small>
@@ -11244,7 +11317,7 @@ document.addEventListener('error',hub.fallback,true);
                     if (moveFocus) tab.focus()
                 }
             }
-            if(tabId==="tab-dexhunt")readSync(true)
+            if(["tab-dexhunt","tab-team","tab-cond","tab-mega","tab-forms","tab-riddles"].includes(tabId))readSync(true)
             applyPos()
         }
 
@@ -11522,7 +11595,7 @@ document.addEventListener('error',hub.fallback,true);
                     latestLoopRegions = new Set()
                     lastLoopSig = ""
                 } else {
-                    const curS = raw === lastRaw ? lastParsedSave : parseSaveJson(raw)
+                    const curS = raw === lastRaw ? lastParsedSave : raw === lastMmRaw?lastMmParsedSave:parseSaveJson(raw)
                     if (curS) {
                         latestLoopRegions = readLoopRegions(curS)
                         lastLoopSig = [...latestLoopRegions].sort().join(",")
@@ -11915,7 +11988,7 @@ document.addEventListener('error',hub.fallback,true);
         function sync(raw, force = false) {
             const nowMs = Date.now()
             const curMin = Math.floor(nowMs / 60000)
-            const needHud = isOpen
+            const needHud = isOpen && ["tab-team","tab-cond","tab-mega","tab-forms","tab-riddles"].includes(prefs.activeTab)
             const needCasino = casinoLive.inCasino || !!document.getElementById("screen-casino")?.classList?.contains("active")
             const nowI18n = !!win.I18N_DATA
             const rawStr = raw || ""
@@ -11955,6 +12028,8 @@ document.addEventListener('error',hub.fallback,true);
             }
             shinyUpdate()
             journal.sample(lastParsedSave,nowMs)
+            try{observeReview(lastParsedSave,nowMs)}catch{}
+            hub.checkStore?.()
             syncRegionLoopTags(lastParsedSave)
             tastePanel.sync(lastParsedSave)
             render(computeSnapshot(lastParsedSave, nowMs, { needHud, needCasino }), force)
@@ -12036,13 +12111,7 @@ document.addEventListener('error',hub.fallback,true);
                 }, 2000)
             }
         }
-        const readSave = () => {
-            try {
-                return parseSaveJson(win.localStorage.getItem(SAVE_KEY) || "")
-            } catch {
-                return null
-            }
-        }
+        const readSave = getLatestParsedSave
 
         // Shiny forecast checked against app.4fd8e4e847
         {
@@ -12533,7 +12602,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               <td>${esc(x.region)} · ${esc(x.title)}<div class="cond-place">路段 ${x.route} · ${esc(hub.routeLabel(x.place))} · ${esc(WX_META[x.weather]?.zh||x.weather||"常态")}</div></td>
               <td>${left} 次 · #${x.idx}<div class="cond-place">${wait?"再推进 "+wait+"–"+(left-x.first)+" 次后重玩":"现在可重玩"}<br>本章第 ${x.first}–${x.end} 次野遇</div></td>
               <td>出现 ${pct(x.p)}<div class="cond-place">投球 ${pct(x.cap)}<br>金色蔓莓果 ${pct(x.gold)}</div></td>
-              <td><span class="pill ready">${pct(x.p*x.cap)}</span><div class="cond-place">出现 × 投球</div><button class="dxbtn" type="button" data-farm="${index}">刷此图鉴</button> <button class="dxbtn" type="button" data-farm="${index}" data-repeat style="color:#85edce">循环刷取</button></td></tr>`
+              <td><span class="pill ready">${pct(x.p*x.cap)}</span><div class="cond-place">出现 × 投球</div><button class="dxbtn" type="button" data-farm="${index}">刷此图鉴</button> <button class="dxbtn" type="button" data-farm="${index}" data-repeat style="color:#85edce">循环刷取</button> <button type="button" class="dxbtn" data-preview="${index}">捕获与闪光预期</button></td></tr>`
           }).join("")||'<tr><td colspan="5">范围内没有匹配的普通野遇。可扩大次数、切换全部图鉴或等天气变化。进化、任务、特殊事件限定目标请查地图事件。</td></tr>'
         }
         function dxRun(force=false){
@@ -12549,7 +12618,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(!isOpen||prefs.activeTab!=="tab-dexhunt"){dxKey="";return}
             try{
               gen??=forecastMaps(S,"auto",0,Date.now(),{normal:true,query:dx("q").value,area:dx("area").value,cap:dx("cap").value,limit:+dx("limit").value,missing:dx("missing").checked})
-              const t=performance.now()+9;let v
+              const t=performance.now()+(prefs.eco?4:8);let v
               do{v=gen.next()}while(!v.done&&performance.now()<t)
               if(!v.done)return setTimeout(tick,5)
               dxData=v.value;dxPaint()
@@ -12575,7 +12644,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           function read(){
             const r=win.localStorage.getItem(SAVE_KEY)
             if(!r){cache=null;raw="";return null}
-            if(raw!==r){cache=typeof lastMmRaw==="string"&&r===lastMmRaw?lastMmParsedSave:typeof lastRaw==="string"&&r===lastRaw?lastParsedSave:parseSaveJson(r);raw=r}
+            if(raw!==r){cache=typeof lastMmRaw==="string"&&r===lastMmRaw?lastMmParsedSave:typeof lastRaw==="string"&&r===lastRaw?lastParsedSave:parseSaveJson(r);raw=r;if(typeof lastMmRaw==="string"){lastMmRaw=r;lastMmParsedSave=cache}}
             return cache
           }
           const historyKey=s=>"fr3.rotom.route.1."+profile(s)
@@ -12602,7 +12671,9 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             panel.hidden=false;stop.hidden=!active;again.hidden=active||(!j.repeat&&!j.chain&&!!j.caught)
             if(info.textContent!==txt)info.textContent=txt
             tray.hidden=!active
-            if(line.textContent!==txt)line.textContent=txt
+            const compact=typeof prefs!=="undefined"&&prefs.mini
+            const brief=compact?j.x.name+" · "+j.met+" 遇 / "+j.caught+" 抓 · "+msg:txt
+            if(line.textContent!==brief)line.textContent=brief
             if(write)try{win.localStorage.setItem(j.key,JSON.stringify({repeat:!!j.repeat,chain:j.chain,x:j.x,runs:j.runs,met:j.met,balls:j.balls,replays:j.replays,caught:j.caught}))}catch{}
           }
           function finish(msg){
@@ -12711,6 +12782,12 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(a.chapter!==x.ch||!nodes?.length||!Number.isInteger(a.node)||j.verify){
               j.timing=null;j.limit=null;j.planKey="";j.estimate="";return
             }
+            if(a.speed!==j.speed){j.speed=a.speed;j.timing=null;j.pace={};j.byStep={};j.resetMs=0;j.planKey=""}
+            if(j.layoutRun!==a.runs||j.layoutReplay!==j.replays){
+              const layout=JSON.stringify(nodes.map(n=>[n?.name,n?.type]))
+              if(j.layout!==layout)j.byStep={}
+              j.layout=layout;j.layoutRun=a.runs;j.layoutReplay=j.replays
+            }
             const old=j.timing,idx=a.node
             const kind=n=>n?.type==="wild"?"wild":n?.type==="trainer"?"trainer":"other"
             const pace=j.pace??={}
@@ -12719,6 +12796,11 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               if(old?.complete&&old.run===a.runs&&idx===old.idx+1&&t-old.last<=5000&&t>old.at&&t-old.at<=180000){
                 const k=kind(nodes[old.idx]),v=pace[k]??={ms:0,count:0}
                 v.ms+=(t-old.at-v.ms)/Math.min(++v.count,16)
+                const node=nodes[old.idx]
+                if(k==="wild"&&node?.name===x.place){
+                  const samples=j.byStep??={},p=samples[old.idx]??={ms:0,n:0}
+                  p.ms+=(t-old.at-p.ms)/Math.min(++p.n,10)
+                }
               }
               j.timing={idx,run:a.runs,at:t,last:t,complete:!!old||idx===0&&!!j.replays}
             }else old.last=t
@@ -12746,7 +12828,9 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               j.outOfPool=!j.planError&&!j.parts.length
               if(j.planError||j.outOfPool)j.parts=[]
               if(j.mode==="grass")j.limit=j.parts[0]?.end
+              if(j.mode==="full")j.limit=j.parts.at(-1)?.end
             }
+            if(j.planError)j.limit=null
             if(!j.parts.length){
               j.estimate=j.planError?"测速不可用 · 沿用完整路段":""
               return
@@ -12754,7 +12838,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const label={smart:"智能",grass:"首片",full:"完整"}[j.mode]
             if(!pace.wild?.count){j.estimate=label+" · 测速中";return}
             const w=pace.wild.ms
-            const ms=v=>Math.max(3500,v.wild*w+v.trainer*(pace.trainer?.ms||w)+v.other*(pace.other?.ms||w)+(j.resetMs||900))
+            const ms=v=>Math.max(3500,v.wild*w+Object.entries(j.byStep||{}).reduce((a,[i,p])=>a+(+i<=v.end&&nodes[i]?.type==="wild"&&nodes[i]?.name===x.place?p.ms-w:0),0)+v.trainer*(pace.trainer?.ms||w)+v.other*(pace.other?.ms||w)+(j.resetMs||900))
             const best=j.parts.reduce((b,v)=>v.c/ms(v)>b.c/ms(b)?v:b)
             if(j.mode==="smart"&&j.resetMs&&pace.wild.count>=3&&j.limit==null)j.limit=best.end
             const chosen=j.parts.find(v=>v.end===j.limit)||j.parts.at(-1)
@@ -12762,6 +12846,10 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const skip=s.dex?.[x.id]&&["new","missing"].includes(a.capture?.target)
             j.estimate=label+(j.mode==="smart"&&j.limit==null?"测速":"")+" · 第 "+(chosen.end+1)+" 步后重开 · 预计每小时遇 "+(chosen.p*perHour).toFixed(1)+
               " · 抓 "+(chosen.c*perHour).toFixed(1)+"（遇到即投）"+(skip?" · 仅抓新怪可能跳过":"")
+            if(j.balls>0&&j.caught<=j.balls&&j.parts.length){
+              const p=j.parts.at(-1)
+              j.estimate+=" · 理论单球 "+(100*p.c/p.p).toFixed(1)+"% · 观测 "+(100*j.caught/j.balls).toFixed(1)+"%（"+j.caught+"/"+j.balls+"）"
+            }
           }
           function repeatPool(j,s,t){
             if(s.adv.chapter!==j.x.ch||!j.planKey)return ""
@@ -12796,6 +12884,13 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               const pos=locationOf(a,x,j.limit)
               if(j.repeat&&!j.verify&&!a.pending&&!a.battle&&!a.paused){
                 const why=repeatPool(j,s,t)
+                if(j.outOfPool&&j.validPool&&typeof prefs!=="undefined"&&prefs.waitPool){
+                  j.sleeping=true;return render(j,"当前时段无目标，暂缓重开；保留原章节时自动复查")
+                }
+                if(j.sleeping){
+                  if(a.chapter!==x.ch)return finish("等待期间已切换章节，核对目标后可继续上次")
+                  j.sleeping=false;j.progressAt=t
+                }
                 if(why)return finish(why)
               }
               if(j.verify){
@@ -12814,6 +12909,10 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
                 if(j.opened&&document.querySelector("#screen-map.active")){document.querySelector('#tabs [data-screen="adventure"]')?.click();j.opened=false}
                 render(j,a.paused?"已暂停，等游戏继续":a.pending?"等待事件结算":j.stamp?"目标战斗中，等待投球":"等待战斗结算");return
               }
+              const mark=[a.chapter,a.node,s.wildN,a.runs].join("/")
+              if(mark!==j.watch||t-(j.polled||0)>10000){j.watch=mark;j.progressAt=t}
+              j.polled=t
+              if(t-j.progressAt>180000)return finish("地图进度停滞，已停止。请核对弹窗后再继续")
               if(j.chain&&(pos==="absent"||pos==="over"&&!j.checkedOver||j.hour!==Math.floor(t/3600000)||s.wildN>x.idx))
                 return queue(j,"重新核对本区缺图与投球结果")
               if(pos==="loading")return render(j,"等待地图加载")
@@ -12855,7 +12954,8 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(reason){dx("status").textContent=reason;return}
             if(!repeat&&prev&&j.initial>x.baseline){prior=null;render({...j,caught:1},"已收录，无需继续",true);return}
             x.baseline=j.initial
-            job=j;prior=null;render(j,"已启动",true);timer=setInterval(poll,300);poll()
+
+            j.since=Date.now();job=j;prior=null;render(j,"已启动",true);timer=setInterval(poll,300);poll()
           }
           function launch(key,prev){
             if(hub.busyRoute?.()){progress.textContent="请先停止其他猎捕或循环";return}
@@ -12865,7 +12965,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             region.value=key;showProgress(s)
             const j={chain:key,key:historyKey(s),profile:id,x:{owner:id,name:"搜索中",place:regions[key][0]},startN:s.wildN,
               lastClick:0,tries:0,runs:prev?.runs||0,met:prev?.met||0,balls:prev?.balls||0,replays:prev?.replays||0,caught:prev?.caught||0}
-            job=j;prior=null;queue(j,"查找本区缺图");timer=setInterval(poll,300);poll()
+            j.since=Date.now();job=j;prior=null;queue(j,"查找本区缺图");timer=setInterval(poll,300);poll()
           }
           hub.repeatActive=()=>job?.repeat?job.x:null
           hub.repeatRoute=x=>{
@@ -12875,6 +12975,10 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             return job?"":dx("status").textContent||info.textContent
           }
           hub.dexBusy=()=>!!job
+          hub.dexInfo=()=>job?{since:job.since,name:job.x.name,met:job.met,balls:job.balls,caught:job.caught,text:info.textContent,repeat:!!job.repeat}:null
+          hub.restoreDex=()=>{if(!job&&prior)again.onclick()}
+          hub.hasPrior=()=>!!prior&&!job
+          hub.hideTray=()=>{tray.style.maxWidth=prefs.mini?"min(255px,85vw)":"min(400px,90vw)"}
           hub.stopDex=()=>finish("已手动停止")
           auto.onclick=()=>launch(region.value)
           stop.onclick=end.onclick=()=>finish("已手动停止")
@@ -12894,6 +12998,35 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
         }
         let dxChoices=[]
         routeFarm()
+        let previewToken=0
+        dxBody.addEventListener("click",e=>{
+          const b=e.target.closest("button[data-preview]")
+          if(!b)return
+          const x=dxChoices[+b.dataset.preview],s=getLatestParsedSave()
+          if(!x||!s||dxData?.owner!==JSON.stringify([s.trainer?.id,s.trainer?.since]))return
+          const token=++previewToken,at=Date.now()
+          try{
+            const data=forecastData??=makeForecastData()
+            const raw=data.STORY.CHAPTERS[x.ch]?.steps.filter(r=>r.wild)[x.route-1]
+            if(!raw)throw Error()
+            const fake={...s,adv:{...s.adv,chapter:x.ch}}
+            const get=n=>forecastMaps(fake,"auto",0,at,{localRoute:{...n,type:"wild",ch:x.ch}})
+            let r=get(raw)
+            if(r.phase==="night"&&raw.atNight)r=get({...raw,...raw.atNight})
+            const m=r.rows.find(z=>z.id===x.id)
+            if(!m){b.textContent="当前时段未出现";return}
+            const label="单次野遇抓到 "+(100*m.p*m.cap).toFixed(2)+"% · "
+            const begin=s.wildN,scan={next:begin},end=begin+forecastLimit
+            function next(){
+              if(!b.isConnected||token!==previewToken||!isOpen||prefs.activeTab!=="tab-dexhunt"||document.hidden)return
+              advanceScan(scan,end,i=>r.test(i,x.id))
+              b.textContent=label+(scan.first?"闪光候选 "+(scan.first.i-begin+1)+" 次后":scan.next>=end?"50 万次内目前没戏":"查找中…")
+              if(!scan.first&&scan.next<end)setTimeout(next,prefs.eco?50:15)
+            }
+            next()
+          }catch{b.textContent="资料不足"}
+        })
+
         // Only saved battles that were actually seen count as encounters.
         const forecastLimit=500000;
         function catchMetrics(p,c){
@@ -12957,8 +13090,9 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               const ms=t-r.base.t,fights=point.b-r.base.b,throws=point.n-r.base.n
               if(ms>0&&throws>=0&&throws<=fights){
                 r.cycles.push({ms,fights,throws})
+                r.all??={ms:0,fights:0};r.all.ms+=ms;r.all.fights+=fights
                 // A catch-up snapshot may cover several fights. Never invent individual times.
-                while(r.cycles.length>1&&r.cycles.reduce((sum,c)=>sum+c.fights,0)>5)r.cycles.shift()
+                while(r.cycles.length>1&&r.cycles.reduce((sum,c)=>sum+c.fights,0)>10)r.cycles.shift()
               }else r.cycles=[]
             }
             r.base=point
@@ -12973,9 +13107,19 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
         function bossSpeed(r,now){
           if(!r?.cycles?.length||!r.last||now-r.last.t>300000||now<r.last.t)return null
           let ms=0,fights=0,throws=0
-          for(const c of r.cycles){ms+=c.ms;fights+=c.fights;throws+=c.throws}
+          function recent(limit){
+            let n=0,m=0
+            for(const c of r.cycles.slice().reverse()){
+              if(n&&n+c.fights>limit)break
+              n+=c.fights;m+=c.ms
+              if(limit===5){ms+=c.ms;fights+=c.fights;throws+=c.throws}
+            }
+            return n>=limit?n+" 把 "+fightDuration(m/n):""
+          }
+          recent(5)
+          const windows=[recent(10),r.all?.fights?"本轮 "+r.all.fights+" 把 "+fightDuration(r.all.ms/r.all.fights):""].filter(Boolean).join(" · ")
           const last=r.cycles.at(-1),perFight=ms/fights
-          return {ms,fights,throws,perFight,average:fightDuration(perFight),
+          return {windows,ms,fights,throws,perFight,average:fightDuration(perFight),
             latest:last.fights===1?fightDuration(last.ms):null,
             perThrow:throws?perFight*fights/throws:null}
         }
@@ -13072,9 +13216,13 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           const edit=document.createElement('section')
           edit.id='fr-side-edit'
           edit.innerHTML='<header><b>右侧栏</b><button type="button" aria-controls="fr-side-prefs" aria-expanded="false">编辑</button></header><div id="fr-side-prefs" hidden></div>'
+          edit.addEventListener("click",()=>{lastPaint=null},true)
+          const densityStyle=document.createElement("style")
+          densityStyle.textContent='.zone-panel[data-frsize=mini] :is(.fr-side-note,.fr-detail small){display:none}.zone-panel[data-frsize=mini] .fr-monrow{padding:2px;min-height:28px}.zone-panel[data-frsize=large] :is(.fr-detail,.fr-monrow,.fr-side-body){font-size:14px;line-height:1.65;padding:8px}'
+          document.head.appendChild(densityStyle)
           const toggle=edit.querySelector('button'),settings=edit.lastElementChild
           function drawEditor(){
-            settings.innerHTML=order.map((k,i)=>'<div class="fr-edit-row"><label><input type="checkbox" data-show="'+k+'" '+(hidden[k]?'':'checked')+'>'+labels[k]+'</label>'+
+            settings.innerHTML=order.map((k,i)=>'<div class="fr-edit-row" draggable="true"><label><input type="checkbox" data-show="'+k+'" '+(hidden[k]?'':'checked')+'>'+labels[k]+'</label>'+
               [-1,1].map(d=>'<button type="button" data-key="'+k+'" data-shift="'+d+'" aria-label="'+(d<0?'上移':'下移')+labels[k]+'" '+(!order[i+d]?'disabled':'')+'>'+(d<0?'↑':'↓')+'</button>').join('')+'</div>').join('')+
               '<footer><button type="button" data-collapse>折叠插件卡片</button><button type="button" data-expand>展开插件卡片</button><button type="button" data-reset-side>恢复默认</button></footer>'
           }
@@ -13086,11 +13234,25 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(on)edit.scrollIntoView({block:'nearest',inline:'nearest'})
           }
           toggle.onclick=()=>editing(settings.hidden)
+          settings.addEventListener("dragstart",e=>{
+            const k=e.target.closest(".fr-edit-row")?.querySelector("[data-show]")?.dataset.show
+            if(k)e.dataTransfer.setData("text/plain",k)
+          })
+          settings.ondragover=e=>e.preventDefault()
+          settings.ondrop=e=>{
+            e.preventDefault()
+            const i=order.indexOf(e.dataTransfer.getData("text/plain"))
+            const j=order.indexOf(e.target.closest(".fr-edit-row")?.querySelector("[data-show]")?.dataset.show)
+            if(i<0||j<0||i===j)return
+            order.splice(j,0,order.splice(i,1)[0]);commitSide()
+          }
+
           edit.onkeydown=e=>{if(e.key==='Escape'&&!settings.hidden){e.stopPropagation();editing(false);toggle.focus()}}
           function commitSide(){
             prefs.frSideOrder=order.slice()
             savePrefs(prefs)
-            safe()
+            lastPaint=null;safe()
+            drawEditor()
           }
           settings.onchange=e=>{
             const k=e.target.dataset.show
@@ -13140,6 +13302,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             section.querySelector('button').onclick=()=>{selectTab('tab-'+k);if(!isOpen)setOpen(true)}
           }
           const selectors={bag:'#bag-panel',zone:'#zone-panel',side:'#pkc-side-panel','level-eta':'[data-pcopt="level-eta"]','route-drops':'[data-pcopt="route-drops"]'}
+          hub.sidebar=()=>{commitSide();mount()}
           function renderWidget(k,title,html){
             const node=widgets[k],head=node.querySelector('small'),body=node.querySelector('.fr-side-body')
             if(head.textContent!==title)head.textContent=title
@@ -13157,13 +13320,13 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               predKey='';tradeSource=null;return
             }
             const recent=journal.sideRates(s,now)
-            if(!hidden.stats){
+            if(!hidden.stats&&!folds.stats){
               const rates=recent?.[8]>=60000
               const per=i=>rates?num(recent[i]*3600000/recent[8]):'—'
               renderWidget('stats',rates?'近 60 分钟':'采样中',line('收入 / 时',per(0)+' ₽')+line('战斗 / 时',per(1))+line('捕获 / 时',per(3))+
                 hint(rates?'按有效采样时间折算':'有效采样满 1 分钟后显示'))
             }
-            if(!hidden.trade){
+            if(!hidden.trade&&!folds.trade){
               try{
                 if(s!==tradeSource||tradeMinute!==Math.floor(now/60000)){
                   orders=tradeSnapshot(s,now).orders;tradeSource=s;tradeMinute=Math.floor(now/60000)
@@ -13175,7 +13338,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
                   (orders.some(x=>x.kind==='na')?hint('部分订单暂无法判定'):''):hint('目前没有挂单'))
               }catch{renderWidget('trade','等待更新',hint('暂时无法读取挂单'))}
             }
-            if(hidden.shiny)return
+            if(hidden.shiny||folds.shiny)return
             try{
               const node=a.nodes?.[a.node],b=a.battle
               const key=JSON.stringify([owner,s.wildN,a.chapter,a.node,node?.name,Math.floor(now/60000),s.link?.side,Object.keys(s.dex||{}).length,
@@ -13200,7 +13363,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               if(m.active.length)html+=hint('加成到期 · '+m.active.join(' / '))
               if(m.warning)html+=warn(m.warning)
               if(b?.kind==='wild'&&b.wk+1===s.wildN)html+=hint('本场未结算，序号可能回退')
-              html+=hint('按当前加成估算，含目标次'+(gameAsset()?.pathname.endsWith('/app.4fd8e4e847.js')?'':' · 此版本待核对'))
+              html+=hint('按当前加成估算，含目标次'+(/app\.(4fd8e4e847|3e8639af06)\.js$/.test(gameAsset()?.pathname)?'':' · 此版本待核对'))
               renderWidget('shiny',v===1?'下一次出闪':v?'还差 '+num(v)+' 次':'暂无命中',html)
             }catch(e){renderWidget('shiny','暂停预测',hint(e.message))}
           }
@@ -13210,6 +13373,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           const say=(k,str)=>{if(el(k).textContent!==str)el(k).textContent=str};
           let listVersion=0,listKey="",owner='',chapter=-1,route='',target=0,chosen='',record={},lastBattle='',stamp='',result=null,scan=null,scanTimer=0,rate=[],lastS=null;
           const storage=()=>'fr3.encounter.1.'+owner;
+          let lastPaint,lastUI=0
           const saveCounts=()=>{try{win.localStorage.setItem(storage(),JSON.stringify({record,lastBattle,target}))}catch{}};
           function observe(s,now){
             const a=s.adv,b=a.battle,node=a.nodes?.[a.node];
@@ -13237,6 +13401,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           function mount(){
             const panel=document.querySelector('#screen-adventure > .zone-panel');
             if(!panel)return false;
+            if(panel.dataset.frsize!==(prefs.sideSize||"normal"))panel.dataset.frsize=prefs.sideSize||"normal"
             if(edit.parentNode!==panel)panel.prepend(edit)
             for(const [i,k] of order.entries()){
               const x=widgets[k]||panel.querySelector(':scope > '+selectors[k])
@@ -13278,7 +13443,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const valid=pace&&pace.throws>0
             const eta=n=>bossTime(n*pace.perThrow/60000)
             const speed=pace?'<strong>'+pace.average+' / 把</strong> · 近 '+pace.fights+' 把均值<br>'+
-              '<small>'+(pace.latest&&pace.fights>1?'上一把 '+pace.latest+' · ':'')+pace.fights+' 把投球 '+pace.throws+' 次</small><br>':
+              '<small>'+(pace.windows?pace.windows+'<br>':'')+(pace.latest&&pace.fights>1?'上一把 '+pace.latest+' · ':'')+pace.fights+' 把投球 '+pace.throws+' 次</small><br>':
               '<small>'+(lastS.adv.paused?'已暂停，恢复后重新计时':'正在计时，完成一整把后估算')+'</small><br>'
             const timing=valid?' · 约 '+eta(f.mean)+'<br>折合约 '+num(f.mean*pace.fights/pace.throws)+' 把':''
             const extra=raid?'第 150 次保底 · 含本次最多 '+f.limit+' 次':'无保底 · 树果不加成'
@@ -13291,6 +13456,47 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               '<br><small>按当前概率、独立投球和近期速度估算，含战败与重开耗时。'+
               (pace&&!valid?'还没有投球，暂无法估时。':valid&&pace.throws<5?'样本较少，用时可能波动。':'')+'</small></div>')
           }
+          let worker=null,workerOff=false,flight=null,workerTimer=0
+          function discardWorker(){
+            clearTimeout(workerTimer);worker?.terminate();worker=flight=null
+          }
+          function failWorker(){
+            discardWorker();workerOff=true;scanTimer=setTimeout(runScan,30)
+          }
+          function scanChunk(end){
+            if(flight)return
+            if(!workerOff&&typeof Worker==="function"&&end-scan.next>10000){
+              try{
+                if(!worker){
+                  const code='const CASINO_H1='+CASINO_H1+',CASINO_H2='+CASINO_H2+';'+casinoFixedRoll.toString()+
+                  ';onmessage=({data:{seed,den,start,stop}})=>{const hits=[];for(let i=start;i<stop;i++)if(casinoFixedRoll(seed,"wild",i)<1/den)hits.push(i);postMessage(hits)}'
+                  const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}))
+                  try{worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
+                  worker.onerror=failWorker
+                  worker.onmessage=({data})=>{
+                    const f=flight;flight=null;clearTimeout(workerTimer)
+                    if(f&&f.scan===scan&&f.id===target&&scan.next===f.start){
+                      for(const i of data){
+                        const hit=result.test(i,target)
+                        if(hit){scan.first??=hit;if(hit.pass){scan.pass=hit;break}}
+                      }
+                      scan.next=f.stop
+                    }
+                    workerTimer=setTimeout(discardWorker,9000)
+                    scanTimer=setTimeout(runScan,prefs.eco?70:16)
+                  }
+                }
+                const start=scan.next,stop=Math.min(start+24000,end)
+                flight={start,stop,scan,id:target}
+                clearTimeout(workerTimer);workerTimer=setTimeout(failWorker,6000)
+                worker.postMessage({seed:lastS.trainer.since+":"+lastS.trainer.id,den:result.den,start,stop})
+                return
+              }catch{discardWorker();workerOff=true}
+            }
+            advanceScan(scan,end,i=>result.test(i,target))
+            if(!scan.pass&&scan.next<end)scanTimer=setTimeout(runScan,prefs.eco?60:14)
+          }
+
           function updateShiny(){
             if(!scan||!result||!target)return;
             const begin=lastS?.wildN;
@@ -13299,8 +13505,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             scan.begin=begin;
             const end=begin+forecastLimit;
             if(!scan.pass&&scan.next<end){
-              advanceScan(scan,end,i=>result.test(i,target));
-              if(!scan.pass&&scan.next<end)scanTimer=setTimeout(runScan,14);
+              scanChunk(end)
             }
             const text=h=>num(h.i-begin+1)+' 次后'+(h.p<.99999?' · 分支 '+pct(h.p):'')+' · '+h.tip;
             const pending=scan.next<end&&!scan.pass;
@@ -13313,12 +13518,15 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           }
           function runScan(){
             clearTimeout(scanTimer);scanTimer=0;
-            if(hidden.capture||!card.isConnected||card.classList.contains('folded')||document.hidden)return;
+            if(hidden.capture||!card.isConnected||card.classList.contains('folded')||document.hidden||!card.closest('#screen-adventure.active'))return;
             try{updateShiny()}catch{say('foot','闪光计算异常，等待重新读取路段')}
           }
           function tick(){
             const s=getLatestParsedSave(),now=Date.now();
             if(s?.trainer&&s.adv)observe(s,now);
+            if(document.hidden||!document.querySelector("#screen-adventure.active"))return
+            if(prefs.eco&&lastPaint===s&&now-lastUI<2500)return
+            lastPaint=s;lastUI=now
             if(!mount())return;
             renderSide(s,now)
             const a=s?.adv;
@@ -13352,8 +13560,13 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const key=JSON.stringify([owner,k,node.areas,node.lv,node.weather,Math.floor(now/60000),Object.keys(s.dex||{}).length,
               ['shiny','rare','dex','capture'].map(f=>s.buffs?.[f]?.until>now?s.buffs[f].key:''),s.link?.side]);
             if(key!==stamp){
-              clearTimeout(scanTimer);scan=null;
-              try{result=forecastMaps(s,'auto',0,now,{localRoute:node});stamp=key}
+              clearTimeout(scanTimer);
+              try{
+                const fresh=forecastMaps(s,'auto',0,now,{localRoute:node})
+                const signature=JSON.stringify([owner,k,node.areas,node.lv,node.habitat,node.climate,node.veil,node.veilIds,node.special,node.pool&&node.special?node.pool:null,fresh.den,fresh.mult,fresh.weather,fresh.phase,fresh.rows.map(x=>[x.id,x.p,x.cap])])
+                if(result?.signature!==signature)scan=null
+                fresh.signature=signature;result=fresh;stamp=key
+              }
               catch(e){return empty('遭遇池不可用 · '+e.message)}
             }
             const {rows,den,mult}=result;
@@ -13383,7 +13596,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             runScan();
           }
           function safe(){try{tick()}catch(e){say('foot','刷新失败 · '+e.message)}}
-          el('route').onchange=()=>{chosen=el('route')._names?.[Number(el('route').value)-1]?.name||'';safe()};
+          el('route').onchange=()=>{chosen=el('route')._names?.[Number(el('route').value)-1]?.name||'';lastPaint=null;safe()};
           card.addEventListener('click',e=>{
             const b=e.target.closest('button');if(!b)return;
             if(b.hasAttribute('data-list-toggle')){
@@ -13407,9 +13620,9 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             }else if(b.hasAttribute('data-reset')){
               const m=record[JSON.stringify([chapter,route])];if(m)delete m[target];listVersion++;saveCounts();
             }
-            safe();
+            lastPaint=null;safe();
           });
-          setInterval(safe,550);safe();
+          setInterval(()=>hub.measure("侧栏",safe),550);safe();
         }
         initTracker();
 
@@ -13420,6 +13633,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const SHINE_MIN_TRIGGER = 95
             const REGION_ORDER = ["kanto", "johto", "hoenn", "sinnoh", "unova", "kalos"]
             let running = false
+            hub.badgeActive=()=>running;hub.stopBadge=()=>{if(running)stop(true)}
             let runToken = 0
             let flashTimer = 0
             let statusText = ""
@@ -13573,6 +13787,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
 
             async function runNow() {
                 if (running || document.hidden) return
+                if(hub.busyRoute?.()||hub.dexBusy?.())return flashStatus("请先停止其他任务","warn")
                 if (flashTimer) {
                     win.clearTimeout(flashTimer)
                     flashTimer = 0
@@ -13600,6 +13815,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
 
                 const token = ++runToken
                 running = true
+                hub.badgeSince=Date.now()
                 statusTone = ""
                 const totalBadges = plan.reduce((acc, r) => acc + r.targets.length, 0)
                 let doneBadges = 0
@@ -13853,7 +14069,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 1.0.22</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.0.0</small>'
             title.title='拖动标题栏移动面板 · Alt + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -13883,7 +14099,9 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             actions.prepend(packageBtn)
             hub.mountUpdates(actions,shell);
             const find=$("fr-find"),fav=$("fr-fav"),grip=$("fr-grip"),dense=$("fr-density")
-            const groups=[['队伍与战斗','fr3','guide','team'],['猎捕','shiny','hunter','dexhunt'],['探索','cond','mega','forms','riddles'],['交易与记录','trade','stats']]
+            const groups=[['首页与攻略','fr3','guide','team'],['猎捕中心','shiny','hunter','dexhunt'],['图鉴与事件','cond','mega','forms','riddles'],['交易与记录','trade','stats']]
+            const rankPage=id=>{const n=prefs.frOrder?.indexOf(id)??-1;return n<0?999:n}
+            hub.arrange=()=>arrange()
             const pins=new Set(Array.isArray(prefs.frPins)?prefs.frPins.filter(id=>tabBtns.some(b=>b.id===id)):[])
             const aliases={guide:'攻略 模拟 图鉴 升阶 伤害 三池 宝石 口味 23Byz leibnizxu Ranni 配队 地区演进 Victor 评分 排名 Scorer Edison 攻略首页',trade:'交换 挂单 闪光 接受率 额度 报价',fr3:'首领 精英 阵容 攻略 副本 模拟 联盟',shiny:'异色 倒计时 树果',hunter:'异色 反查',dexhunt:'抓 捕获 缺图 自动',mega:'mega 石头 掉落',cond:'天气 事件',stats:'收益 金钱 时薪'}
             let visible=[]
@@ -13895,18 +14113,19 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             function arrange(){
                 const q=find.value.trim().toLowerCase(),seen=new Set(),fragment=document.createDocumentFragment()
                 visible=[]
-                for(const [name,...ids] of [['★ 收藏',...Array.from(pins,id=>id.slice(4))],...groups,['更多',...tabBtns.map(b=>b.id.slice(4))]]){
+                for(const [name,...ids] of [['★ 收藏',...Array.from(pins,id=>id.slice(4))],...groups.map(([title,...ids])=>[title,...ids.sort((a,b)=>rankPage(a)-rankPage(b))]),['更多',...tabBtns.map(b=>b.id.slice(4))]]){
                     const group=document.createElement('span');group.className='fr-group';group.setAttribute('role','presentation');group.textContent=name
                     fragment.append(group);group.hidden=true
                     for(const id of ids){
                         const tab=$('tab-'+id)
                         if(!tab||seen.has(tab))continue
                         seen.add(tab)
-                        tab.hidden=!!q&&!(tab.textContent+' '+name+' '+(aliases[id]||'')).toLowerCase().includes(q)
+                        tab.hidden=(!q&&tab.id!=="tab-fr3"&&prefs.frHidePages?.includes(id))||!!q&&!(tab.textContent+' '+name+' '+(aliases[id]||'')).toLowerCase().includes(q)
                         fragment.append(tab)
                         if(!tab.hidden){group.hidden=false;visible.push(tab)}
                     }
                 }
+                root.querySelectorAll("[data-sibling]").forEach(b=>b.hidden=!!prefs.frHidePages?.includes(b.dataset.sibling))
                 tabs.replaceChildren(fragment)
                 if(!visible.length){
                     const hint=document.createElement('span');hint.textContent='回车查图鉴';hint.style.cssText='padding:6px;color:var(--accent);white-space:nowrap';tabs.append(hint)
@@ -13920,7 +14139,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
                 e.preventDefault()
                 const q=find.value.trim(),first=visible[0]
                 clear()
-                if(first){selectTab(first.id,true);return}
+                if(first&&!/^#?\d+$/.test(q)){selectTab(first.id,true);return}
                 const input=$('dx-q')
                 input.value=q;selectTab('tab-dexhunt',true)
                 input.dispatchEvent(new Event('input',{bubbles:true}))
@@ -13946,12 +14165,234 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             }
             dense.onclick=()=>{prefs.frDense=!prefs.frDense;density();savePrefs(prefs)}
             $('fr-close').onclick=()=>setOpen(false)
-            $('fr-stop').onclick=()=>{hub.stopAll?.();polishCtrl?.stop?.();sync()}
+            hub.bar()
+            $('fr-stop').onclick=()=>{hub.stopAll?.();sync()}
+            const home=hub.home
+            const hk=k=>home.querySelector('[data-h="'+k+'"]')
+            const pageList=TABS.filter(x=>x.id!=='tab-fr3')
+            const keys=['eco','sound','mini','frBar','frOrder','frHidePages','frPins','frHidden','frSideOrder','sideFold','frDense','sideSize','waitPool']
+            const barOptions={chips:'环境',map:'小地图',raid:'团战'}
+            const settingsOnly=p=>Object.fromEntries(keys.filter(k=>Object.hasOwn(p,k)).map(k=>[k,p[k]]))
+            const size=n=>(n/1024).toFixed(1)+' KB'
+            function bytes(v){return new Blob([JSON.stringify(v)]).size}
+            const statsKey=()=>{const p=getLatestParsedSave()?.trainer;return p?"fr3.rotom.stats.v1."+JSON.stringify([p.id,p.since]):""}
+            function dataNow(){
+              const k=statsKey(),raw=k?win.localStorage.getItem(k):null
+              return {version:1,settings:settingsOnly(prefs),stats:raw?JSON.parse(raw):null}
+            }
+            function exportData(){
+              const url=URL.createObjectURL(new Blob([JSON.stringify(dataNow())],{type:'application/json'}))
+              const link=document.createElement('a');link.href=url;link.download='Fr3-settings-stats.json';link.click()
+              setTimeout(()=>URL.revokeObjectURL(url),2000)
+            }
+            function validImport(v){
+              if(v?.version!==1||!v.settings||typeof v.settings!=='object'||Array.isArray(v.settings))return false
+              for(const [k,x] of Object.entries(v.settings)){
+                if(!keys.includes(k))return false
+                if(['frPins','frOrder','frHidePages','frSideOrder'].includes(k)){
+                  if(!Array.isArray(x)||x.length>60||x.some(y=>typeof y!=='string'||!/^[a-z0-9-]{1,50}$/.test(y)))return false
+                }else if(['frBar','frHidden','sideFold'].includes(k)){
+                  if(!x||Array.isArray(x)||typeof x!=='object'||Object.entries(x).some(([id,b])=>!/^[a-z0-9-]{1,50}$/.test(id)||typeof b!=='boolean'))return false
+                }else if(k==='sideSize'){if(!['mini','normal','large'].includes(x))return false}
+                else if(typeof x!=='boolean')return false
+              }
+              if(!v.stats)return true
+              const vector=(x,n)=>Array.isArray(x)&&x.length===n&&x.every(Number.isFinite)
+              return vector(v.stats.prev?.v,8)&&Number.isFinite(v.stats.prev.t)&&['days','hours','mins'].every(k=>{
+                const b=v.stats[k]
+                return b&&typeof b==='object'&&!Array.isArray(b)&&Object.entries(b).every(([t,a])=>/^[0-9-]+$/.test(t)&&vector(a,9))
+              })
+            }
+            function buildHome(){
+              home.innerHTML=`<style>
+                #panel-tab-fr3 .panel-body{overflow:auto;display:block}
+                #fr3-home{font:13px/1.6 system-ui;text-align:left;padding:8px;white-space:normal;color:#d9e6f4;overflow-wrap:anywhere}
+                #fr3-home h3{font-size:15px;margin:0;color:#82e4cb}
+                #fr3-home .fh-card,#fr3-home details{background:#182337;border:1px solid #31445d;border-radius:12px;padding:12px;margin:0 0 10px}
+                #fr3-home button,#fr3-home select,#fr3-home a{background:#22334d;border:1px solid #415978;border-radius:8px;padding:6px 10px;cursor:pointer;color:#d9e8ff;font:inherit;text-decoration:none}
+                #fr3-home summary{font-weight:bold;cursor:pointer;color:#a8dcff}
+                #fr3-home small{color:#acbfd4;font-size:12px}
+                #fr3-home .fh-line{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+                #fr3-home .fh-task{display:flex;gap:9px;align-items:center;min-height:34px;border-bottom:1px solid #293c55}
+                #fr3-home .fh-task small{flex:1}
+                #fr3-home .fh-main{background:#79dfc1;color:#132335;font-weight:700}
+                #fr3-home [hidden]{display:none!important}
+                #fr3-home label{cursor:pointer}
+                #fr3-home input[type=checkbox]{accent-color:#77d5bc}
+                #fr3-home output{display:block;white-space:pre-line}
+                #hud-shell :is(.dxbtn,.icon-btn){border-radius:8px}
+                #fr3-home{container-type:inline-size;font-size:13px;--sea:#83ead1}
+                #fr3-home .fh-card:first-of-type{background:radial-gradient(ellipse at right top,#23565d77,transparent 65%),#142236;border-color:#326461;padding:15px}
+                #fr3-home :is(h3,summary){letter-spacing:.035em}
+                #fr3-home h3{display:flex;align-items:center;gap:7px}
+                #fr3-home .fh-tag{font:600 10px/1.5 system-ui;letter-spacing:.08em;color:#94d6ef;background:#254961;padding:3px 7px;border-radius:5px;margin-left:auto}
+                #fr3-home .fh-data{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:12px 0}
+                #fr3-home .fh-data div{display:flex;flex-direction:column;min-width:0;padding:9px 12px;background:#0d192976;border:1px solid #8dcdeb1f;border-radius:9px}
+                #fr3-home .fh-data b{font-size:17px;color:#f1f6ff;font-variant-numeric:tabular-nums}
+                #fr3-home .fh-task small{color:#9eb4cc;text-align:right}
+                #fr3-home .fh-task:before{content:"";width:6px;height:6px;background:#4d607a;border-radius:50%}
+                #fr3-home .fh-task[data-on]:before{background:var(--sea);box-shadow:0 0 6px #76fadf61}
+                #fr3-home .fh-task[data-on] small{color:var(--sea)}
+                #fr3-home [data-h=jobs]{display:grid;gap:0 24px;margin:8px auto}
+                #fr3-home [data-h=stop]{color:#ffbdaf;border-color:#875457;background:#3a2735}
+                #fr3-home [data-h=run]{font-size:12px;color:#a4c3d8;margin:9px 0}
+                #fr3-home :is(button,a):hover{filter:brightness(1.17)}
+                #fr3-home :is(button,a,select):focus-visible{outline:2px solid var(--sea)}
+                @container (min-width:550px){#fr3-home .fh-data{grid-template-columns:repeat(4,minmax(0,1fr))}#fr3-home [data-h=jobs]{grid-template-columns:1fr 1fr}}
+                @container (max-width:400px){#fr3-home .fh-data b{font-size:15px}#fr3-home :is(button,select){min-height:38px}#fr3-home .fh-card{padding:9px}}
+              </style>
+              <section class="fh-card"><h3>洛托姆 · <span data-h="trainer"></span><span class="fh-tag">SUITE 2.0</span></h3>
+              <div class="fh-data"><div><small>已收录</small><b data-h="summary"></b></div><div><small>距离下次闪光</small><b data-h="next"></b></div><div><small>近 60 分钟收入 / 时</small><b data-h="hour"></b></div><div><small>近 60 分钟战斗</small><b data-h="battles"></b></div></div>
+              <div class="fh-line"><button type="button" class="fh-main" data-go="guide">攻略配队 ↗</button><button data-go="dexhunt">图鉴猎人</button><button data-go="shiny">闪光预测</button><button data-go="trade">交易助手</button><button data-go="stats">挂机统计</button></div>
+              <small data-h="support"></small></section>
+              <section class="fh-card"><h3>自动任务</h3><div data-h="jobs"></div><small data-h="recap"></small><output data-h="run"></output>
+              <div class="fh-line"><button data-h="resume">查看上次猎捕</button><button data-h="stop">全部停止</button></div>
+              <div class="fh-line"><button data-mapto="roamer">游走神兽</button><button data-mapto="poke">定点猎捕</button><button data-mapto="items">道具循环</button><button data-mapto="farm">地图刷取</button></div>
+              <small>恢复前请核对目标和自动捕获。不会自动恢复付费交易。</small></section>
+              <details><summary>偏好与省电</summary><div class="fh-line">${Object.entries({eco:'省电模式',mini:'迷你挂机条',sound:'捕获、闪光与成交提示音',waitPool:'目标暂时消失时等待（不干预游戏前进）'}).map(([k,t])=>'<label><input data-pref="'+k+'" type="checkbox">'+t+'</label>').join('')}</div>
+              <div class="fh-line">侧栏密度 <select data-h="density"><option value="mini">极简</option><option value="normal">标准</option><option value="large">详细</option></select></div>
+              <div class="fh-line">顶栏 ${Object.entries(barOptions).map(([k,t])=>'<label><input data-bar="'+k+'" type="checkbox">'+t+'</label>').join('')}</div>
+              <small>省电只降低界面刷新频率。提示音需浏览器允许播放。</small></details>
+              <details><summary>导航与收藏</summary><small>组内排序。隐藏后仍可通过搜索打开，仪表盘始终保留。</small><div data-h="pages"></div></details>
+              <details><summary>性能与本地数据</summary><output data-h="perf"></output>
+              <div class="fh-line"><button data-h="export">导出偏好与挂机统计</button><button data-h="import">导入</button><input type="file" accept=".json" data-h="file" hidden><button data-h="clear">清理游戏包解析缓存</button></div>
+              <small>仅操作插件数据。导入统计将替换当前训练家的挂机历史，需要刷新才生效。</small><output data-h="msg"></output></details>
+              <details><summary>副本实战记录</summary>
+              <small>按首领编号和难度手动记录胜负。旧版按队伍保存的战绩只读保留。</small>
+              <div class="fh-line"><input data-h="bossid" type="number" inputmode="numeric" min="1" max="99999" placeholder="首领编号" style="width:98px"><select data-h="tier">${["普通","精英 I","精英 II","精英 III","精英 IV","精英 V","异色试炼"].map((k,i)=>'<option value="'+i+'">'+k+'</option>').join('')}</select><button data-outcome="win">胜</button><button data-outcome="loss">负</button><button data-outcome="undo">撤销</button></div>
+              <output data-h="history"></output></details>
+              <details><summary>版本 ${hub.version} · 更新与回退</summary>
+              <p>攻略站配队、任务管理、耗电优化、刷取与交易对照、可定制侧栏。</p>
+              <div class="fh-line"><a href="https://github.com/LangzeL/PokeCatch-Release/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">完整日志</a><a href="https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/4c179af459cbbe1bcff6e4ae0ed011dcab6f4fae/Fr3-Suite.user.js" target="_blank" rel="noopener noreferrer">安装 2.0.0</a></div><small>回退后可在脚本管理器暂停自动更新。</small></details>`
+              home.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>b.dataset.go==='guide'?hub.openGuide():selectTab('tab-'+b.dataset.go))
+              home.querySelectorAll('[data-mapto]').forEach(b=>b.onclick=()=>hub.gotoMap?.(b.dataset.mapto))
+              hk('stop').onclick=()=>{hub.stopAll?.();hub.render()}
+              hk('resume').onclick=()=>selectTab('tab-dexhunt')
+              hk('export').onclick=exportData
+              const recordFight=ev=>{
+                const id=+hk('bossid').value,tr=getLatestParsedSave()?.trainer
+                if(!tr||!Number.isInteger(id)||id<=0||id>99999||!hub.report)return hk('history').textContent='请先读取存档并填写首领编号'
+                hk('history').textContent=hub.report(tr,id,hk('tier').value,ev?.currentTarget?.dataset.outcome)
+              }
+              hk('bossid').onchange=hk('tier').onchange=recordFight
+              home.querySelectorAll('[data-outcome]').forEach(b=>b.onclick=recordFight)
+              hk('import').onclick=()=>hk('file').click()
+              hk('file').onchange=async e=>{
+                const f=e.target.files[0];e.target.value=''
+                if(!f)return
+                try{
+                  if(f.size>500000)throw Error('文件过大')
+                  const v=JSON.parse(await f.text()),k=statsKey()
+                  if(!validImport(v)||v.stats&&!k)throw Error('文件格式错误或未进入存档')
+                  if(hub.busyRoute?.()||hub.dexBusy?.())throw Error('请先停止所有任务')
+                  if(!confirm('替换插件偏好'+(v.stats?'及当前训练家的挂机统计':'')+'并刷新游戏？'))return
+                  if(v.stats){const {days,hours,mins,prev}=v.stats;win.localStorage.setItem(k,JSON.stringify({days,hours,mins,prev:{t:prev.t,v:prev.v,hasWild:!!prev.hasWild}}))}
+                  savePrefs({...prefs,...v.settings});location.reload()
+                }catch(err){hk('msg').textContent=err.message}
+              }
+              hk('clear').onclick=()=>{if(confirm('清理插件缓存？下次进入游戏需要重新解析。')){hub.clean?.();hk('msg').textContent='已清理可识别的解析缓存。'}}
+              for(const b of home.querySelectorAll('[data-pref]')){
+                b.checked=!!prefs[b.dataset.pref]
+                b.onchange=()=>{prefs[b.dataset.pref]=b.checked;savePrefs(prefs);hub.hideTray?.()
+                  if(b.dataset.pref==='sound'&&b.checked)unlockSound()}
+              }
+              function unlockSound(){try{hub.audio??=new AudioContext();hub.audio.resume().then(()=>hub.beep()).catch(()=>{})}catch{}}
+              hk('density').value=prefs.sideSize||'normal'
+              hk('density').onchange=e=>{prefs.sideSize=e.target.value;savePrefs(prefs);hub.sidebar?.()}
+              for(const b of home.querySelectorAll('[data-bar]')){
+                b.checked=!prefs.frBar?.[b.dataset.bar]
+                b.onchange=()=>{(prefs.frBar??={})[b.dataset.bar]=!b.checked;savePrefs(prefs);hub.bar()}
+              }
+              function pages(){
+                const block=hk('pages');block.replaceChildren()
+                for(const [title,...items] of groups){
+                  const ids=items.sort((a,b)=>rankPage(a)-rankPage(b))
+                  for(const [i,id] of ids.entries()){
+                    if(id==='fr3')continue
+                    const row=document.createElement('div');row.className='fh-line'
+                    const hidden=new Set(prefs.frHidePages||[]),btn=(name,fn,disabled=false)=>{
+                      const b=document.createElement('button');b.textContent=name;b.disabled=disabled
+                      b.onclick=()=>{fn();savePrefs(prefs);arrange();pages()};row.append(b)
+                    }
+                    row.append(pageList.find(t=>t.id==='tab-'+id)?.label||id)
+                    btn(hidden.has(id)?'显示':'隐藏',()=>{if(hidden.has(id))hidden.delete(id);else hidden.add(id);prefs.frHidePages=[...hidden]})
+                    btn(pins.has('tab-'+id)?'★':'☆',()=>{const k='tab-'+id;if(pins.has(k))pins.delete(k);else pins.add(k);prefs.frPins=[...pins]})
+                    for(const d of [-1,1])btn(d<0?'↑':'↓',()=>{[ids[i+d],ids[i]]=[ids[i],ids[i+d]];prefs.frOrder=[...ids,...(prefs.frOrder||[]).filter(x=>!ids.includes(x))]},!ids[i+d]||ids[i+d]==='fr3')
+                    block.append(row)
+                  }
+                }
+              }
+              pages()
+              home.addEventListener('toggle',ev=>{if(ev.target.open)hub.render()},true)
+            }
+            const clocks=new Map(),events=[]
+            hub.render=()=>{
+              if(!isOpen||prefs.activeTab!=='tab-fr3'||document.hidden)return
+              if(!hk('summary'))buildHome()
+              const say=(k,v)=>{const el=hk(k);if(el.textContent!==v)el.textContent=v}
+              const s=getLatestParsedSave(),d=hub.dexInfo?.(),now=Date.now(),bundle=gameAsset()?.pathname.split('/').pop()
+              say('trainer',s?.trainer?.name||'训练家')
+              const rates=s?.trainer?journal.sideRates(s,now):null
+              say('summary',new Set(Object.keys(s?.dex||{}).filter(i=>s.dex[i]&&+i<70000).map(i=>baseIdOf(+i)).filter(i=>i>=1&&i<=721)).size+' / 721')
+              const dist=$('tab-shiny').textContent.split(' · ')[1]
+              say('next',dist?dist+' 次':'待测')
+              say('hour',rates?.[8]>=60000?Math.round(rates[0]*3600000/rates[8]).toLocaleString()+' ₽':'采样中')
+              say('battles',rates?rates[1].toLocaleString()+' 场':'采样中')
+              say('support',(bundle||'未识别游戏包')+' · '+hub.support(bundle))
+              const jobs=[{k:'dex',title:'图鉴猎人',since:d?.since,on:!!d},...(hub.routeState?.()||[]),{k:'retry',title:'自动重挂',since:hub.retrySince,on:hub.retryActive?.()},{k:'badge',title:'擦徽章',since:hub.badgeSince,on:hub.badgeActive?.()},{k:'farm',title:'道具循环设置',on:hub.farming?.()}]
+              const stops={dex:hub.stopDex,retry:hub.stopTradeRetry,badge:hub.stopBadge,farm:hub.cancelFarm}
+              for(const x of jobs){
+                let row=hk('task-'+x.k)
+                if(!row){
+                  row=document.createElement('div');row.dataset.h='task-'+x.k;row.className='fh-task'
+                  row.innerHTML='<span></span><small></small><button>停止</button>'
+                  row.firstChild.textContent=x.title;row.children[1].dataset.h='task-'+x.k+'-state'
+                  row.lastChild.onclick=()=>{if(stops[x.k])stops[x.k]();else hub.endRoute?.(x.k);hub.render()}
+                  hk('jobs').append(row)
+                }
+                if(!!x.on!==clocks.has(x.k)){
+                  events.unshift(new Date().toLocaleTimeString()+" "+x.title+(x.on?"启动":"结束"))
+                  events.length=Math.min(4,events.length)
+                }
+                if(!x.on)clocks.delete(x.k);else if(!clocks.has(x.k)||x.since&&x.since!==clocks.get(x.k))clocks.set(x.k,x.since||now)
+                row.lastChild.hidden=!x.on;row.toggleAttribute('data-on',!!x.on)
+                say('task-'+x.k+'-state',x.on?'运行中 · 已运行 '+Math.floor((now-clocks.get(x.k))/1000)+' 秒':'空闲')
+              }
+              say("recap",events.join(" · "))
+              hk('resume').hidden=!hub.hasPrior?.()
+              say('run',(d?d.text+'\n':'')+(hub.reviewText?.()||''))
+              if(hk('perf').parentNode.open){
+                const m=[...hub.metrics].map(([k,v])=>k+' · '+v.n+' 次 · 平均 '+(v.total/v.n).toFixed(2)+' ms · 峰值 '+v.peak.toFixed(1)+' ms')
+                say('perf',m.join('\n')+'\n可导出数据 '+size(bytes(dataNow()))+' · 已登记缓存 '+size(hub.cacheBytes?.()||0))
+              }
+            }
+            hub.render()
+
+            // Related tools share a local navigation strip, keeping old deep links intact.
+            for(const [name,...ids] of groups.slice(1,3)){
+              for(const id of ids){
+                const panel=$('panel-tab-'+id)
+                const row=document.createElement('div')
+                row.style.cssText="display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:0 0 6px;font-size:12px"
+                row.setAttribute('aria-label',name)
+                for(const key of ids){
+                  const btn=document.createElement('button')
+                  btn.type='button';btn.className='pkc-subtab'+(key===id?' is-on':'')
+                  btn.textContent=pageList.find(p=>p.id==='tab-'+key).label.replace('地图事件时间监测','地图事件')
+                  btn.onclick=()=>selectTab('tab-'+key)
+                  btn.dataset.sibling=key
+                  row.append(btn)
+                }
+                panel.querySelector('.panel-body').prepend(row)
+              }
+            }
+
             function sync(){
                 if(!isOpen)return
+                if(prefs.activeTab==="tab-fr3")hub.render?.()
                 const text=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value}
                 text('fr-shiny',$('tab-shiny').textContent.replace('闪光预测 · ','下一闪 · '))
-                text('fr-job',hub.dexBusy?.()?'图鉴追踪中':hub.busyRoute?.()?'猎捕或循环中':'Alt + S 开关面板')
+                text('fr-job',hub.retryActive?.()?"交易重挂中":hub.badgeActive?.()?"擦徽章中":hub.dexBusy?.()?'图鉴追踪中':hub.busyRoute?.()?'猎捕或循环中':'Alt + S 开关面板')
             }
             new MutationObserver(pinned).observe(tabs,{subtree:true,attributes:true,attributeFilter:['aria-selected']})
             new MutationObserver(()=>{if(isOpen){clear();sync()}if(phone.matches)mobileMenu(null)}).observe(shell,{attributes:true,attributeFilter:['aria-hidden']})
@@ -14044,619 +14485,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
 
 
 // Team optimizer derived from smuglilgoat/pokecatch-helper · GrumpyOwl, Chinese edition by mblicx (MIT).
-//| const tools = ['build-maintenance.js', 'check-embed.js', 'detect-surface.js', 'upg/build-zh-v06.js', 'apply-zh-v06.js'];
-//| 
-//| const prose = [
-//|   "// 本块供 AI 助手在「只拿到本汉化脚本」时，自行理解、维护与升级本脚本。请勿删除。",
-//|   "//",
-//|   "// [来源与现状]",
-//|   "//   本脚本原是 GitHub smuglilgoat/pokecatch-helper 的 pokecatch-team-optimizer.user.js 的汉化版；上游仓库已下架（2026-12-07 验证 404），",
-//|   "//   「汉化补丁加载器」方案因此退役，今后只维护/交付本独立汉化版。VERSION = " + version + "（功能版本，自 1.19.1 起自行演进，不对应上游），",
-//|   "//   ZH_REV = " + zhRev + "（@version，文案修订递增 zh.N）。唯一基线 = 上一版汉化文件本身，升级时 diff 两版即可看清全部改动。",
-//|   "//   各版本改动的对外说明见交付根《更新日志.md》（面向玩家）；本块只保留仍然有效的契约与规则，不累积版本历史。",
-//|   "//",
-//|   "// [元数据与交付]",
-//|   "//   @name 固定 Poke'Catch 队伍优化器（汉化版），不内嵌版本号（名称稳定才能让安装页一路覆盖更新）；版本只看 @version = <功能版本>-zh.N。",
-//|   "//   @namespace pokecatch-helper-zh；@author GrumpyOwl（汉化：mblicx)；@license MIT；@description 保持现有文案；",
-//|   "//   另配两行英文元数据供英文展示页使用：@name:en 与中文 @name 严格对应（同一名称的英文写法，不带版本号）；",
-//|   "//     @description:en 不必逐句对译中文行，贴合脚本实际能力即可（含「界面只有中文」与「脚本未混淆、可下载后自行让 AI 协助本地化」两条），",
-//|   "//     单行不换行、不带版本号；两行由本工具 replace 或 insert 自动同步，改文案只需改本文件里的 EN_NAME / EN_DESC。",
-//|   "//   无 @updateURL/@downloadURL（避免自动更新覆盖汉化版）。重嵌工具自动同步 @name/@version/namespace/author/license 与内部 VERSION。",
-//|   "//   注意 Tampermonkey 的 GM 存储按 namespace+name 作用域：改名或改 namespace 会让玩家已有选项回默认，属一次性影响，需对外提示。",
-//|   "//   交付形态：只交付 .user.js 本体；对外文档（上架说明、更新日志）一律玩家视角，不写内部标识与验证过程。",
-//|   "//",
-//|   "// [游戏与兼容性契约（升级/排障时先核对这些）]",
-//|   "//   游戏: https://pokecatch-online.app/#（备用域名 pokecatch-online.netlify.app / .pages.dev）",
-//|   "//   bundle 定位: 游戏页 document.scripts 里匹配 /bundle/app.<hash>.js（bundleUrl() 用同一条正则；v0.6 约 4.1 MB），",
-//|   "//     语言包是 /bundle/lang-zh-Hans.<hash>.js 与 lang-en.<hash>.js，挂两组不同全局：window.I18N=界面串（地点/形态/徽章/章节名），",
-//|   "//     window.I18N_DATA=图鉴串（只有 pokemon/moves/items）。取数只能是静态逆向：游戏的 FORMS/LegendZones/shiny* 等是模块私有",
-//|   "//     （unsafeWindow 拿不到，2026-12-08 在主世界枚举 window 复核过）；游戏每次大版本可再确认一次这个结论。",
-//|   "//   当前基线: 游戏 v0.6.2 / v0.6.21 / v0.6.22 / v0.6.221，bundle app.327fba13ff.js（同版本号重建只换包名，数据面与 app.b19192aaa5.js / app.457e979a36.js 一致），解析缓存键 bundle:v33。",
-//|   "//     游戏换包名而解析面没变时**不要抬缓存键**：缓存按 bundleUrl 分桶，玩家首次运行自然重解析一次。",
-//|   "//     解析结果按 bundle:<键>:<bundleUrl> 存 GM 缓存；每次改动 parseBundle 的取数形状必须把键递增一号，",
-//|   "//     否则玩家命中旧缓存、新字段永远为空（dataLooksValid 只兜 species/moves/chapters，管不到可选表）。",
-//|   "//     bundle 里的最小化名每次构建都可能变（ELITE_CHROMA 曾 Ca → $a）：任何名字进 RegExp 前必须走 rxId() 转义。",
-//|   "//     parseBundle/parseLegends 的回传形状或解析结果一变就要抬缓存 N（缓存按 bundleUrl 分桶，不抬键要等游戏换包才自愈）；",
-//|   "//     修过解析逻辑后，先删 localStorage 里自己的 pcopt:bundle:vNN:<url> 再重载——命中旧解析会让修复\"看起来没生效\"。",
-//|   "//   1) 拖拽落点: 游戏判定为 #team-mini.classList.contains(\"show\") ? #team-mini : #team-slots，teamContainer() 同口径；",
-//|   "//     applyTeam 每槽拖完 readSave() 回读校验并重试 2 次，槽位不可见先 scrollTo(0,0)。游戏再改拖拽机制时审",
-//|   "//     pointerdown/pointermove/pointerup（搜 team-mini / pointerup / slotRects）。",
-//|   "//   2) 读游戏 DOM 的匹配必须多语言安全（官方简中包会改写文案）: 导航容器是 .side-nav（data-screen 不变）；",
-//|   "//     \"vs/contre/对\"、Élite/精英、Équipe/队伍、Souterrain/地下通道、Arènes/道馆、Ligue/联盟、Optimiser/一键优化 等一律走",
-//|   "//     多语言正则常量（如 PICKER_VS_RE），gotoTeamScreen / 地图打开 / raidBoss / pickerContext / eliteTier / undergroundContext 已兼容三语。",
-//|   "//   3) 与游戏交互的既有契约: 存档只经 readSave() 读 gachamon-save-v1；PC 搜索 = #pc-search 填 species id + input 事件；",
-//|   "//     拖拽 = pointerdown 于单元格 → pointermove 两段 → pointerup 于 body（PointerEvent 带 mouse/按钮态）。改动前先在游戏页实测。",
-//|   "//   4) PC 筛选: 除搜索框外还有类型/地区/稀有度/闪光/收藏/进化/排名，生效项渲染成 #pc-active 里可点的药丸",
-//|   "//     （data-clear=\"type:X\"/\"shiny\"/\"fav\"…，>1 个时另有 \"all\"）。筛选生效时按图鉴号也搜不到目标，所以 applyTeam 进入",
-//|   "//     队伍/电脑屏后先 clearPcFilters()（优先点 all，否则逐个点并每轮重查）再 clearPcSearch()，然后才放精灵。",
-//|   "//   5) 形态/区域/徽章名汉化: 形态后缀唯一口径 zhFormOf(本体中文名, 形态FR键) —— a. FORM_AFFIX 前缀式（Méga/Mega→超级X、",
-//|   "//     Primo→原始、Troizépi→刺刺耳皮丘）；b. 语言包已给全名时直接用，绝不再重复本体名（Kyurem Noir→暗黑酋雷姆）；",
-//|   "//     c. 其余用「本体·形态」后缀式。区域走 zhZoneName、徽章走 zhBadgeName（\"Badge <FR>\" 键，冠军/传说类退回裸键）。",
-//|   "//     硬规则: FORM_TYPE 这类\"属性即形态\"的键必须返回 ZH_TYPES 官方属性名（语言包对这些键有徽章色撞名，不可采用）；",
-//|   "//     真形态键（Forme Tonte/Cape Sable/Module Aqua…）用官方包值（切割形态/砂土蓑衣/水流卡带）。",
-//|   "//     新增显示点必须复用这三个函数，不得直接 englishText、裸 ZH_FORM[...] 或自拼分隔符。",
-//|   "//     ZH_ZONE/ZH_FORM/ZH_CHAPTER 由 upg/build-zh-v06.js 从 bundle × 语言包全量重建（地点名取 chapters[].name + steps[].name +",
-//|   "//     传说区 \",zone:\"；形态名取 bundle 全部 form:\"…\" 值），再由 apply-zh-v06.js 以「只补缺失键、不覆盖手工键」的方式并入本文件。",
-//|   "//     注意: 本块里的内嵌工具副本每行以 \"//| \" 前缀编码，任何按锚点回写表格的脚本都必须跳过这些注释行，否则会把整表写进注释。",
-//|   "//   6) v0.6 数据结构: 6 地区（卡洛斯图鉴 650–721）、102 章（卡洛斯 18）、879 species、158 forms（其中 50 个 Mega）；",
-//|   "//     Mega id = 7 + baseId + variant(1|2)，卡洛斯普通形态仍是 base*100+variant；Mega 行没有图鉴名，显示名必须合成。",
-//|   "//     FORMS 锚点 `=[{id:N,base:`；parseBundle 把 KALOS 的 megas/forms 行并入 species（带 baseId/tag）；REGIONS 里 dex 为空的",
-//|   "//     占位条目跳过（否则地区数虚增）。神兽三表 zones(64，含 8 游走)/megas(8 团体战)/roam。闪光加成按该地区闪光图鉴阶梯",
-//|   "//     cfg.SHINY_DEX={ON,MAX:0.2,STEPS:10} 给（野生/首领仍用固定 SHINY_STAT_BONUS），唯一口径 shinyBonusOf(data,save,mon)。",
-//|   "//     cfg 白名单需含 SHINY_DEX/HORDE/XP_LOW/GYM_TRAINERS/LEAGUE_TRAINERS/MEGA_CHAPTER/MEGA_RAID/WILD_EVOLVED_LEVELS/",
-//|   "//     BOSS_POWER/PACE/STATUS_RESIST/CELLS/SAFARI_DAYS；MEGA_GEMS 42 行 {key,mega}；BADGE_IMG_KALOS 是 CONFIG 内的对象键。",
-//|   "//     树果口径: 效果读 cfg.BUFF_BERRIES（family/mult/rank/only/tier，berryGain 按 family 出中文，BUFF_MIN/BUFF_STACK 同读）；",
-//|   "//     获取渠道 = TOWN_EVENT.itemWeights（Mt() 用 BERRY_BADGES 的徽章数封顶，另加雾莲果需游走、榴石果需群战地区）+ TOWER.SHOP +",
-//|   "//     UNDERGROUND.LOOT.ITEMS 的分层权重；普通蔓莓果已从三张表消失，刷果指引只能给金色蔓莓果。",
-//|   "//     细胞口径: cfg.CELLS={item,rate,need,region,owns}，只在该地区普通野生对战胜利后掷一次 rate（传奇区域/游走/活动·爬塔·精英战不掷），",
-//|   "//     owns 两只要求「当前持有」（ownsSpecies，放生或挂交换即失效），计数走 keyHeld = 背包 + link.stash.items；集齐才开基格尔德。",
-//|   "//     神兽 cond 的 kind 全集 = all/league/item/items/owns/elite/types/dex/stat；eliteNeeds 逐 kind 出中文，",
-//|   "//     items 带数量（need 枚 X）、stat 读 field/need，新增 kind 时该行的需求会静默缺失，改动后核对基格尔德与伊裴尔塔尔两行。",
-//|   "//     v0.6.221 起游戏的条件进度与「缺宠」气泡改用 dexAny(id)（同种任意形态登记即算），只活在那两处 UI；脚本的 cond 行不出进度，无需镜像。",
-//|   "//     等级上限口径: 游戏 capFor(mon) = 链接态按 mon 所在区域 regionCap(adv, 区域)、否则全局 levelCap(adv)，两者都取「该区域第一个未过关门禁的",
-//|   "//     capOf」；已通关区域由 LEAGUE_DONE_CAP 兜到 100，所以回老区域模拟不该被新区拖死（chapterInfo().cap 走 capForRegion，勿改回全局）。",
-//|   "//     门禁判定 nextGymOf 另吃区域的 everyCap（卡洛斯每章都关门禁，不只发徽章那几章），故 REGIONS 必须带 everyCap/open/aside。",
-//|   "//     游戏的 region.open 只在 depart/enterRegion 会话内点亮、不写存档（重载后除关都全 false），脚本按 travel.to 取持久口径，非链接态偏严格。",
-//|   "//     交换口径: 旋钮全在 CONFIG.ONLINE_TRADE{HOURS,FEE,SHINY_FEE,POST_COOLDOWN_MS,QUEST,NO_SHINY,QUEST_SHINY,SHINY_BASE}，",
-//|   "//     cfg 白名单另出 TRADE_TIERS（=CONFIG.TIERS 前三档 key）与 LINK_CABLE_PRICE（=CONFIG.SHOP 里 link-cable 的 price）。",
-//|   "//     交易费 = FEE[min(2,tradeTier)]×地区 economy×(异色?SHINY_FEE:1)，六地区 economy 恒 1 故脚本不乘；发布只收一半，撤单/过期退款，",
-//|   "//     成交后收到的精灵保留给出那只的等级并当场吃 link-cable 分支（连接进化也能挂单触发，或花商店价买线缆直接用）。",
-//|   "//     挂单/接收/冷却读 save.tradeOut{id,mon,want,slot,reg,paid,expires}、save.tradeIn、save.tradePostAt（want=0 = 同档任意缺失异色）；",
-//|   "//     每日异色配额是服务器数（按 min(2,tradeTier) 分桶），本地推算不出来，卡片只说分档、不猜次数。",
-//|   "//     能否挂出走 tradeBlockReason：unique/传说/幻之/Mega/NO_SHINY 异色/任务种（QUEST_SHINY 下要先完成 adv.gifts，任务键由 HABITATS 的",
-//|   "//     quest: 子表反查 = questKeyOf）/地区未收录/不在手上/收藏中/队伍只剩一只；游戏另有一条「路上最后一个能动的」属战斗态，不建模。",
-//|   "//     市场 CONFIG.MARKET 尚未开放（tab 隐藏），但 save.mktOut 行已存在，awayUids 必须继续吃 mktOut.map(g=>g.mon)；",
-//|   "//     城镇 NPC 交换 STORY.TOWN_TRADES（17 对，收到即免费连接进化）与异色配额外的规则都还没进脚本，游戏开放时再补。",
-//|   "//     远征口径: 唯一入口是 save.under{day,sent,used,slots,next,miles,best,extra}，日切按巴黎日历键惰性归零 sent/used",
-//|   "//     （underDay 是唯一口径，undergroundBlocked 同用它；best/slots/next/miles 跨日保留）。配额 = PER_DAY + Σ PER_BOUGHT[<extra]，",
-//|   "//     槽位 = SLOTS + extra，下一档价 SLOT_BUY[extra]（扣 event-shard）；可派起始深度 = [1, ...START_FLOORS 里 best 已达到的]。",
-//|   "//     层→敌人走 fe()/ce()/ne()：Lv 30 起每层 +0.7、第 101 层封顶，第 100 层起进称号阶梯（每 50 层一档、RANK_STAT^rank 与 statsOf 同源），",
-//|   "//     第 350 层后再叠每层 AFTER；每 GUARD_EVERY 层一名守卫（全属性 ×GUARD_MULT）。单层时间 =（WALL_FROM[起始层] 否则 WALL_MS）",
-//|   "//     × WALL_SLOW[上一层存活人数] + FLOOR_EXTRA。进度只按 res.at 与存档时钟数（underProgress），不重跑战斗：res 里已有本场总层数、",
-//|   "//     逐层掉落与结束时间；未推进的层按 LOOT.BANDS 用 FIGHT/GUARD_SHARDS × (START_BONUS[起始层]×LOOT_MULT) 估保底（slot.lm 只在仍等于",
-//|   "//     当前 LOOT_MULT 时计入；Ea() 结算侧同样只认 ga(x,mult)=[floor,ceil] 这一对，卡片因此把金额写成「起」、碎片写成区间）。",
-//|   "//     六个坑道名不在语言包里，走 ZH_UG_THEME + zhUgTheme，属性副标题走 zhTypes。",
-//|   "//     学习表口径: buildLearnAll 复刻游戏自己的构建器（家族链接 → 按 FORMS.base 归根 → 从本体起向上并祖先招式 →",
-//|   "//     同属性冗余剔除 → 档位重排）。三张例外表（受保护招式 / 借父级成品表收尾的物种 / 合并前放弃的自有招式）由 parseBundle",
-//|   "//     按数据形状读出 data.learnExceptions，读不到才落回脚本默认表；构建顺序一动全库档位都漂移，改完看 selftest 的",
-//|   "//     bundle exposes the learnset exception tables、Mega learnsets merge the whole ancestor line、",
-//|   "//     Gallade gives up three own moves and takes Kirlia's finished list 三条是否仍绿。",
-//|   "//     Mega 石来源六渠道全按内容锚点解析（parseMegaStones/parseMegaRaids，都是 optional 表）：野生 `[{gem:\"venusaurite\"`、",
-//|   "//     定点 `[{gem:\"gengarite\"`、章节首领 `=[{key:\"…\",mega:N,reg:\"…\",chapter:\"`、里程碑 `={N:\"gardevoirite\"` 与",
-//|   "//     `={key:\"metagrossite\"`（其后紧跟袋兽/差不多娃娃/孵化数三个 id）与 `=\"alakazite\"`（游戏城推币机，其后是 3300 球保底）、",
-//|   "//     传说 `={71501:\"mewtwonite-x\"`、晶洞走 cfg.UNDERGROUND.MEGA_STONES。闪光率/定点率与间隔从锚点前的同一段窗口读，",
-//|   "//     取不到落回默认值；游戏换最小化名不影响，改数据形状时 selftest 的 every Mega stone … has at least one source channel 会点名缺的 key。",
-//|   "//     首领表保留 power/hp/gem/shiny/trainer 五个可选字段，缺项按 cfg.MEGA_CHAPTER={GEM:.03,SHINY:.1,POWER:.6,HP:4,EVENT:.075} 补；",
-//|   "//     战斗侧是 power×光环² / hp×光环，shiny:true 的行是闪光专属首领（拿到闪光石后不再刷）。",
-//|   "//     首领开战形状 = 传说区域那一套（MegaChapters.foe → row.mega @ Roaming.level()，knobs → row.power/hp ?? MEGA_CHAPTER），",
-//|   "//     所以胜负直接复用 legendBoss/legendPrep/legendFightOnce（megaRaidZone 造 zone，参战名单走 adventureTeam(save)；",
-//|   "//     游戏用的是 activeTeam = save.road，空了才回退 save.team、链接局再退 link.stash.team——road 与 team 可以不同，别拿 team 当参战队；",
-//|   "//     megaRaidTeam 取名单里这些怪的原等级与剩余 HP，靠 projectCandidates 的 only/realLevel/linkStash 三个新选项）。",
-//|   "//     roamLevel(save,data) 是 Roaming.level() 的唯一口径，游走神兽与 Mega 首领共用。",
-//|   "//     战斗节点是 kind:\"wild\"，但游戏的首领反击/暴走硬编码 ENEMY_DAMAGE.static(=1)，",
-//|   "//     所以 zone.dmgMult 只乘普攻那一项。Mega 内容是否开放 = REGIONS.kalos 存在且 !wip（现网恒真），真正的门是通关卡洛斯。",
-//|   "//     卡片首领行的「当前队伍胜率」来自 megaThreats：按 队伍指纹+游走等级+首领表旋钮+光环相关 cfg 记忆，",
-//|   "//     指纹不变不重算；它不算捕获（赢了掉石、不是收服），所以不走 legendOdds。",
-//|   "//     天气名是数据不是文案：CONFIG.WEATHER.TYPES 恰好十键（rain/storm/sun/sand/snow/ash/fog/blizzard/breeze/gale），",
-//|   "//     ZH_COND 必须全覆盖，否则首领/野生行会漏出英文键；selftest 用表里的 when 值逐条校验，新增显示天气时走 zhCond/gemCond。",
-//|   "//   7) 热路径: readSave() 按原始串记忆，但每次都付 getItem+JSON.parse；模拟/评分循环必须包 withPinnedSave(save, fn)",
-//|   "//     （存档来自 saveForSim()），块外行为不变。新增蒙特卡洛或候选评分入口时同样包一层，避免上千次重复解析。",
-//|   "//   8) 战斗模拟镜像游戏的哪些量（改任何一条都要同步 selftest）:",
-//|   "//     · 野生等级: 进化形按 stageDepth(data,id) × cfg.WILD_EVOLVED_LEVELS 抬高（婴儿链停止），钳 cfg.MAX_LEVEL，之后再过",
-//|   "//       regionCap() 地区上限（豁免 event/zone 节点与 mythical）。道馆/训练家不吃形态上浮。rollBattleFoes 与",
-//|   "//       enemiesFromChapter 路线预览同口径。",
-//|   "//     · 精英: hp = ELITE.BASE.hp × ELITE_ADJ[id][tier-1][0] ×（✦ 再乘 ELITE_CHROMA[id][0]）× ELITE.HP[tier]，power 同理；",
-//|   "//       CONFIG.ELITE.HP/POWER 五档恒 1，曲线在 ELITE_ADJ（69 id）/ELITE_CHROMA（56 id），查不到即 [1,1] 并 warn，不静默算歪；",
-//|   "//       ✦ 是第 6 档（取 ELITE_ADJ 第 5 行再乘 CHROMA，抗性沿用 ELITE.RESIST[5]）。行级 hp/power 从此只给团体战/事件节点。",
-//|   "//     · 群战: hordeOpen = 该地区在 travel.to 且 adv.unlocked ≥ 该地区第一章；掷中 = HORDE.ONLY 名单必中，否则「还能进化」",
-//|   "//       (canEvolveMore) 且 rand < CHANCE × buffMult(\"horde\")；5 只同种，等级 max(2, 遭遇等级 − rand(LEVELS))，hpMult = HORDE.HP，",
-//|   "//       命中我方存活未眠/冻的精灵后按 HORDE.RIPOSTE 反击一次。神兽/游走/异象/特殊/事件/道路/塔节点不群战。",
-//|   "//     · 席位与敌方血量: foeSlots static → TEAM_SIZE（静态站/首领站我方全员上场），gym.double 固定 2v2，其余 1v1；",
-//|   "//       合众按 TRIPLE.REGIONS × CHANCE 掷三连，塔战（region=null）永不三连；我方满员时每只敌方额外吃",
-//|   "//       1 + ENEMY_HP_PER_ALLY × (TEAM_SIZE−1)（6 队≈4.5×），再乘 (hpPower ?? power ?? 1)；zone/elite 静态由神兽/精英模拟",
-//|   "//       单独定价，故 fixed 分支这两路取 1；gym 保留计划里的 GYM_HP_MULT 行（馆主 slots < TEAM_SIZE，不再叠乘）。",
-//|   "//       道馆小兵伤害与血量都 ×GYM_TRAINERS.damage(.8) 且不带 TRAINER_LEVEL_BONUS；hpPower 只影响血量，绝不进伤害。",
-//|   "//       解析评分（chapterEnemies / enemiesFromNodes）走 qa/ys 的同一条口径：剧情 static 带 power 与整队血量跨度，",
-//|   "//       训练家节点带自己的 power（小兵即 GYM_TRAINERS.damage）；KIND_WEIGHT 补 static 与 gym 同级，剧情 blocker",
-//|   "//       条目权重 3、chapterBoss 4，而 raid/zone/elite/legend 静态由各自卡片定价（条目权重 1、乘子不动）。",
-//|   "//       回退路径 enemiesFromChapter 同一条款：章节数据里的 kind:'static' 步骤也出一条，等级走 storyStaticLevel，",
-//|   "//       即游戏的 staticLevel——步骤自带 level 用 levelAt，否则取它前面最后一条道路的带上限 +2 并钳 ace，两者皆无退 ace / Lv.50。",
-//|   "//       已知边界（未做，属徽标语义待定）: 解析评分只衡量我方能站几轮，不把敌方的 4.5××power 血量计入破墙速度。",
-//|   "//     · 僵持（calm > STALL_ROUNDS 或 turn > MAX_ROUNDS）: 精英战永不因僵持判胜；否则血量占比高的一方胜——我方占优就把",
-//|   "//       仍站着的敌方全部放倒并按击倒给经验；再否则 wild/static 且非 raid、非 chapterBoss 记「逃跑但节点推进」，",
-//|   "//       trainer 记逃跑，只有 gym 与 raid 按 ir(\"stall\") 真失败。chapterBoss 由 chapterPlan 透传 → spec（已知位点:",
-//|   "//       超级大嘴娃 73031、超级班基拉斯 72481；训练家型剧情首领走 trainer 分支只记逃跑）。",
-//|   "//       已知保守近似（保留）: 判胜时清空全部敌方而游戏只清 active 三席；占优判据用同一 HP 占比近似。",
-//|   "//     · 经验: xpLowFactor 按 XP_LOW{BELOW,MAX} 放大低等级野生；event/tower/elite 节点不给经验（plan 透传 → spec.xp）；",
-//|   "//       僵持胜利按每个仍存活的敌人各给一次；xpForNext 在 Math.floor 内乘 UNDERGROUND.RANK_XP^min(RANK_MAX,rank)",
-//|   "//       （与糖果路径同口径，✦ 越高越费经验）；升级按游戏只补整级 HP 增量，残血不回满。",
-//|   "//     · 异常状态: statusResistOf = max(FLOOR, STEP^mon.sr) × ELITE.RESIST[tier]，仅 STATUS_RESIST.ON 生效；",
-//|   "//       simInflict 成功即 countStatusing++，sr 每场战斗开头清零。",
-//|   "//     · 天气与夜晚: 每个模拟步带 conds={night,weather,indoor}，伤害乘子 = node.weatherDamage[type] ??",
-//|   "//       WEATHER.TYPES[w].damage[type] ?? 1，夜里再乘 NIGHT_DAMAGE[type]；WEATHER.encounterMult 按精灵属性连乘影响出现率。",
-//|   "//     · 遭遇池: spawnRows(bundle 的 ce+C) → conditionalWild(ae) → spawnPool 按 id 合并，与游戏同序（先天气乘子再条件规则）。",
-//|   "//       规则匹配 area/place 优先（查 node.areas / node.name），indoorNode 为真直接跳过 bg 规则；命中 when（时段 + 当前天气）",
-//|   "//       才 drop × .2；add 行权重 = 初始总权 × share ×（未命中时 OFF=0 → 被后续过滤丢掉）；evolve 规则升到 (min+max)/2",
-//|   "//       等级的形态（topStageAt 近似）；新行须 ≤ 地区图鉴上限、非传说、非宝宝且在该章历史池 k(ch)=poolHistory 内（带 only 除外）。",
-//|   "//       等级带: 节点自带 lv 时整表用它，否则 row.min/max 过 levelAt(data,ch,lv)（=STORY.levelAt，按地区 offset 平移后钳 MAX_LEVEL）。",
-//|   "//       conditionalWild 不接 at，时段跟随真实时钟——自检用例必须显式钉住时段。",
-//|   "//     · Mega: save.mega = {g:{宝石key:[ready,used]},s:{},wait:{}}，只有 ready>0 算数；megaTargets = 本体对应的已备妥宝石且",
-//|   "//       目标 Mega 未拥有，闪光石（s 组）与非闪光 mon 互斥；rank>0 也能 Mega 且继承原排名；evolvedBranches 只在 save.mega",
-//|   "//       命中时追加（等级/糖果永远升不出 Mega）。光环 aura 按队伍规模：mean(shiny?1:max(1,level/MAX×1.15^min(RANK_MAX,rank)))^AURA，",
-//|   "//       首领 hp×aura、power×aura²。同一时刻只有 1 只处于超级进化。",
-//|   "//     · 稀有度: dex-only 形态跟本体价 → unique=4 → legendary/mythical=3；Mega 只有本体是神兽/幻兽（或本体已不在图鉴）才是 5，",
-//|   "//       否则 max(该 Mega 自身种族值档(≥600→2/否则→1), min(3, 本体档))，并把本体顶到同一地板；其余按「本族最大遭遇占比",
-//|   "//       (≥15→0/≥5→1/否则2)」+「BST 档 max(BST, 糖果家族最大 BST−100)(≥500→2/≥400→1)」合成，captureRate 只在宝宝链/无占比数据时起作用。",
-//|   "//       a.SPECIALS 两行（90025/90225）由游戏 boot 追加、静态 DEX 解析里没有，故 unique 档实际不可达（自检用临时注入行验规则本身）。",
-//|   "//     · 可复现随机: simRnd + mulberry32，每局种子 = simPlanSeed(plan)（FNV-1a 只哈希章节结构：节点序号/类型/等级带/池与权重/",
-//|   "//       固定队/道馆/精英/双打…，既不含队伍也不含等级上限）⊕ 局号，结束在 finally 复原；战斗判定（暴击/浮动/命中/状态/",
-//|   "//       睡眠/同速先手/目标抖动）继续吃这条流。结构层抽取走低差异序列 q()（黄金比例 0.618…），覆盖 rollPool 物种、rollStage",
-//|   "//       进化段、群战概率与等级下探、夜晚入睡、训练家人数、TRAINER_LEVEL_BONUS、TRAINER_EVOLVED_CHANCE、DOUBLE/TRIPLE 触发；",
-//|   "//       野生等级带刻意保留骰子流（它随我方王牌变化，均摊会失真）。同一队伍两次结果必须逐位一致。",
-//|   "//       simulateChapter 不可拆批：simSeedRun 把局数写进 q 的分母（simQ.n），拆成小批会改变抽取位置。",
-//|   "//     · 满级口径与稳过线: simulateChapterAtCap 克隆候选、把 mon.level 抬到 cap、xp 归 0，同 plan 同 runs 再跑一次；只对冠军",
-//|   "//       调用（局数 = max(冠军口径局数, CAP_SIM_RUNS=60)），不进搜索循环；队伍本就都在上限时 full=null。findSafeLevel /",
-//|   "//       findSafeLevelAsync 在 [1,cap] 对「全队同等级」二分到一把过率 ≥ SAFE_RATE(0.875) 的最低等级，只在满级口径已达阈值时",
-//|   "//       探测（≤7 次 simulateChapter），过不去的墙返回 null；异步版与同步版探测顺序/种子/局数完全一致，只在两次探测之间",
-//|   "//       await sleep(0)（同解，由自检断言）。",
-//|   "//     · 逐场数据: runChapter 每场 push {i,won} 成 trace，simulateChapter 由它得 perBattle（到达数/取胜数/条件胜率/平均几次才过）、",
-//|   "//       segments（按宝可梦中心用 segmentPlans 切段，段过率 = 该段全赢占比，被跳过的节点不算失败）、avgBattles、",
-//|   "//       attempts = 1/一把过率、expBattles = avgBattles/一把过率（0 胜为 null）、levels（开局等级数组，供面板自报口径）。",
-//|   "//     · 展示口径: 两个模拟入口共用同一套渲染（结果两行 + 章节瓶颈 + 攻击/防御徽标），不另起口径、不新增区块；重活按阶段",
-//|   "//       await sleep(0) 让出并把标签写进 state.progress（updateProgress 就地更新 #pcopt-simbar），startRun 后先让出一帧，",
-//|   "//       busy 文案统一「计算中…」。候选排序统一走 rankCandidates（同分依次比当前等级、上限投影 HP），",
-//|   "//       搜索最终排序与 pickVsFoes 的前 60 强池共用它。",
-//|   "//       条件类文案里的宝可梦引用统一走 monRef（输出「#645 雷电云」= 编号 + pokeName，查不到名字时退回纯编号），",
-//|   "//       不要再写裸编号；pokeName 只给名字，用在以该宝可梦为主语的标题行（如捕捉器/刷取卡片的行首）。",
-//|   "//       可折叠卡片一律 <details class=\"pcopt-det\" data-det=\"键\">：mountBlock 在签名变化重写 innerHTML 前会把",
-//|   "//       展开态记进 state.detOpen 并重放（远征/糖果等倒计时每 10s 就改签名），新增卡片只要带上 data-det 就自动保住，",
-//|   "//       不要另加 toggle 监听（addEventListener 计数是检测面基线的一部分）。展开态只在本页会话内有效，不入存档。",
-//|   "//   9) 培育屋: 容器与行结构是 #screen-pension + .pen-res[data-uid]（.pen-row.pen-xp 在上、蛋行在下）；剩余时间只在蛋行 title",
-//|   "//     里，脚本用 layingLeft(pension) = eggGoal − egg − (now − tick)（eggGoal 由游戏在「有百变怪+另一只」时写入，EGG_MIN×6e4）",
-//|   "//     算出，作为 <b class=\"xp-tag pcopt-lay\"> 插到百分比左侧。自嵌标签复用了游戏的 .xp-tag，选行必须写",
-//|   "//     .xp-tag:not(.pcopt-lay)，否则会把自己插过的行判成家族行形成 30Hz 频闪（自检有断言）。≤640px 时游戏隐藏整行，勿改。",
-//|   "//   10) 循环执行器: RoamerHunt / ZoneLooper / PokemonHunter 共用 LoopRunner 基类（claimLoops / otherLoops / ownedLoops /",
-//|   "//     drainOwned / warnLoopStuck / runGuarded 只在基类各一份），子类构造函数必须以 super() 开头（漏掉则「启动」按钮一按就抛）。",
-//|   "//     HUNT_LOOPS 只记录脚本自己开启的章节循环，存档 adv.loops 才是真相：claimLoops 忘掉存档里已掉的其它章节但保留本轮目标章节。",
-//|   "//   11) 糖果方案: planCandies → solveCandies 同步跑在 UI 线程（没有独立 busy 态，算多久页面就冻多久）。",
-//|   "//     CANDY_ENUM_MAX=120000 是决定方案的主预算（按节点数而非时间，保证同背包同等级每次结果一致；热身后约 160 ms），",
-//|   "//     CANDY_PLAN_MS=2000 只是慢设备兜底（只读 performance.now，绝不碰/不改游戏计时器）——曾因冷 JIT 约 4 倍慢而被钟先切断，",
-//|   "//     导致同输入两次给出不同方案。超预算时返回带 partial 的候选，由 planCandies 与 greedyPlan 按同一目标函数择优；",
-//|   "//     sol===false 表示穷举后确实不够，sol===null 表示什么都没搜到 → 纯贪心。",
-//|   "//     state.candyMode（store 键，默认 waste，非法值回落默认）两档只换 solveCandies 的比较键：",
-//|   "//     waste = 浪费XP→稀有度代价→点击数，clicks = 点击数→稀有度代价→浪费XP；搜索树、预算、背包合法性、上限判定都不变。",
-//|   "//     切到 clicks 时三处必须一起放开：leaf() 允许零浪费节点进 waste 桶、末尾跨桶比较、planCandies 的超预算候选 vs 贪心。",
-//|   "//     UI 为糖果行标题右侧的分段按钮（省浪费 / 省点击），state.busy（正在逐颗投喂）时拒绝切换。",
-//|   "//   12) 朋友狩猎每日属性: cfg.SAFARI_DAYS = {zone:\"Safari des Amis\",types:[18 个]}，日序 = 巴黎日历日",
-//|   "//     （Intl en-CA + Europe/Paris，Date.UTC(y,m−1,d)/864e5），属性 = 日序 % 18，跨日在巴黎午夜而不是 UTC。",
-//|   "//     脚本在 spawnPool 出池后按当日属性删 id（权重不动），specialSpawns 先过同过滤再取表。",
-//|   "//     该条目除 base/day/night/rain/sun/storm 六个常规子表外，还有按任务解锁的 quest: 子表（现网 3 条：",
-//|   "//     quest:axew-nest={610,611}、quest:egg:636={636}、quest:spiritomb={442}），走既有 quest: 解析与 questKeyOf 反查，无需另建口径。",
-//|   "//     已知口径差（并表口径的既有偏差，非日切引入）: 游戏只在 HABITATS 命中且加权非空时才用它、区域重表是空表兜底，",
-//|   "//     脚本把 HABITATS 与各 xy:* 区域表取并集，故个别日子脚本会多列 1 种（例：钥圈儿 #707 只在\"钢\"区域表里，约占当日权重 8%）。",
-//|   "//     彻底对齐要改所有区域的取表优先级，风险面大；Ua() 在日切之后追加的 DAILY_SPOTS/ZONE_EXTRAS（不过属性过滤）同样未接，属已知缺口。",
-//|   "//   13) 候选闸门三态（projectCandidates 的优先级）: anyRegion（跳过区域限制，神兽/精英等按区域整体评估的入口）>",
-//|   "//     region（\"与该活动地区在连接同一侧\"：地下通道 = sinnoh，Mega = 该道馆所属地区）> 主线 canJoinTeam。",
-//|   "//     canUseForRegion(save,mon,regionKey) 镜像游戏的 can(mon,'region',X)，与玩家站在哪一侧无关；regAlias() 只镜像官方地区别名，",
-//|   "//     缺 reg 视作 kanto。地下通道另有两条锁一并镜像（undergroundBlocked）: 糖果工厂 run 里的 src（恒排除，无日切）与",
-//|   "//     当日 under.used（巴黎日切换时清空，过期值不该拦今天的候选；used:0 是\"未派\"不算）；第三条「Éq. n」即 under.slots 成员，",
-//|   "//     已由 awayUids 覆盖。link.stash 只把队伍名单搬进仓库（精灵仍在 mons），所以只该挡主线、不挡另一侧的活动。",
-//|   "//     选宠界面另有一条显示契约（bundle @2848500）: 游戏的团队编辑器把不可参加的精灵留在列表末尾，靠 evt-lock 置灰、",
-//|   "//     lockToast 说明原因，所以插件的评分覆盖网格用 undergroundLock/undergroundLockedRows 复原同样的三条（糖厂 > 队 n > ⏱ 到日切），",
-//|   "//     正在编辑的那号远征不进 Nt、不判锁；跨侧精灵是 allow() 直接不列（不是灰格），培育屋/挂单/交换的不在 allMons()、也不进灰格；",
-//|   "//     灰格一律排到评分行之后、按种类去重取最强一只，并把 tag 并入重绘指纹；点击灰格只说明原因（showPickHint），不新增监听与计时器。",
-//|   "//     置灰样式必须自己镜像一份：游戏的规则写成 #evt-pc .pc-cell.evt-lock:after（id 作用域），覆盖网格 #pcopt-pc 是 #evt-pc 的**兄弟节点**",
-//|   "//     （grid.insertAdjacentElement('afterend', ov)），选择器不跨过去；所以 CSS 里同一条 :after 蒙版要以 #pcopt-pc 作用域重写，勿改成别的类名。",
-//|   "//     面板脚注显示当前连接状态。megaTargets 逐颗宝石按该 Mega 道馆的 region 走同一规则。",
-//|   "//   14) 基础队伍模板: templateCandidates 绕过地区/图鉴/在外筛选，直接把下拉选中那号模板里的怪组成候选（形状与搜索用的一致），",
-//|   "//     不能上场的成员逐个点名原因（空位（已放生）/ 无图鉴数据 / 在外 / 连接地区限制）；state.sim.source 记录来源、被点名者与参战 uid。",
-//|   "//     模板条与章节面板的模板行都必须按存档 teamSets 的实时指纹渲染，克隆游戏 #team-sets 之后仍要用存档按 uid 重建按钮内容",
-//|   "//     （游戏只在队伍屏整体重渲染时重绘那条，从弹窗加入/放生不会触发，交换位置才会）；徽标按 uid 从上次结果贴回，",
-//|   "//     清单与参战 uid 不一致时明示「模板已改动：列表是当前队伍，数字来自上次模拟」——数字保持诚实，列表保持真实。",
-//|   "//   15) 刻意不建模（不要当 bug 去\"修\"，跟进前先确认游戏是否已改）: 周二超级团体战的候选与判定；群战每击倒一只另掷一次捕获；",
-//|   "//     每日 Pokéblocks 首领按当日口味给偏好属性 +20% 平铺；树果对进化阶段的偏置；\"每物种保留一只\"的席位细则；",
-//|   "//     特殊遭遇池与行级 when 过滤（weightedPool 忽略行 when）；异象节点整池替换遭遇表（脚本仍按节点原池）；",
-//|   "//     雌性形态 50% 替换与彩粉蝶花纹的同种子抽取（游戏复用同一套 fixedRoll，脚本按本体计，这几条会低估约一半）；",
-//|   "//     超级石经济与融合（GEM_FUSE_*、RANK_GEMS、nurseWaits）与图鉴 -MX/-MY 编号；培育屋生蛋资格（NO_EGG_FORMS/SPIKY_PICHU",
-//|   "//     只影响孵化，脚本只显示孵化进度）；网页为简化省掉的战斗常数与技能自身负面、伤害-命中耦合。",
-//|   "//",
-//|   "// [升级流程（只凭本文件即可完成）]",
-//|   "//   1. 备份当前汉化版为基线；若上游复活（SOURCE_URL 恢复 200）可重新 diff 上游移植，否则功能演进直接在本文件上做。",
-//|   "//   2. 下载当前游戏 bundle，对照上面契约逐项核对 DOM id / 文案 / 事件 / CONFIG 键是否变化；在真实游戏页复现问题、验证修复。",
-//|   "//      造测试存档：先临时劫持 Storage.prototype.setItem 丢弃对 gachamon-save-v1 的写入，再直接写 localStorage 并 reload",
-//|   "//      （否则页面自动保存会覆盖）。",
-//|   "//   3. 改代码：功能性修复直接改；新增用户可见文案按下方[汉化规则]处理。游戏逻辑更新导致的变化不必做新旧兼容开关，直接演进。",
-//|   "//   4. 同步版本：@version = <功能版本>-zh.N（纯文案/说明/交互修订只抬 zh.N），重嵌工具会同步 @name 与两行英文元数据与内部 VERSION。",
-//|   "//   5. 验证：node --check 本文件；游戏控制台 await window.__pcopt.selftest() 断言须全过（新增中文解析用例要与英/法用例并存）；",
-//|   "//      实测「模拟 → 应用到队伍」在顶部槽位与迷你条两种形态下都放对精灵（看 apply: done 的 placed/failed）。",
-//|   "//   6. node build-maintenance.js <汉化版> <version> <zhRev> 重新嵌入本块（会剥离旧块，幂等），再跑 check-embed.js 确认内嵌工具一致。",
-//|   "//   7. 交付：脚本本体复制到交付根同名文件；对外两份文档按各自口径更新；检测面用 detect-surface.js 复核并记入《游戏脚本检测排查报告.md》。",
-//|   "//      GreasyFork 的上架由维护者本人操作，助手只更新本地文件。",
-//|   "//   底线（不随版本改变）: 不新增计时器 / 网络目标 / DOM 监听方式 / 存档写入路径；写入键只有 pcopt: 前缀；不挂钟、不改游戏计时器、",
-//|   "//      不做加速或改数。每次游戏版本更新后用 detect-surface.js 逐项复核（16 类计数应与基线一致）并记录结论。",
-//|   "//",
-//|   "// [名称数据源（PokeAPI 官方简体中文；zh-Hans = local_language_id 12，zh-Hant = 4）]",
-//|   "//   基址: https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/",
-//|   "//   pokemon_species_names.csv（不是 species_names.csv，后者空/404）→ ZH_SPECIES（按 pokemon_species_id）；",
-//|   "//   move_names.csv + moves.csv(identifier) → ZH_MOVES；item_names.csv + items.csv → ZH_ITEMS；type_names.csv + types.csv → ZH_TYPES。",
-//|   "//   slug 带连字符（sacred-fire）时同时生成去连字符别名；树果再去掉 -berry 后缀（starf/nanab）。CSV 含引号逗号（genus 列），",
-//|   "//   需正规解析，name 取第 3 列；curl 偶发 SSL exit35，--retry 3 可解。",
-//|   "//   章节名/地区名来自游戏官方包 /bundle/lang-zh-Hans.<hash>.js 的 window.I18N[\"zh-Hans\"]（FR/EN 键→中文）；",
-//|   "//   ZH_CHAPTER 静态表由 upg/build-zh-v06.js 从 bundle CHAPTERS × lang-en/lang-zh-Hans 生成（102 章全覆盖，FR+EN 双键，含全部徽章键），",
-//|   "//   ZH_REGION 覆盖六个地区。运行时 zhChapterName/zhZoneName/zhFormName 一律优先查页面 live 的 window.I18N，回退静态表",
-//|   "//   （玩家游戏语言非简中时 live 不存在，静态表必须自足）。",
-//|   "//   显示口径: 章节优化器头部「章节 N（地区 · 第M章）· 章节名 · 等级上限 C」，仪表盘卡片「第 N 章(地区·第M章) 章节名」，",
-//|   "//   M = chapterLocalNo（该地区章节列表内序号），括号由 chapterRegionTag() 生成（半角、无空格）。",
-//|   "//",
-//|   "// [汉化规则（文案翻译绝不改变功能；功能修复须实测验证）]",
-//|   "//   只翻译「脚本自己显示给用户」的英文/法文文案：HTML 模板可见文本、按钮/title/placeholder、state.errors/tplMsg/farmStatus/waiting、",
-//|   "//     progress.label、mvd.msg、状态机 .last 消息、confirm() 弹窗、oddsText/legendInfo/fmtTime 等。",
-//|   "//   绝不翻译（功能性字符串，动了就坏）:",
-//|   "//     1) bundle 解析标记与正则锚点（literalAt/literalAfter/table/read 的参数）",
-//|   "//     2) DOM 选择器/id/class/data-* 属性名与值（data-pcopt/data-act/data-farm-pick 等）",
-//|   "//     3) 读取游戏 DOM 的文本匹配（多语言正则整体是功能代码，只能扩不能缩；共用常量，勿再各写一份）",
-//|   "//     4) 一切对象键与枚举值: 属性键(fire/water)、天气/时段/季节键、status 值('idle','waiting','fighting','resting (server pacing)'…)、",
-//|   "//        why/act 代码('rest','gap','restart-zone'…)、preset/存档键、道具 id、招式 key、地区键、FARM_SECTIONS 的 key 与 loop 值、",
-//|   "//        BADGE_SPRITE 键、SCENE_CHAPTER_ALIAS",
-//|   "//     5) log()/logError() 的 action 字符串与纯控制台文本、selftest 的 check 名称（保持英文）",
-//|   "//     6) VERSION、URL、CSS、window.__pcopt 导出名",
-//|   "//   显示辅助函数（已定义在 UI 区开头，直接用，不要改其内部）: zhStatus(s) 包 .status；zhWhy(w) 包 res.why；",
-//|   "//     zhLoop(l) 包 p.loop/pick.loop；zhTypes(arr) 显示属性数组；zhCond(k) 显示单个天气/时段/季节键。",
-//|   "//     status/why/loop 的「值本身与比较运算」一律不动；displayName/displayMove/displayItem/pokeName/condsText/stageConds 已输出中文。",
-//|   "//   双用途字符串一致性: .last 消息既显示又被 === 比较，翻译某字面量后必须 grep 整个文件把所有出现处改成完全相同的中文。",
-//|   "//     模板字符串只翻译 ${...} 之外的文字，插值表达式保持原样；单引号串内的撇号注意转义。",
-//|   "//   selftest 断言同步: 翻译显示输出后，断言里 .assert 这些输出的期望值/正则必须同步；解析函数的测试输入须覆盖英/法/中三语",
-//|   "//     （如 eliteTier 的三种写法），合成 DOM 里的游戏原文按当前语言包口径构造。",
-//|   "//   术语表: chapter 章节·optimizer 优化器·optimize 优化·simulate/sim 模拟·team 队伍·template 模板·PC 电脑·base team 基础队伍·",
-//|   "//     candy 糖果·legend/legendary 神兽·elite 精英·roamer 游走神兽·raid 团体战·underground 地下世界·league 联盟·gym 道馆·badge 徽章·",
-//|   "//     farm 刷取·loop 循环·hunt 捕捉·hunter 捕捉器·window 出现窗口·catch 捕获·wipe 团灭·round 回合·run 次·pity 保底·shiny 闪光·",
-//|   "//     rank 评级·score 评分·ban 禁用(招式)·guard 守卫·theme 主题·segment 分段·dashboard 仪表盘·diagnostics 诊断·apply 应用·",
-//|   "//     working… 计算中…·fastest clear 最快通关·win rate 胜率·dmg 伤害·atk/def/spa/spd/speed 攻击/防御/特攻/特防/速度·",
-//|   "//     'Nv.'→统一 'Lv.'·'Score ↓'→'评分 ↓'·'in the team'→'已在队伍中'。",
-//|   "//     v0.6 新词: mega 超级进化（Mega Raid 超级团体战·Mega Gem 超级石）·primal 原始回归·horde 群战·shiny dex 闪光图鉴（进度）·",
-//|   "//     Kalos 卡洛斯·Illumis 密阿雷市·Chaydeuvre 巴尔法姆香殿。v0.6.221 起官方简中包补齐 Suprême→至尊、Gemme suprême→至尊宝石、",
-//|   "//     Géode suprême→至尊晶洞（脚本此前的自造词与官方一致，直接沿用）；只有形态 Troizépi「刺刺耳皮丘」仍无官方词条，属脚本内部口径。",
-//|   "//     数字单位 s→秒 min→分钟 h→小时（fmtTime）；保留 ₽/XP/HP/%/✨/⚡/⛏/⚔ 等符号。",
-//|   "//",
-//|   '// [嵌入工具]（提取方法：取 ====EMBED:文件名==== 与 ====EMBED-END==== 之间的行，去掉每行开头的 "//| " 前缀即还原源码）',
-//| ];
-//| 
-//| let block = BEGIN + '\n' + prose.join('\n') + '\n';
-//| for (const t of tools) {
-//|   const src = fs.readFileSync(path.join(__dirname, t), 'utf8').replace(/\s+$/, '');
-//|   block += '// ====EMBED:' + t + '====\n';
-//|   block += src.split('\n').map(l => '//| ' + l).join('\n') + '\n';
-//|   block += '// ====EMBED-END====\n';
-//| }
-//| block += END;
-//| 
-//| let zh = fs.readFileSync(zhFile, 'utf8');
-//| // 幂等：移除旧维护块。必须整行锚定：块内自嵌的 build-maintenance 副本含标记字面量
-//| // （'//| const END = …' 行），用 indexOf 子串会误命中副本导致截断错误。
-//| const bm = zh.match(/^\/\/ ====ZH-MAINTENANCE-BEGIN====$/m);
-//| const em = zh.match(/^\/\/ ====ZH-MAINTENANCE-END====$/m);
-//| if (bm && em) zh = zh.slice(0, bm.index) + zh.slice(em.index + END.length).replace(/^\n/, '');
-//| // 版本号同步（metadata 行与内部 VERSION 常量）
-//| zh = zh.replace(/^\/\/ @version\s+\S+$/m, '// @version      ' + zhRev);
-//| zh = zh.replace(/^  const VERSION = '[^']+';$/m, "  const VERSION = '" + version + "';");
-//| // 元数据规范（固定口径）：@name 不带版本号，namespace/author/license 保持不变
-//| zh = zh.replace(/^\/\/ @name\s+.*$/m, "// @name         Poke'Catch 队伍优化器（汉化版）");
-//| zh = zh.replace(/^\/\/ @namespace\s+\S+$/m, '// @namespace    pokecatch-helper-zh');
-//| zh = zh.replace(/^\/\/ @author\s+.*$/m, '// @author       GrumpyOwl（汉化：mblicx)');
-//| if (/^\/\/ @license\s+.*$/m.test(zh)) zh = zh.replace(/^\/\/ @license\s+.*$/m, '// @license      MIT');
-//| else zh = zh.replace(/^(\/\/ @author\s+.*)$/m, '$1\n// @license      MIT');
-//| // 英文元数据两行（2026-12-11 起的固定口径，供 GreasyFork 英文展示）：
-//| //   @name:en 与中文 @name 严格对应、不带版本；@description:en 不必逐句对译，贴合脚本实际能力即可，
-//| //   按单行写、不带版本号。两行的值列与中文行同处对齐（第 20 列）。
-//| const EN_NAME = "// @name:en         Poke'Catch Team Optimizer (Chinese Edition)";
-//| const EN_DESC = "// @description:en  Simplified-Chinese edition of Poke'Catch Team Optimizer: builds the best 6-Pokémon team for each chapter, optimises legendary / elite / underground / raid teams, simulates win rates with a reproducible battle sequence, and adds dashboard, expedition, Mega Stone, trading and berry cards. The interface is Chinese only, but the script is plain unminified JavaScript with a built-in self-test, so you can download it and have an AI adapt the wording to your own language.";
-//| if (/^\/\/ @name:en\s+\S/m.test(zh)) zh = zh.replace(/^\/\/ @name:en\s+.*$/m, EN_NAME);
-//| else zh = zh.replace(/^(\/\/ @name\s+.*)$/m, '$1\n' + EN_NAME);
-//| if (/^\/\/ @description:en\s+\S/m.test(zh)) zh = zh.replace(/^\/\/ @description:en\s+.*$/m, EN_DESC);
-//| else zh = zh.replace(/^(\/\/ @description\s+.*)$/m, '$1\n' + EN_DESC);
-//| // 插入到顶层 IIFE 之前（锚点 "(() => {" 非空且唯一，避免 diff 产生空锚点）
-//| const iife = '(() => {';
-//| const idx = zh.indexOf(iife);
-//| if (idx === -1) throw new Error('找不到顶层 IIFE');
-//| zh = zh.slice(0, idx) + block + '\n' + zh.slice(idx);
-//| fs.writeFileSync(zhFile, zh);
-//| console.log('维护块已嵌入:', zhFile, '块大小', block.length, 'chars, 文件总', zh.length, 'chars');
-// ====EMBED-END====
-// ====EMBED:check-embed.js====
-//| // 校验汉化版内嵌工具源码与磁盘工具逐字节一致（整行锚定，防自嵌副本字面量误命中）
-//| // 用法: node check-embed.js <汉化版.user.js>
-//| const fs = require('fs');
-//| const zhFile = process.argv[2] || 'PokeCatch-Team-Optimizer-1.20.7-汉化版.user.js';
-//| const zh = fs.readFileSync(zhFile, 'utf8').split('\n');
-//| // 工具清单从块内的 ====EMBED:名==== 标题行读出，避免与 build-maintenance.js 的列表漂移
-//| const names = zh.filter(l => /^\/\/ ====EMBED:.+====$/.test(l)).map(l => l.replace(/^\/\/ ====EMBED:|====$/g, ''));
-//| if (!names.length) { console.log('未找到任何 ====EMBED: 标题行（维护块缺失？）'); process.exit(1); }
-//| let allOk = true;
-//| for (const t of names) {
-//|   const header = '// ====EMBED:' + t + '====';
-//|   const b = zh.findIndex(l => l === header);
-//|   const e = zh.findIndex((l, i) => i > b && l === '// ====EMBED-END====');
-//|   if (b === -1 || e === -1) { console.log(t, 'MARKER NOT FOUND'); allOk = false; continue; }
-//|   const restored = zh.slice(b + 1, e).map(l => l.replace(/^\/\/\| ?/, '')).join('\n');
-//|   const disk = fs.readFileSync(t, 'utf8').replace(/\s+$/, '');
-//|   const ok = restored === disk;
-//|   if (!ok) allOk = false;
-//|   console.log(t, ok ? 'OK 逐字节一致' : 'MISMATCH len ' + restored.length + ' vs ' + disk.length);
-//| }
-//| console.log('内嵌工具', names.length, '个');
-//| process.exit(allOk ? 0 : 1);
-// ====EMBED-END====
-// ====EMBED:detect-surface.js====
-//| // detect-surface.js — 统计汉化版脚本自身的「可被游戏检测到」API 触点（只读，不含维护块与注释）
-//| // 用法: node detect-surface.js <汉化版.user.js>
-//| const fs = require('fs');
-//| const file = process.argv[2];
-//| if (!file) { console.error('用法: detect-surface.js <脚本>'); process.exit(1); }
-//| let src = fs.readFileSync(file, 'utf8');
-//| 
-//| // 1) 摘掉 ZH-MAINTENANCE 块（内嵌工具源码会虚增计数）。必须整行锚定：块里自嵌的
-//| //    build-maintenance 副本含标记字面量（'//| const END = …' 行），子串匹配会少摘一段。
-//| const B = '// ====ZH-MAINTENANCE-BEGIN====';
-//| const E = '// ====ZH-MAINTENANCE-END====';
-//| const lines = src.split('\n');
-//| const bi = lines.findIndex(l => l === B);
-//| const ei = lines.findIndex((l, i) => i > bi && l === E);
-//| let blockChars = 0;
-//| if (bi >= 0 && ei > bi) {
-//|   blockChars = lines.slice(bi, ei + 1).join('\n').length;
-//|   src = lines.slice(0, bi).concat(lines.slice(ei + 1)).join('\n');
-//| }
-//| 
-//| // 2) 去掉整行注释与块注释，避免文档里的字样被算成触点
-//| src = src.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
-//| src = src.replace(/\/\*[\s\S]*?\*\//g, '');
-//| 
-//| const pats = {
-//|   'setInterval(': /setInterval\(/g,
-//|   'setTimeout(': /setTimeout\(/g,
-//|   'requestAnimationFrame(': /requestAnimationFrame\(/g,
-//|   'fetch(': /(^|[^A-Za-z0-9_$.])fetch\(/g,
-//|   'XMLHttpRequest': /XMLHttpRequest/g,
-//|   'GM_xmlhttpRequest(': /GM_xmlhttpRequest\(/g,
-//|   'localStorage.setItem(': /localStorage\.setItem\(/g,
-//|   'localStorage.getItem(': /localStorage\.getItem\(/g,
-//|   'Object.defineProperty(': /defineProperty\(/g,
-//|   'Proxy(': /(^|[^A-Za-z0-9_$.])Proxy\(/g,
-//|   'addEventListener(': /addEventListener\(/g,
-//|   'MutationObserver': /MutationObserver/g,
-//|   'Function(': /(^|[^A-Za-z0-9_$.])Function\(/g,
-//|   'eval(': /(^|[^A-Za-z0-9_$.])eval\(/g,
-//|   'Worker/importScripts': /new Worker\(|importScripts\(/g,
-//|   'navigator': /navigator\./g,
-//| };
-//| const out = {};
-//| for (const [k, re] of Object.entries(pats)) out[k] = (src.match(re) || []).length;
-//| 
-//| // 3) 写键审计
-//| const writes = [...new Set((src.match(/localStorage\.setItem\(\s*([^,)]+)/g) || []).map(s => s.replace(/localStorage\.setItem\(\s*/, '')))];
-//| const gmWrites = [...new Set((src.match(/GM_setValue\(\s*['"`]([^'"`]+)/g) || []))];
-//| console.log(JSON.stringify({ counts: out, setItemKeys: writes, gmKeys: gmWrites, blockChars, codeChars: src.length }, null, 1));
-// ====EMBED-END====
-// ====EMBED:upg/build-zh-v06.js====
-//| // 从 v0.6 bundle × 官方简中包重建 ZH_ZONE（地点名）与 ZH_FORM（形态名）候选表。
-//| // 用法: node build-zh-v06.js   → zh-zone-v06.json / zh-form-v06.json / zh-form-missing.json
-//| // 与旧 build-zh-zone-form.js 的差别：新版 bundle 同时挂 window.I18N（界面串）与 window.I18N_DATA（图鉴串）；
-//| // 形态键改为从 bundle 全量提取。
-//| const fs = require('fs');
-//| const app = fs.readFileSync('app.js', 'utf8');
-//| const window = {};
-//| eval(fs.readFileSync('lang-zh.js', 'utf8'));
-//| eval(fs.readFileSync('lang-en.js', 'utf8'));
-//| const zh = window.I18N['zh-Hans'];
-//| const en = window.I18N.en;
-//| console.log('zh UI keys:', Object.keys(zh).length, 'en UI keys:', Object.keys(en).length);
-//| 
-//| function litFrom(marker, from = 0) {
-//|   const anchor = app.indexOf(marker, from);
-//|   if (anchor < 0) throw new Error('marker not found: ' + marker);
-//|   const i = app.indexOf('[', anchor);
-//|   let depth = 0, inStr = null;
-//|   for (let j = i; j < app.length; j++) {
-//|     const c = app[j];
-//|     if (inStr) { if (c === '\\') { j++; continue; } if (c === inStr) inStr = null; continue; }
-//|     if ('"\'`'.includes(c)) { inStr = c; continue; }
-//|     if (c === '[') depth++;
-//|     else if (c === ']') { depth--; if (!depth) return app.slice(i, j + 1); }
-//|   }
-//|   throw new Error('unbalanced literal at ' + marker);
-//| }
-//| const JS_GLOBALS = new Set(Object.getOwnPropertyNames(globalThis));
-//| const STUB = new Proxy(function () {}, { get: (t, k) => (k === Symbol.unscopables ? undefined : STUB), apply: () => STUB });
-//| const scope = new Proxy({ a: STUB }, {
-//|   has: (t, k) => typeof k === 'string' && !JS_GLOBALS.has(k),
-//|   get: (t, k) => (k === Symbol.unscopables ? undefined : (k in t ? t[k] : STUB)),
-//| });
-//| const chapters = new Function('__s', 'with (__s) { return (' + litFrom('CHAPTERS:[').replace(/a\.UNOWN\.ids/g, '[]') + '); }')(scope);
-//| console.log('chapters:', chapters.length, JSON.stringify(chapters.reduce((m, c) => (m[c.reg || 'kanto'] = (m[c.reg || 'kanto'] || 0) + 1, m), {})));
-//| 
-//| // —— 地点名：章节 steps[].name + 传说区名 + 联盟/道馆等出现在 UI 的串 ——
-//| const zoneNames = new Set();
-//| for (const c of chapters) {
-//|   for (const s of (c.steps || [])) if (s.name) zoneNames.add(s.name);
-//|   if (c.name) zoneNames.add(c.name);
-//| }
-//| const zLeg = litFrom('=[{id:145').length;   // sanity: legend zone literal reachable
-//| console.log('legend literal length:', zLeg);
-//| const legendNames = new Set();
-//| for (const m of app.matchAll(/,zone:"([^"]+)"/g)) legendNames.add(m[1]);
-//| for (const n of legendNames) zoneNames.add(n);
-//| 
-//| const ZH_ZONE = {}; const zoneMissing = [];
-//| for (const fr of zoneNames) {
-//|   const enName = en[fr] || fr;
-//|   const z = zh[fr] || zh[enName];
-//|   if (!z) { zoneMissing.push(fr); continue; }
-//|   ZH_ZONE[fr] = z;
-//|   if (enName !== fr) ZH_ZONE[enName] = z;
-//| }
-//| console.log('zone names:', zoneNames.size, 'entries:', Object.keys(ZH_ZONE).length, 'missing:', zoneMissing.length, zoneMissing.slice(0, 20));
-//| 
-//| // —— 形态名：bundle 里全部 form:"…" 值（FR）+ 其英文别名 ——
-//| const formVals = new Set();
-//| for (const m of app.matchAll(/,form:"([^"]+)"/g)) formVals.add(m[1]);
-//| for (const m of app.matchAll(/\bform:"([^"]+)"/g)) formVals.add(m[1]);
-//| const ZH_FORM = {}; const formMissing = [];
-//| for (const fr of formVals) {
-//|   const enName = en[fr] || fr;
-//|   const z = zh[fr] || zh[enName];
-//|   if (!z) { formMissing.push(fr); continue; }
-//|   ZH_FORM[fr] = z;
-//|   if (enName !== fr) ZH_FORM[enName] = z;
-//| }
-//| console.log('form values:', formVals.size, 'entries:', Object.keys(ZH_FORM).length, 'missing:', formMissing.length, formMissing);
-//| 
-//| // —— 徽章键：CONFIG 的 BADGE_IMG{,_REGION} 板子 + bundle 里 badge:"…" 条件值（冠军/传说类只在其中）——
-//| // 游戏 UI 的键是 'Badge <FR>'（Badge Roche → 灰色徽章）；冠军与传说徽章没有 Badge 前缀键，走裸键（Maître Kalos → 卡洛斯冠军）。
-//| const badgeKeys = new Set();
-//| for (const m of app.matchAll(/\bbadge:\s*"([^"]+)"/g)) badgeKeys.add(m[1]);
-//| for (const m of app.matchAll(/BADGE_IMG[A-Z_]*:\{([^}]*)\}/g)) {
-//|   for (const k of m[1].matchAll(/"([^"]+)":\d+|([^\s,{"][^,:"]*):\d+/g)) badgeKeys.add((k[1] ?? k[2] ?? '').trim());
-//| }
-//| const ZH_BADGE = {}; const badgeMissing = [];
-//| for (const fr of [...badgeKeys].filter(Boolean)) {
-//|   const enName = en[fr] || fr;
-//|   const z = zh[fr] || zh[enName];
-//|   const zp = zh['Badge ' + fr] || zh['Badge ' + enName];
-//|   if (!z && !zp) { badgeMissing.push(fr); continue; }
-//|   ZH_BADGE[fr] = { bare: z || null, full: zp || null, en: enName };
-//| }
-//| console.log('badge keys:', badgeKeys.size, 'resolved:', Object.keys(ZH_BADGE).length, 'missing:', badgeMissing.length, badgeMissing.slice(0, 20));
-//| 
-//| fs.writeFileSync('zh-zone-v06.json', JSON.stringify(ZH_ZONE));
-//| fs.writeFileSync('zh-form-v06.json', JSON.stringify(ZH_FORM));
-//| fs.writeFileSync('zh-badge-v06.json', JSON.stringify(ZH_BADGE));
-//| fs.writeFileSync('zh-form-missing-v06.json', JSON.stringify({ zone: zoneMissing, form: formMissing, badge: badgeMissing }));
-//| 
-//| // —— 章节名：CHAPTERS[].name（道馆/徽章/联盟等，zhChapterName 的静态回退）+ 徽章键（zhBadgeName 的回退）——
-//| const chapNames = new Set(chapters.map(c => c.name).filter(Boolean));
-//| for (const [fr, v] of Object.entries(ZH_BADGE)) { chapNames.add(fr); if (v.full) chapNames.add('Badge ' + fr); }
-//| const ZH_CHAPTER_NEW = {}; const chapMissing = [];
-//| for (const fr of chapNames) {
-//|   const enName = en[fr] || fr;
-//|   const z = zh[fr] || zh[enName];
-//|   if (!z) { chapMissing.push(fr); continue; }
-//|   ZH_CHAPTER_NEW[fr] = z;
-//|   if (enName !== fr) ZH_CHAPTER_NEW[enName] = z;
-//| }
-//| console.log('chapter names:', chapNames.size, 'entries:', Object.keys(ZH_CHAPTER_NEW).length, 'missing:', chapMissing.length, chapMissing.slice(0, 20));
-//| fs.writeFileSync('zh-chapter-v06.json', JSON.stringify(ZH_CHAPTER_NEW));
-//| console.log('written zh-zone-v06.json / zh-form-v06.json / zh-badge-v06.json / zh-chapter-v06.json');
-//| console.log('sample:', 'Route 10 →', ZH_ZONE['Route 10'], '| Lumiose City →', ZH_ZONE['Lumiose City'], '| Méga →', ZH_FORM['Méga'], '| Coléoptère →', ZH_BADGE['Coléoptère'], '| Badge Coléoptère →', ZH_CHAPTER_NEW['Badge Coléoptère']);
-// ====EMBED-END====
-// ====EMBED:apply-zh-v06.js====
-//| // 把 upg/ 下用官方语言包重建出的 ZH_ZONE / ZH_FORM / ZH_CHAPTER 合并进汉化版，并把卡洛斯补进 ZH_REGION。
-//| // 口径：只补缺失键，绝不覆盖脚本里既有的手工键（旧表含 bundle 里没有的短别名）。
-//| // 用法: node apply-zh-v06.js [目标汉化版.user.js]   （默认取本目录正式汉化版；输入/输出路径均以本文件所在目录为基准，与 CWD 无关）
-//| const fs = require('fs');
-//| const path = require('path');
-//| const ROOT = __dirname;
-//| // 目标脚本：命令行第一个参数，否则取本目录下唯一的正式汉化版（排除 _zh* 备份与 loader）
-//| const target = process.argv[2] || (() => {
-//|   const cands = fs.readdirSync(ROOT)
-//|     .filter(f => /^PokeCatch-Team-Optimizer-.*汉化版\.user\.js$/.test(f) && !/^_/.test(f))
-//|     .map(f => path.join(ROOT, f));
-//|   if (!cands.length) throw new Error('找不到目标汉化版脚本，请显式传入路径');
-//|   return cands[0];
-//| })();
-//| let src = fs.readFileSync(target, 'utf8');
-//| 
-//| /**
-//|  * 真实表声明的行首锚点：必须是「行首缩进 + const NAME = {」。
-//|  * ZH-MAINTENANCE 块里存有这些构建脚本的副本（`//| const ZH_ZONE = {};`），
-//|  * 只按子串 indexOf 会先命中注释副本，把整张表塞进注释行 —— 必须排除。
-//|  */
-//| function declAt(name) {
-//|   const re = new RegExp('(^|\\n)[ \\t]*const ' + name + ' = \\{', 'm');
-//|   const m = re.exec(src);
-//|   if (!m) throw new Error('table not found: ' + name);
-//|   return m.index + m[0].indexOf('const ');
-//| }
-//| /** `const NAME = {…}` 的字面量边界（字符串感知的花括号匹配） */
-//| function literalRange(name) {
-//|   const at = declAt(name);
-//|   const i = src.indexOf('{', at);
-//|   let depth = 0, inStr = null;
-//|   for (let j = i; j < src.length; j++) {
-//|     const c = src[j];
-//|     if (inStr) { if (c === '\\') { j++; continue; } if (c === inStr) inStr = null; continue; }
-//|     if (c === '"' || c === "'" || c === '`') { inStr = c; continue; }
-//|     if (c === '{') depth++;
-//|     else if (c === '}') { depth--; if (!depth) return { start: i, end: j + 1 }; }
-//|   }
-//|   throw new Error('unbalanced literal: ' + name);
-//| }
-//| /** 现有表若是 JS 字面量（非严格 JSON），eval 读取，再统一以 JSON 形式写回 */
-//| function readTable(start, end) {
-//|   const raw = src.slice(start, end);
-//|   try { return JSON.parse(raw); } catch { return (0, eval)('(' + raw + ')'); }
-//| }
-//| function mergeTable(name, additions, label) {
-//|   const { start, end } = literalRange(name);
-//|   const cur = readTable(start, end);
-//|   const before = Object.keys(cur).length;
-//|   const added = [], conflicted = [];
-//|   for (const [k, v] of Object.entries(additions)) {
-//|     if (k in cur) { if (cur[k] !== v) conflicted.push(k + ': 保留 ' + cur[k] + '（重建为 ' + v + '）'); continue; }
-//|     cur[k] = v; added.push(k);
-//|   }
-//|   src = src.slice(0, start) + JSON.stringify(cur) + src.slice(end);
-//|   console.log(label + ':', before, '→', Object.keys(cur).length, '| 新增', added.length,
-//|     '| 与既有值不一致', conflicted.length, '| 锚点行', src.slice(0, start).split('\n').length);
-//|   if (conflicted.length) console.log('   ', conflicted.slice(0, 12).join('\n    '));
-//|   return { added, conflicted };
-//| }
-//| 
-//| const zone = JSON.parse(fs.readFileSync(path.join(ROOT, 'upg/zh-zone-v06.json'), 'utf8'));
-//| const chapter = JSON.parse(fs.readFileSync(path.join(ROOT, 'upg/zh-chapter-v06.json'), 'utf8'));
-//| const form = JSON.parse(fs.readFileSync(path.join(ROOT, 'upg/zh-form-v06.json'), 'utf8'));
-//| // 官方包把这四个形态词留空（bundle 里没有对应 UI 键）：按游戏 zh 包的模板补官方口径
-//| Object.assign(form, {
-//|   'Méga X': '超级X', 'Mega X': '超级X', 'Méga Y': '超级Y', 'Mega Y': '超级Y',
-//|   'Primo': '原始回归', 'Primal': '原始回归', 'Troizépi': '刺刺耳', 'Spiky-eared': '刺刺耳', 'Spiky-Eared': '刺刺耳',
-//| });
-//| mergeTable('ZH_CHAPTER', chapter, 'ZH_CHAPTER');
-//| mergeTable('ZH_FORM', form, 'ZH_FORM');
-//| mergeTable('ZH_ZONE', zone, 'ZH_ZONE');
-//| 
-//| // 地区名：卡洛斯（同一行尾的 `};`，不用 indexOf('};') 以免跨行误命中）
-//| const regAt = declAt('ZH_REGION');
-//| const regEnd = src.indexOf('}', src.indexOf('{', regAt));
-//| const regHead = src.slice(regAt, regEnd + 1);
-//| if (!/kalos/.test(regHead)) {
-//|   src = src.slice(0, regEnd) + ", kalos: '卡洛斯'" + src.slice(regEnd);
-//|   console.log('ZH_REGION: + kalos 卡洛斯');
-//| } else {
-//|   console.log('ZH_REGION: kalos 已存在，跳过');
-//| }
-//| fs.writeFileSync(target, src);
-//| console.log('written', target, 'bytes:', src.length);
-// ====EMBED-END====
-// ====ZH-MAINTENANCE-END====
+
 (() => {
   'use strict';
   // one instance per page load (a second injection would fight over the same panel)
@@ -14666,7 +14495,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '1.0.22';
+  const VERSION = '2.0.0';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -14707,6 +14536,42 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     },
   };
 
+  const cacheIndex='fr3:parsed:index:2'
+  const cacheList=()=>{
+    const list=store.get(cacheIndex,[])
+    return Array.isArray(list)?list.filter(x=>typeof x?.k==='string'&&/^fr3:v\d+:https?:\/\/[^/]+\/bundle\/app\.[\w-]+\.js(?:\?.*)?$/.test(x.k)):[]
+  }
+  function trimCache(keep){
+    const list=cacheList()
+    try{
+      const gm=typeof GM_getValue==='function'
+      const keys=gm?(typeof GM_listValues==='function'?GM_listValues():[]):Object.keys(localStorage).filter(x=>x.startsWith('pcopt:')).map(x=>x.slice(6))
+      for(const k of keys)if(/^fr3:v\d+:https?:\/\/[^/]+\/bundle\/app\.[\w-]+\.js(?:\?.*)?$/.test(k)&&!list.some(x=>x.k===k))list.push({k,n:0})
+      for(const {k} of list.slice(keep)){
+        if(gm){if(typeof GM_deleteValue==='function')GM_deleteValue(k);else store.set(k,null)}
+        else localStorage.removeItem('pcopt:'+k)
+      }
+      store.set(cacheIndex,list.slice(0,keep))
+    }catch{}
+  }
+  hub.cacheBytes=()=>cacheList().reduce((s,x)=>s+Number(x.n||0),0)
+  hub.clean=()=>trimCache(0)
+
+  hub.report=(tr,id,tier,action)=>{
+    const scope='fr3.raid.'+JSON.stringify([tr.id,tr.since,id+":"+tier]),key=scope+'.manual'
+    const h=store.get(key,[]);if(!Array.isArray(h))return '记录异常，未覆盖'
+    if(action==='undo')h.pop()
+    if(action==='win'||action==='loss')h.push(Number(action==='win'))
+    if(h.length>100)h.splice(0,h.length-100)
+    if(action){store.set(key,h);if(JSON.stringify(store.get(key,null))!==JSON.stringify(h))return '保存失败'}
+    let old=[]
+    try{
+      const list=typeof GM_listValues==="function"?GM_listValues():Object.keys(localStorage).filter(x=>x.startsWith("pcopt:")).map(x=>x.slice(6))
+      old=list.filter(k=>k.startsWith(scope+".log.")).flatMap(k=>store.get(k,[]))
+    }catch{}
+    const text=a=>a.filter(Boolean).length+" 胜 / "+a.length+" 场"
+    return "最近记录 "+text(h)+(old.length?" · 旧队伍合计 "+text(old):"")
+  }
   // Cross-origin GET (pokemondb does not send CORS headers).
   function httpGet(url) {
     if (typeof GM_xmlhttpRequest === 'function') {
@@ -15601,21 +15466,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     return chart;
   }
 
-  async function chartFromPokeApi() {
-    const types = ['normal', 'fire', 'water', 'electric', 'grass', 'ice', 'fighting', 'poison', 'ground',
-      'flying', 'psychic', 'bug', 'rock', 'ghost', 'dragon', 'dark', 'steel', 'fairy'];
-    const chart = {};
-    for (const t of types) {
-      const j = await httpGetJson('https://pokeapi.co/api/v2/type/' + t);
-      const r = j.damage_relations, line = {};
-      for (const d of types) line[d] = 1;
-      for (const d of r.no_damage_to) line[d.name] = 0;
-      for (const d of r.half_damage_to) line[d.name] = 0.5;
-      for (const d of r.double_damage_to) line[d.name] = 2;
-      chart[t] = line;
-    }
-    return chart;
-  }
+  
 
   /* ------------------------------------------------------------------ *
    * 3. Save access
@@ -17065,102 +16916,20 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     || b.mon.level - a.mon.level || (b.hp || 0) - (a.hp || 0));
 
   // Reserve room for distinct species even if high-ranking duplicates fill the shortlist.
-  function diversePool(ranked, limit, size) {
-    const keep = new Set(), species = new Set(), ids = new Set();
-    for (const c of ranked) {
-      if (species.has(c.species.id) || ids.has(c.mon.uid)) continue;
-      keep.add(c); species.add(c.species.id); ids.add(c.mon.uid);
-      if (keep.size >= Math.min(size,limit)) break;
-    }
-    for (const c of ranked) { if (keep.size>=limit) break; keep.add(c); }
-    return ranked.filter(c=>keep.has(c)).slice(0,limit);
-  }
+  
 
   /** Greedy team for a plain foe list (the underground guards): one per species, preset score. */
-  function pickVsFoes(scored, enemies, eng, data, preset, size = 6) {
-    const pool = diversePool(rankCandidates(scored.slice(), preset), 60, size);
-    const matchups = new Map();
-    const chosen = [];
-    const usedSpecies = new Set();
-    const usedUids = new Set();
-    while (chosen.length < size) {
-      let best = null, bestScore = -Infinity;
-      for (const cand of pool) {
-        if (chosen.includes(cand) || usedUids.has(cand.mon.uid) || usedSpecies.has(cand.species.id)) continue;
-        const sc = evaluateTeam(chosen.concat([cand]), enemies, eng, data, preset, matchups);
-        if (sc > bestScore) { bestScore = sc; best = cand; }
-      }
-      if (!best) break;
-      chosen.push(best);
-      usedSpecies.add(best.species.id);
-      usedUids.add(best.mon.uid);
-    }
-    return chosen;
-  }
+  
 
   /** One full fight: our team (in order) against one foe, the way the game chains them. */
-  function matchup(c, enemy, eng, fullHp) {
-      const base = c.base || c.proj;
-      const proj = enemy.teamLevel != null ? { ...base, level: enemy.teamLevel } : c.proj;
-      const maxHp = eng.maxHp(proj);
-      const hpLeft = fullHp ? maxHp : Math.min(c.hpCur != null ? c.hpCur : maxHp, maxHp);
-      const mv = eng.bestMove(proj, enemy.types, enemy.proj);
-      if (!mv) return null;
-      const eff = eng.typeEff(mv.type, enemy.types);
-      const dmg = eng.damage(proj, enemy.proj, mv, eff) * (mv.acc / 100);
-      const emv = eng.bestMove(enemy.proj, proj.types, proj);
-      let inc = 0;
-      if (emv) {
-        const eeff = eng.typeEff(emv.type, proj.types);
-        inc = eng.damage(enemy.proj, proj, emv, eeff) * (emv.acc / 100) * enemy.damageMult;
-      }
-      return {hpLeft,dmg,inc};
-  }
-  function simulate(team, enemy, eng, fullHp = false, matchups = null) {
-    const ehp = enemy.hp * enemy.hpMult;
-    let remaining = ehp, dealt = 0, rounds = 0, teamHp = 0, incoming = 0;
-    let cache = matchups?.get(enemy);
-    if (matchups && !cache) matchups.set(enemy,cache=new Map());
-    for (const c of team) {
-      if (cache && !cache.has(c)) cache.set(c,matchup(c,enemy,eng,fullHp));
-      const stats = cache ? cache.get(c) : matchup(c,enemy,eng,fullHp);
-      if (!stats) continue;
-      const {hpLeft,dmg,inc} = stats;
-      teamHp += hpLeft;
-      incoming += inc;
-      const alive = inc > 0 ? hpLeft / inc : 99;
-      const toKill = dmg > 0 ? remaining / dmg : 99;
-      const r = Math.min(alive, toKill);
-      dealt += r * dmg;
-      remaining -= r * dmg;
-      rounds += r;
-      if (remaining <= 0) break;
-    }
-    const roundsDie = incoming > 0 ? teamHp / incoming : 99;
-    return {
-      win: remaining <= 0,
-      roundsKill: remaining <= 0 ? rounds : Infinity,
-      dmgDealt: dealt, roundsDie, hpLeft: Math.max(0, remaining)
-    };
-  }
+  
+  
 
   /** Score of a whole team against the chapter's foes. */
   /** Higher is better: how well a team wins a fight (turns to die / turns to kill). */
-  function fightScore(res, preset) {
-    if (preset === 'offense') return res.dmgDealt;
-    if (preset === 'defense') return res.roundsDie;
-    return res.roundsDie / Math.max(0.5, res.roundsKill);
-  }
+  
 
-  function evaluateTeam(team, enemies, eng, data, preset, matchups) {
-    let score = 0;
-    for (const e of enemies) {
-      const res = simulate(team, e, eng, false, matchups);
-      if (preset === 'offense') score += e.weight * res.dmgDealt / Math.max(1, e.hp);
-      else score += e.weight * fightScore(res, preset);
-    }
-    return score;
-  }
+  
 
   /* ------------------------------------------------------------------ *
    * 6b. Chapter simulation — the game's own battle rules, ported from
@@ -18672,25 +18441,10 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
   }
 
   /** The game's qa(): one mon's expected contribution to a boss fight. */
-  function legendParts(c, boss, tier, eng, data) {
-    const mv = eng.bestMove(c.proj, boss.types, boss.mon);
-    let dps = 0;
-    if (mv) dps = eng.damage(c.proj, boss.mon, mv, eng.typeEff(mv.type, boss.types)) * (mv.acc / 100);
-    const alive = Math.min(400, c.hp / Math.max(1, boss.damageTo(c.proj)));
-    const st = legendStatusPlan(c, boss, tier, eng, data);
-    return { value: dps * alive, dps, alive, dot: st.dot, para: st.para, land: st.land };
-  }
+  
 
   /** The game's st() team score: Σ value + the best dots × STATUS_TEAM, minus the para cost. */
-  function legendTeamScore(parts, data) {
-    const cfg = data.cfg;
-    const coef = cfg.STATUS_TEAM || [1, .5];
-    const dots = parts.map(p => p.dot).sort((a, b) => b - a);
-    let dotCred = 0;
-    dots.forEach((d, i) => { dotCred += d * (coef[i] ?? 0); });
-    const para = parts.reduce((a, p) => a + p.para, 0);
-    return parts.reduce((a, p) => a + p.value, 0) + dotCred - (dotCred > 0 ? (cfg.STATUS_PARA_COST ?? 1) * para : 0);
-  }
+  
 
   /** Land chances of the living team, the one source of the shared fight policy. */
   function legendStatusRates(plans) {
@@ -18772,163 +18526,19 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
   const CAPTURE_SEC = 2.5;
 
   /** Victory chance, run time and the expected attempts / total time to catch the boss. */
-  function eliteCatchNote(zone,tier,save) {
-    const rec=save?.elite?.[zone.id], best=+(rec?.r?rec.r.t:rec?.t)||0;
-    if(zone.mega && +tier===1 && best<1)return '精英 I 胜后捕获率 1% · 失败需重打 · 树果不加成';
-    if(+tier===6)return zone.mega||rec?.cx?.won?'异色捕获阶段 · 胜后捕获率 1%':'异色挑战 · 进入捕获阶段后胜后 1%';
-    return '';
-  }
-  function legendOdds(zone, tier, team, eng, data, save, runs = 200) {
-    const boss = legendBoss(zone, tier, team, eng, data);
-    if (!boss || !team.length) return null;
-    let wins = 0, roundsSum = 0;
-    const prep = legendPrep(team, boss, tier, eng, data);
-    for (let i = 0; i < runs; i++) {
-      const r = legendFightOnce(team, boss, tier, eng, data, prep);
-      if (r.win) { wins++; roundsSum += r.rounds; }
-    }
-    const winChance = wins / runs;
-    const rounds = wins ? roundsSum / wins : 0;
-
-    const cfg = data.cfg;
-    const sp = data.species[zone.id];
-    const buffEntry = save?.buffs?.capture;
-    const buff = buffEntry && buffEntry.until > Date.now()
-      ? (cfg.BUFF_BERRIES?.[buffEntry.key]?.mult ?? 1) : 1;
-    const rate = sp
-      ? (legendSp(sp) ? (cfg.LEGENDARY_CAPTURE_RATE ?? 3) : (sp.captureRate ?? 45) * (cfg.CAPTURE_BONUS ?? .6)) / 255
-      : 0;
-    const pCatch = Math.min((cfg.CAPTURE_MAX ?? .6) * buff, rate * buff);
-
-    const speed = save?.adv?.speed ?? 1;
-    const secPerRound = SEC_PER_ROUND * (4 / Math.max(1, speed));
-    const runMs = (rounds * secPerRound + CAPTURE_SEC) * 1000;
-    if (+tier>0) return {winChance, rounds: Math.round(rounds), elite:true, runMs:rounds*secPerRound*1000, speed};
-    const q = winChance * pCatch;
-    const pity = cfg.RAID_PITY ?? 150;
-    // expected attempts, capped by the raid pity
-    let expected = 0;
-    if (q > 0) {
-      for (let i = 0; i < pity; i++) expected += Math.pow(1 - q, i);
-    } else expected = pity;
-    const fails = q > 0 ? Math.pow(1 - q, pity) : 1;
-    return {
-      winChance, rounds: Math.round(rounds), pCatch, attempts: expected,
-      runMs, totalMs: expected * runMs, guaranteed: fails, speed
-    };
-  }
+  
+  
 
   /** One legendary fight: the boss hits the whole team every round. */
-  function simulateLegend(team, boss, tier, eng, data) {
-    const cfg = data.cfg;
-    const alive = legendPrep(team, boss, tier, eng, data);
-    const tick = boss.hp / bossHurt(tier);
-    const st = {};
-    let bossHp = boss.hp, rounds = 0, dealt = 0;
-    while (bossHp > 0 && alive.length && rounds < 400) {
-      let dps = 0;
-      for (const a of alive) dps += a.base * a.acc;
-      const status = legendStatusRound(st, legendStatusRates(alive.map(a => a.plan)), tick, cfg, false);
-      const hit = dps + status.dot;
-      bossHp -= hit;
-      dealt += hit;
-      rounds++;
-      for (const a of alive) a.hp -= a.hit * status.blunt;
-      for (let i = alive.length - 1; i >= 0; i--) if (alive[i].hp <= 0) alive.splice(i, 1);
-    }
-    const teamHp = team.reduce((a, c) => a + (c.hpCur != null ? c.hpCur : c.hp), 0);
-    const perRound = team.length ? team.reduce((a, c) => a + boss.damageTo(c.proj), 0) / team.length : 0;
-    return {
-      win: bossHp <= 0,
-      roundsKill: bossHp <= 0 ? rounds : Infinity,
-      roundsDie: perRound > 0 ? teamHp / perRound : 999,
-      hpLeft: Math.max(0, bossHp),
-      dealt
-    };
-  }
+  
 
-  function evaluateLegendTeam(team, zone, tier, eng, data) {
-    const boss = legendBoss(zone, tier, team, eng, data);
-    if (!boss) return 0;
-    const res = simulateLegend(team, boss, tier, eng, data);
-    if (state.preset === 'offense') return res.dealt / Math.max(1, boss.hp);
-    return fightScore(res, state.preset);
-  }
+  
 
   /** Greedy team builder for one legendary boss: the game's own counterTeam (st). */
-  function pickLegendTeam(cands, zone, tier, eng, data, size = 6) {
-    const boss = legendBoss(zone, tier, cands.slice(0, 6), eng, data);
-    if (!boss) return [];
-    const parts = new Map();
-    const partOf = c => {
-      if (!parts.has(c)) parts.set(c, legendParts(c, boss, tier, eng, data));
-      return parts.get(c);
-    };
-    const pool = cands.slice()
-      .sort((a, b) => (partOf(b).value + partOf(b).dot) - (partOf(a).value + partOf(a).dot))
-      .slice(0, 80);
-    const chosen = [];
-    const usedSpecies = new Set();
-    const usedUids = new Set();
-    const maxLegends = tier ? (data.cfg.ELITE?.LEGENDS ?? 1) : Infinity;
-    const isLegend = c => legendSp(c.species);
-    while (chosen.length < size) {
-      let best = null, bestScore = -Infinity;
-      const legends = chosen.filter(isLegend).length;
-      for (const cand of pool) {
-        if (chosen.includes(cand) || usedUids.has(cand.mon.uid) || usedSpecies.has(cand.species.id)) continue;
-        if (legends >= maxLegends && isLegend(cand)) continue;
-        const sc = legendTeamScore(chosen.map(partOf).concat([partOf(cand)]), data);
-        if (sc > bestScore) { bestScore = sc; best = cand; }
-      }
-      if (!best) break;
-      chosen.push(best);
-      usedSpecies.add(best.species.id);
-      usedUids.add(best.mon.uid);
-    }
-    return chosen;
-  }
+  
 
   /** Swap one slot at a time on the greedy team (the chapter search's shape), on the fight score. */
-  function refineLegendTeam(team, cands, zone, tier, eng, data, budgetMs = 1500) {
-    const boss = legendBoss(zone, tier, team.length ? team : cands.slice(0, 6), eng, data);
-    if (!boss || !team.length) return { team, gain: 0 };
-    const parts = new Map();
-    const partOf = c => {
-      if (!parts.has(c)) parts.set(c, legendParts(c, boss, tier, eng, data));
-      return parts.get(c);
-    };
-    const pool = cands.slice()
-      .sort((a, b) => (partOf(b).value + partOf(b).dot) - (partOf(a).value + partOf(a).dot))
-      .slice(0, 30);
-    const maxLegends = tier ? (data.cfg.ELITE?.LEGENDS ?? 1) : Infinity;
-    const key = t => t.map(c => c.mon.uid).join('|');
-    const legal = t => new Set(t.map(c => c.species.id)).size === t.length
-      && (maxLegends === Infinity || t.filter(c => legendSp(c.species)).length <= maxLegends);
-    let best = team.slice();
-    let bestScore = evaluateLegendTeam(best, zone, tier, eng, data);
-    const base = bestScore;
-    const seen = new Set([key(best)]);
-    const started = Date.now();
-    while (Date.now() - started < budgetMs) {
-      let improved = false;
-      for (let slot = 0; slot < best.length && Date.now() - started < budgetMs; slot++) {
-        for (const cand of pool) {
-          if (Date.now() - started >= budgetMs) break;
-          if (best.some(c => c.mon.uid === cand.mon.uid)) continue;
-          const trial = best.slice();
-          trial[slot] = cand;
-          const k = key(trial);
-          if (seen.has(k) || !legal(trial)) continue;
-          seen.add(k);
-          const sc = evaluateLegendTeam(trial, zone, tier, eng, data);
-          if (sc > bestScore + 1e-9) { best = trial; bestScore = sc; improved = true; }
-        }
-      }
-      if (!improved) break;
-    }
-    return { team: best, gain: base > 0 ? bestScore / base - 1 : 0 };
-  }
+  
 
   /* ------------------------------------------------------------------ *
    * 6d. The elite raid chart: every legend zone as one playable chronology
@@ -18970,95 +18580,22 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
   };
 
   /** The dex row of a species or of a form the dex literal leaves out (Kyurem-W, Giratina-O…). */
-  function eliteSpecies(data, id) {
-    const sp = data.species?.[id];
-    if (sp) return sp;
-    const f = data.forms?.[id];
-    if (!f) return null;
-    const base = data.species?.[f.base];
-    const stats = f.stats || base?.stats;
-    const types = f.types || base?.types;
-    return stats && types ? { id, name: f.form, types, stats } : null;
-  }
+  
 
   /** Tier I boss HP, damage knob and the chart's difficulty score for one zone. */
-  function eliteChartRow(data, zone) {
-    const sp = eliteSpecies(data, zone.id);
-    if (!sp?.stats) return null;
-    const lv = zone.level || 100;
-    // the game's maxHp at level 100, then the team factor, the zone's hp knob and the tier-I elite HP knob
-    const hpStat = Math.floor(2 * sp.stats.hp * lv / 100) + lv + 10;
-    const scale = Math.min(data.cfg.HP_LEVEL_MAX ?? 2.5, 1 + (data.cfg.HP_LEVEL_SCALE ?? 1.5) * lv / 100);
-    const maxHp = Math.floor(hpStat * scale * (data.cfg.HP_BOOST ?? 1.1));
-    const team = 1 + (data.cfg.ENEMY_HP_PER_ALLY ?? .7) * ((data.cfg.TEAM_SIZE ?? 6) - 1);
-    const bossHp = Math.floor(maxHp * team * (zone.hp ?? data.cfg.LEGEND_ZONE?.HP ?? 3) * (data.cfg.ELITE?.HP?.[1] ?? 1));
-    // eliteKnobs: the row's own power/hp knobs; ELITE.POWER[tier] is 1.65 at every tier
-    const powK = (zone.power ?? data.cfg.LEGEND_ZONE?.POWER ?? .5) * (data.cfg.ELITE?.POWER?.[1] ?? 1.65);
-    return { zone, bossHp, powK, score: bossHp * Math.max(sp.stats.atk, sp.stats.spa) * powK, types: sp.types, spe: sp.stats.spe };
-  }
+  
 
   /** Every elite condition nested in a zone's cond (kind "elite" only: owns and items do not reorder). */
-  function eliteDeps(zone, byId, forms) {
-    const deps = new Map();
-    const add = (id, tier) => {
-      if (id == null || !byId.has(id)) return;
-      deps.set(id, Math.max(deps.get(id) || 0, tier || 0));
-    };
-    const walk = c => {
-      if (!c) return;
-      if (Array.isArray(c)) return c.forEach(walk);
-      if (c.kind === 'all' || c.kind === 'any') return (c.list || []).forEach(walk);
-      if (c.kind === 'elite') add(c.zone, c.tier || 1);
-    };
-    walk(zone.cond);
-    const base = forms?.[zone.id]?.base;
-    if (base != null) add(base, 0);
-    return deps;
-  }
+  
 
   /** The gem a zone's elite pays: the boss's first type at rank 3. */
-  function eliteGemOf(zone, data) {
-    const sp = eliteSpecies(data, zone.id);
-    const type = sp?.types?.[0] || 'normal';
-    const E = data.cfg.ELITE || {};
-    const tiers = E.TIERS || [1, 2, 3, 4, 5];
-    const itemAt = t => Object.values(E.ITEMS || {}).some(pair => pair[0] === zone.id && pair[1] === t);
-    const count = tiers.filter(t => !itemAt(t) && E.REWARDS?.[t] === 'gem').length;
-    return { type, key: type + ':3', count };
-  }
+  
 
   /** A short English reading of the zone's cond, for the row's needs line. */
-  function eliteNeeds(zone, data) {
-    const name = id => pokeName(data, id);
-    const clause = c => {
-      if (!c) return '';
-      if (Array.isArray(c)) return c.map(clause).filter(Boolean).join(' + ');
-      if (c.kind === 'all') return (c.list || []).map(clause).filter(Boolean).join(' + ');
-      if (c.kind === 'any') return (c.list || []).map(clause).filter(Boolean).join(' 或 ');
-      if (c.kind === 'owns') return (c.ids || []).map(name).join(' + ') + ' 已捕获';
-      if (c.kind === 'league') return capText(c.region) + ' 联盟';
-      if (c.kind === 'dex') return capText(zone.region) + ' 图鉴';
-      if (c.kind === 'item') return displayItem(c.item);
-      // a counted gate (Zygarde's cells): the game shows the amount, so the line has to carry it
-      if (c.kind === 'items') return (c.need || 1) + ' 枚 ' + displayItem(c.item);
-      if (c.kind === 'stat') return '累计' + (c.field === 'ko' ? '击倒 ' + (c.need || 0) + ' 只' : ' ' + (c.field || '指标') + ' ' + (c.need || 0) + ' 次');
-      if (c.kind === 'elite') return name(c.zone) + ' 精英 ' + (ELITE_ROMAN[c.tier] || c.tier);
-      if (c.kind === 'type') return '图鉴中有' + zhTypes([c.type]) + '属性';
-      if (c.kind === 'types') return '图鉴中有' + zhTypes(c.types) + '属性';
-      if (c.kind === 'count') return '捕获 ' + c.need + ' 只';
-      if (c.kind === 'tally') return c.need + ' ' + (c.field || '胜场');
-      return '';
-    };
-    const text = clause(zone.cond);
-    return text ? '需要 ' + text : '仅需基础捕获';
-  }
+  
 
   /** Type effectiveness from the parsed chart (the engine's clamp, without needing the engine). */
-  function eliteEff(data, type, types) {
-    let m = 1;
-    for (const t of types || []) m *= data.chart?.[type]?.[t] ?? 1;
-    return Math.max(data.cfg.TYPE_EFF_MIN ?? 0, Math.min(data.cfg.TYPE_EFF_MAX ?? 4, m));
-  }
+  
 
   /** The game's type bubbles label the halves ×½ / ×¼ (its own "Peu efficace ×½" string since v0.6.1);
    *  the script's multiplier text uses the same face instead of 0.5 / 0.25. */
@@ -19067,81 +18604,11 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
   /** The best legendary carry among the rows already placed.
    *  T1: a STAB that hits the boss ×2 or more. T2: a plug that resists its STAB.
    *  Otherwise the regular six, with the types that hit ×2. */
-  function carryFor(pool, boss, data) {
-    const off = p => Math.max(0, ...(p.types || []).map(t => eliteEff(data, t, boss.types)));
-    const back = p => Math.max(0, ...(boss.types || []).map(t => eliteEff(data, t, p.types)));
-    const t1 = [], t2 = [];
-    pool.forEach((p, i) => {
-      const o = off(p), b = back(p);
-      if (o >= 2) t1.push({ p, i, o, b });
-      else if (b <= .5) t2.push({ p, i, o, b });
-    });
-    const first = list => list.sort((a, b) => a.b - b.b || b.o - a.o || b.p.spe - a.p.spe || a.i - b.i)[0];
-    const pick = first(t1) || first(t2);
-    if (pick) {
-      const hit = (pick.p.types || []).reduce((best, t) => eliteEff(data, t, boss.types) > eliteEff(data, best, boss.types) ? t : best, pick.p.types?.[0]);
-      const hits = eliteEff(data, hit, boss.types);
-      const backText = pick.b === 0 ? '免疫其伤害' : pick.b < 1 ? '受击 ' + effLabel(pick.b)
-        : pick.b === 1 ? '受击 ×1' : '对拼，受击 ' + effLabel(pick.b);
-      return t1.length
-        ? { kind: 'T1', mon: pick.p.zone.id, from: pick.p.zone.id, hits, back: pick.b, text: `第2回合上 ${pokeName(data, pick.p.zone.id)}：其${zhTypes([hit])}属性打击 ${effLabel(hits)}，${backText}` }
-        : { kind: 'T2', mon: pick.p.zone.id, from: pick.p.zone.id, hits, back: pick.b, text: `第2回合上 ${pokeName(data, pick.p.zone.id)}：抗其本系招式，由常规队员输出` };
-    }
-    const types = Object.keys(data.chart || {})
-      .map(t => ({ t, e: eliteEff(data, t, boss.types) }))
-      .filter(x => x.e >= 2)
-      .sort((a, b) => b.e - a.e)
-      .slice(0, 3)
-      .map(x => x.t);
-    return { kind: 'regular', mon: null, types, text: types.length ? `常规六只：首发 ${zhTypes(types)} 本系` : '常规六只：无属性可打 ×2，堆耐久' };
-  }
+  
 
   /** The 50 legend zones as one order: lowest score first, as far as the gates allow.
    *  Only elite conditions and form bases hold a row back; ownership stays a note. */
-  function eliteChronology(data, legends) {
-    const zones = legends?.zones || [];
-    const byId = new Map(zones.map(z => [z.id, z]));
-    const baseOf = id => data.forms?.[id]?.base ?? null;
-    const family = new Map();
-    for (const z of zones) {
-      const b = baseOf(z.id);
-      if (b != null) family.set(b, (family.get(b) || []).concat(z));
-    }
-    const rows = [];
-    for (const z of zones) {
-      const r = eliteChartRow(data, z);
-      if (!r) continue;
-      const deps = new Map();
-      const addDeps = src => {
-        for (const [id, tier] of eliteDeps(src, byId, data.forms)) deps.set(id, Math.max(deps.get(id) || 0, tier));
-      };
-      addDeps(z);
-      const base = baseOf(z.id);
-      // the two Kyurem forms share the dna-splicers family: neither opens before both Elite I
-      if (base != null) for (const sib of family.get(base) || []) addDeps(sib);
-      rows.push({ ...r, deps, needs: eliteNeeds(z, data), gem: eliteGemOf(z, data) });
-    }
-    const placed = new Set();
-    const ordered = [];
-    while (ordered.length < rows.length) {
-      const ready = rows.filter(r => !placed.has(r.zone.id) && [...r.deps.keys()].every(id => placed.has(id)));
-      if (!ready.length) break;
-      ready.sort((a, b) => a.score - b.score || a.zone.id - b.zone.id);
-      placed.add(ready[0].zone.id);
-      ordered.push(ready[0]);
-    }
-    if (ordered.length < rows.length) {
-      const left = rows.filter(r => !placed.has(r.zone.id)).sort((a, b) => a.score - b.score || a.zone.id - b.zone.id);
-      log('warn', 'elite chart: dependency cycle, appending by score', { ids: left.map(r => r.zone.id) });
-      ordered.push(...left);
-    }
-    ordered.forEach((r, i) => {
-      r.rank = i + 1;
-      r.wave = i < 14 ? 1 : i < 30 ? 2 : i < 43 ? 3 : 4;
-      r.carry = carryFor(ordered.slice(0, i), r, data);
-    });
-    return ordered;
-  }
+  
 
   /** The five tier chips of one zone: done, next, or still ahead. */
   // the ✦ fight is one row above rank V: reaching it means every named tier is cleared
@@ -19156,16 +18623,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    *     zone context is reproduced; the gold button runs this.
    * ------------------------------------------------------------------ */
   /** The allowed side of the game's can(mon,"zone",zoneId): the zone's region and the mon's must sit on the same side of the link target. */
-  function gameCanJoinZone(save, mon, zoneRegion, data) {
-    const link = save?.link;
-    if (!link) return true;
-    const norm = key => {
-      const k = key === 'kanto2' ? 'johto' : key;
-      return data.regions.some(r => r.key === k) ? k : 'kanto';
-    };
-    const to = norm(link.to);
-    return (norm(zoneRegion) === to) === (norm(mon?.reg) === to);
-  }
+  
 
   /** The game's movePower: SIGNATURE_POWER wins while the picker's mon carries no `.learn` (the game's aa). */
   const gameMovePower = (key, cfg, learn) => cfg.SIGNATURE_POWER?.[key] ?? learn.movePower(key);
@@ -19214,10 +18672,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
   }
 
   /** The weather the game's mn reads at the current adventure node (none when the picker has no active node). */
-  function gameNodeWeather(data, save, at = Date.now()) {
-    const adv = save?.adv;
-    return gameStepWeather(data, save, adv?.nodes?.[adv.node], at);
-  }
+  
 
   /** The game's Ea with one fixed move, before the 0.925 roll (the engine's moveDamage keeps it). */
   function gameEaFixed(att, def, key, eng, data, learn) {
@@ -19252,18 +18707,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
   }
 
   /** The game's Ea: the max damage per attack, no weather factor; Ditto copies the foe's species (Zs = 132). */
-  function gameEa(att, def, eng, data, learn) {
-    const a = att.id === 132 && def.id !== 132 ? { ...att, id: def.id } : att;
-    let best = 0;
-    for (const [lv, key] of learn.learnAll[a.id] || []) {
-      if (lv > a.level) continue;
-      if (data.cfg.MOVE_BLACKLIST.includes(key)) continue;
-      if (gameMovePower(key, data.cfg, learn) <= 0) continue;
-      const value = gameEaFixed(a, def, key, eng, data, learn);
-      if (value > best) best = value;
-    }
-    return best;
-  }
+  
 
   /** The game's Gs: the zone's counter move, else the boss's weakest off-type attack that is not its best one. */
   function gameCounterKey(boss, target, configured, eng, data, learn, conds) {
@@ -19283,199 +18727,42 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
   }
 
   /** The game's Oa: the boss's expected riposte per round against one mon. */
-  function gameRiposte(boss, target, zone, eng, data, learn, conds) {
-    const cfg = data.cfg, lz = cfg.LEGEND_ZONE || {}, team = cfg.TEAM_SIZE ?? 6;
-    const counter = gameCounterKey(boss, target, zone.counter, eng, data, learn, conds);
-    const best = gameMnMove(boss, target, eng, data, learn, conds);
-    const burst = zone.burst || best?.key || null;
-    return gameEa(boss, target, eng, data, learn) / team
-      + (lz.COUNTER ?? .3) * (counter ? gameEaFixed(boss, target, counter, eng, data, learn) : 0)
-      + team / (lz.RAGE ?? 8) * (lz.BURST ?? 1) * (burst ? gameEaFixed(boss, target, burst, eng, data, learn) : 0);
-  }
+  
 
   /** The game's bs: the last status move the mon can land on the boss, with its landing chance. */
-  function gameStatusMove(att, boss, data, learn) {
-    let found = null;
-    const bossTypes = data.species[boss.id]?.types || [];
-    for (const [lv, key] of learn.learnAll[att.id] || []) {
-      if (lv > att.level) continue;
-      if (gameMovePower(key, data.cfg, learn) > 0) continue;
-      const info = data.statusMoves?.[key], mv = data.moves[key];
-      if (!info || !mv || !canStatus(boss, info[0])) continue;
-      if (effRaw(mv.type, bossTypes) === 0) continue;
-      found = { key, status: info[0], chance: Math.min(mv.acc || info[1], gameStatusCap(key, data)) };
-    }
-    return found;
-  }
+  
 
   /** The game's capOf: signature 75, damaging 30, pure status 75. */
   const gameStatusCap = (key, data) => ['spore', 'sacred-fire', 'nuzzle', 'zap-cannon', 'inferno', 'dynamic-punch'].includes(key)
     ? 75 : (data.moves[key]?.power ? 30 : 75);
 
   /** The game's $n: the DoT and paralysis credit one mon brings, scaled by the boss's rounds survived. */
-  function gameStatusParts(att, boss, eng, data, learn, conds) {
-    const cfg = data.cfg;
-    if (!cfg.BOSS_STATUS) return { dot: 0, para: 0 };
-    if (!canStatus(boss.mon, 'poison') && !canStatus(boss.mon, 'burn')) return { dot: 0, para: 0 };
-    const tier = boss.tier;
-    const resist = tier ? (cfg.ELITE?.RESIST?.[tier] ?? 1) : 1;
-    const ra = { poison: 0, burn: 0, paralysis: 0 };
-    const sm = gameStatusMove(att, boss.mon, data, learn);
-    const chance = sm ? (cfg.STATUS_MOVE_CHANCE ?? .3) : 0;
-    if (sm && sm.status in ra) ra[sm.status] += chance * sm.chance / 100;
-    const atk = gameMnMove(att, boss.mon, eng, data, learn, conds);
-    const info = atk ? data.statusMoves?.[atk.key] : null;
-    if (info && info[0] in ra && canStatus(boss.mon, info[0]))
-      ra[info[0]] += (1 - chance) * (atk.acc / 100) * Math.min(info[1], gameStatusCap(atk.key, data)) / 100;
-    const sr = cfg.STATUS_RESIST || { STEP: .6, FLOOR: .25, EDGE_LANDS: 6 };
-    const edges = sr.EDGE_LANDS ?? 6;
-    let landSum = 0;
-    for (let k = 0; k < edges; k++) landSum += Math.max(sr.FLOOR ?? .25, Math.pow(sr.STEP ?? .6, k));
-    const paraLand = landSum / Math.max(1, edges);
-    const fade = cfg.BOSS_STATUS.FADE?.paralysis;
-    const paraTurns = fade?.length
-      ? Array.from({ length: edges }, (_, k) => fade[Math.min(k + 1, fade.length) - 1]).reduce((a, b) => a + b, 0) / edges
-      : (cfg.STATUS_FX?.PARA_TURNS ?? 3);
-    const tick = boss.hp / boss.hurt;
-    const share = (p, turns, land) => {
-      const on = p * land;
-      return turns ? turns * on / (turns * on + 1) : Math.min(1, on / (cfg.STATUS_SURE ?? .15));
-    };
-    return {
-      dot: tick * share(ra.poison + ra.burn, cfg.BOSS_STATUS.DOT_TURNS ?? 4, resist),
-      para: tick * share(ra.paralysis, paraTurns, resist * paraLand),
-    };
-  }
+  
 
   /** One pool mon's counterParts against the boss (the game's wt). */
-  function gamePart(cand, boss, eng, data, learn, conds) {
-    const ea = gameEa(cand.proj, boss.mon, eng, data, learn);
-    const na = cand.hp / Math.max(1, gameRiposte(boss.mon, cand.proj, boss.zone, eng, data, learn, conds));
-    const st = gameStatusParts(cand.proj, boss, eng, data, learn, conds);
-    return {
-      uid: cand.mon.uid, id: cand.species.id,
-      legend: legendSp(cand.species),
-      value: ea * na, dot: st.dot * na, para: st.para * na, cand,
-    };
-  }
+  
 
   /** The game's Ye: Σ value + the sorted dots × STATUS_TEAM, minus the para cost. */
-  function gameTeamScore(parts, cfg) {
-    const coef = cfg.STATUS_TEAM || [1, .5];
-    const dot = parts.map(p => p.dot).sort((a, b) => b - a)
-      .reduce((sum, d, i) => sum + d * (coef[i] ?? 0), 0);
-    const para = parts.reduce((sum, p) => sum + p.para, 0);
-    return parts.reduce((sum, p) => sum + p.value, 0) + dot - (dot > 0 ? (cfg.STATUS_PARA_COST ?? 1) * para : 0);
-  }
+  
 
   /** The game's wn: greedy argmax over the parts, legendaries capped once the picks reach the cap. */
-  function gameCounterTeam(parts, size, legendCap, cfg) {
-    const chosen = [], pool = parts.slice();
-    while (chosen.length < size && pool.length) {
-      let idx = -1, best = -Infinity;
-      const legendsFull = chosen.filter(p => p.legend).length >= legendCap;
-      pool.forEach((p, i) => {
-        if (legendsFull && p.legend) return;
-        const score = gameTeamScore([...chosen, p], cfg);
-        if (score > best) { best = score; idx = i; }
-      });
-      if (idx < 0) break;
-      chosen.push(pool.splice(idx, 1)[0]);
-    }
-    return chosen;
-  }
+  
 
   /** The game's Kn: the configured species pairs that may not share a team. */
   const gameTeamApart = (cfg, a, b) => !!a && !!b && (cfg.TEAM_APART || []).some(([head, list]) =>
     a.id === head && list.includes(b.id) || b.id === head && list.includes(a.id));
 
   /** The game's Jt loop: four greedy passes, each dropping the first conflicting mon of the returned team. */
-  function gameTeamApartLoop(parts, size, legendCap, cfg) {
-    let pool = parts.slice();
-    for (let pass = 0; pass < 4; pass++) {
-      const picked = gameCounterTeam(pool, size, legendCap, cfg);
-      const at = picked.findIndex((p, i) => picked.slice(0, i).some(q => gameTeamApart(cfg, p, q)));
-      if (at < 0) return picked;
-      const drop = picked[at].uid;
-      pool = pool.filter(p => p.uid !== drop);
-    }
-    return [];
-  }
+  
 
   /** The game's elite zone ctx boss: raw stats at MAX_LEVEL, the elite rank multiplier, the ELITE.HP knob. */
-  function gameLegendBoss(zone, tier, eng, data) {
-    const cfg = data.cfg, sp = data.species[zone.id];
-    if (!sp) return null;
-    const rank = Math.min(cfg.UNDERGROUND?.RANK_MAX ?? 5, Math.max(0, Math.floor(+tier || 0)));
-    const mon = { id: zone.id, level: cfg.MAX_LEVEL, types: sp.types, foe: true, statMult: Math.pow(cfg.RANK_STAT ?? 1, rank) };
-    const hpKnob = (zone.hp ?? cfg.LEGEND_ZONE?.HP ?? 3) * (tier ? (cfg.ELITE?.HP?.[tier] ?? 1) : 1);
-    const hp = Math.floor(eng.maxHp(mon) * (1 + (cfg.ENEMY_HP_PER_ALLY ?? .7) * ((cfg.TEAM_SIZE ?? 6) - 1)) * hpKnob);
-    const hurt = tier ? (cfg.ELITE?.HURT?.[tier] ?? cfg.BOSS_STATUS?.HURT ?? 60) : (cfg.BOSS_STATUS?.HURT ?? 60);
-    return { mon, hp, hurt, zone, tier };
-  }
+  
 
   /** The game's pool: all mons in r.mons (stash included), the zone rule, no sort, one per species family. */
-  function gameLegendPool(save, data, eng, zone) {
-    const cfg = data.cfg, pool = [], seen = new Set();
-    const away = awayUids(save);
-    // the game's allMons is r.mons and keeps the link stash team, which the picker grid also shows
-    for (const uid of save.link?.stash?.team || []) away.delete(uid);
-    const singles = data.formSingles || {}, singleBases = singles.bases || {}, singleOf = singles.of || {};
-    // the game's Gn: a single:!0 family collapses to its base id, everything else keeps "sp:"+id
-    const speciesKey = id => {
-      const base = singleOf[id] ?? id;
-      return singleBases[base] ? base : 'sp:' + id;
-    };
-    for (const m of save.mons || []) {
-      if (away.has(m.uid)) continue;
-      const sp = data.species[m.id];
-      if (!sp) continue;
-      if (!gameCanJoinZone(save, m, zone.region, data)) continue;
-      const key = speciesKey(sp.id);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const rank = Math.min(cfg.UNDERGROUND?.RANK_MAX ?? 5, Math.max(0, Math.floor(+m.rank || 0)));
-      const mult = (typeof m.statMult === 'number' ? m.statMult : 1) * Math.pow(cfg.RANK_STAT ?? 1, rank);
-      const proj = {
-        id: sp.id, shiny: m.shiny, status: null, types: sp.types, level: Math.min(+m.level || 1, cfg.MAX_LEVEL),
-        statMult: {
-          hp: mult,
-          atk: mult * gameTasteMult(cfg, m.taste, 'atk'), def: mult * gameTasteMult(cfg, m.taste, 'def'),
-          spa: mult * gameTasteMult(cfg, m.taste, 'spa'), spd: mult * gameTasteMult(cfg, m.taste, 'spd'),
-          spe: mult * gameTasteMult(cfg, m.taste, 'spe'),
-        },
-        hpMult: m.hpMult,
-      };
-      pool.push({
-        mon: m, base: { id: sp.id, shiny: m.shiny, status: m.status, types: sp.types },
-        proj, species: sp, hp: eng.maxHp(proj),
-      });
-    }
-    return pool;
-  }
+  
 
   /** The game's default Optimize for an elite zone picker: the team in the game's pick order, [] when it gives up. */
-  function gameLegendTeam(ctx, save) {
-    const data = state.data, eng = state.engine, learn = state.learnAll;
-    if (!data || !eng || !learn || !ctx?.zone || !(ctx.tier > 0)) return [];
-    const boss = gameLegendBoss(ctx.zone, ctx.tier, eng, data);
-    if (!boss) return [];
-    const pool = gameLegendPool(save, data, eng, ctx.zone);
-    if (!pool.length) return [];
-    const at = Date.now();
-    const conds = {
-      night: gameNight(data, save, at),
-      weather: gameNodeWeather(data, save, at),
-      weatherDamage: save?.adv?.nodes?.[save.adv.node]?.weatherDamage || null,
-    };
-    const cache = new Map();
-    const partOf = c => {
-      if (!cache.has(c)) cache.set(c, gamePart(c, boss, eng, data, learn, conds));
-      return cache.get(c);
-    };
-    const picked = gameTeamApartLoop(pool.map(partOf), data.cfg.TEAM_SIZE ?? 6, data.cfg.ELITE?.LEGENDS ?? 1, data.cfg);
-    return picked.map(p => p.cand);
-  }
+  
 
   /* ------------------------------------------------------------------ *
    * 7. Roamer hunt: restart the roaming legendary's chapter until caught
@@ -19855,7 +19142,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       this.timer = null;
     }
     start(id, ch) {
-      if(hub.dexBusy?.())return alert("请先停止洛托姆图鉴刷取");
+      if(hub.dexBusy?.()||hub.retryActive?.()||hub.badgeActive?.())return alert("请先停止洛托姆图鉴刷取");
       if (this.running) return;
       const gen = ++this.gen;
       Object.assign(this, {
@@ -19867,7 +19154,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       this.claimLoops(own, readSave());
       log('info', 'hunt: started', { id: this.id, ch: this.ch });
       refreshUi();
-      this.timer = setInterval(() => { this.poll().catch(e => logError('hunt: poll', e)); }, 700);
+      this.since=Date.now();this.timer = setInterval(() => { this.poll().catch(e => logError('hunt: poll', e)); }, 700);
       // leftover loops from a previous hunt are drained before this hunt drives the map
       this.runGuarded(gen, () => this.drainOwned(this.otherLoops(own), gen)
         .then(stuck => this.restart(this.ch, true, gen).then(() => { if (stuck != null) this.warnLoopStuck(gen); }))
@@ -20198,7 +19485,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       this.timer = null;
     }
     start(target) {
-      if(hub.dexBusy?.())return alert("请先停止洛托姆图鉴刷取");
+      if(hub.dexBusy?.()||hub.retryActive?.()||hub.badgeActive?.())return alert("请先停止洛托姆图鉴刷取");
       if (this.running || !target) return;
       const gen = ++this.gen;
       Object.assign(this, {
@@ -20210,7 +19497,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       this.claimLoops(own, readSave());
       log('info', 'loop: started', { ch: own, item: target.item, kind: target.kind });
       refreshUi();
-      this.timer = setInterval(() => { this.poll().catch(e => logError('loop: poll', e)); }, 700);
+      this.since=Date.now();this.timer = setInterval(() => { this.poll().catch(e => logError('loop: poll', e)); }, 700);
       this.runGuarded(gen, () => this.drainOwned(this.otherLoops(own), gen)
         .then(stuck => this.restart(own, true, gen, false, '启动中')
           .then(() => { if (stuck != null) this.warnLoopStuck(gen); }))
@@ -20696,7 +19983,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       this.weather = null;
     }
     start(target) {
-      if(hub.dexBusy?.())return alert("请先停止洛托姆图鉴刷取");
+      if(hub.dexBusy?.()||hub.retryActive?.()||hub.badgeActive?.())return alert("请先停止洛托姆图鉴刷取");
       if (this.running || !target) return;
       const gen = ++this.gen;
       Object.assign(this, {
@@ -20706,7 +19993,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       this.claimLoops(target.ch, readSave());
       log('info', 'poke: started', { id: target.id, ch: target.ch, mode: target.stage === target.static ? 'static' : 'wild' });
       refreshUi();
-      this.timer = setInterval(() => { this.poll().catch(e => logError('poke: poll', e)); }, 700);
+      this.since=Date.now();this.timer = setInterval(() => { this.poll().catch(e => logError('poke: poll', e)); }, 700);
       this.poll().catch(e => logError('poke: poll', e));
     }
     stop(why = 'stopped', status = 'stopped') {
@@ -21106,216 +20393,35 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 8c. Shiny raids: boss, DPS scores, fastest clear
    * ------------------------------------------------------------------ */
   /** The raid boss of the picker header ("Raid vs X" / FR "Raid contre X"). */
-  function raidContext() {
-    const headEl = pickHead();
-    const head = headEl?.querySelector('h2');
-    if (!head || !state.data?.cfg?.RAID) return null;
-    const txt = head.textContent.replace(/\s+/g, ' ').trim();
-    if (!/raid/i.test(txt)) return null;
-    // the boss sprite in the header carries its dex id — the h2 name is localized, the id is not
-    const m = txt.match(PICKER_VS_RE);
-    const id = +(headEl.querySelector('img[data-id]')?.dataset.id || 0) || (m ? speciesIdByName(m[1].trim()) : null);
-    if (!id || !state.data.species[id]) return null;
-    return { id, name: state.data.species[id].name };
-  }
+  
   /** The boss as a sim mon: level 100, shiny, with the raid HP/power knobs. */
-  function raidBoss(rc) {
-    const cfg = state.data.cfg;
-    const raid = cfg.RAID || {};
-    const boss = raid.BOSS || { HP: 3.3, POWER: .7, BST_REF: 500, HP_EXP: 1.8, POWER_EXP: 1 };
-    const sp = state.data.species[rc.id];
-    const mon = { id: rc.id, level: raid.LEVEL ?? 100, shiny: true, types: sp.types };
-    const bst = Object.values(sp.stats).reduce((a, b) => a + b, 0);
-    const scale = boss.BST_REF / bst;
-    const adj = boss.ADJ?.[rc.id] ?? 1;
-    const hpPower = (raid.hpPower ?? boss.HP) * Math.pow(scale, boss.HP_EXP) * adj;
-    const dmgMult = (raid.power ?? boss.POWER) * Math.pow(scale, boss.POWER_EXP) * adj;
-    return { mon, hpPower, dmgMult, maxHp: Math.floor(state.engine.maxHp(mon) * (1 + (cfg.ENEMY_HP_PER_ALLY ?? .7) * ((cfg.RAID?.MINE ?? 2) * (1 + (cfg.RAID?.ALLIES ?? 2)) - 1)) * hpPower) };
-  }
+  
   /** Damage per round a mon puts into the raid boss (expected, accuracy-weighted). */
-  function raidDps(mon, boss) {
-    const mv = state.engine.bestMove(mon, boss.mon.types, boss.mon);
-    if (!mv) return 0;
-    const eff = effRaw(mv.type, boss.mon.types);
-    const dmg = state.engine.damage(mon, boss.mon, mv, eff);
-    const acc = state.engine.moveAcc(mv.key, mon);
-    const out = dmg * (acc / 100);
-    if (!Number.isFinite(out)) log('warn', 'raid: dps NaN', { id: mon.id, level: mon.level, mv: mv.key, dmg, acc, eff, hasChart: !!state.chart, hasEngine: !!state.engine });
-    return out;
-  }
+  
   /** Annotate the raid suggestions with their DPS:
    *  - the community species cards in the picker (rp-pk, with my best copy under each),
    *  - the ally rows in the modal (their two mons summed). */
-  function annotateRaidSuggestions() {
-    const boss = state.raidBoss;
-    if (!boss) return;
-    // the community species suggestions in the picker sidebar
-    document.querySelectorAll('#evt-pick .rp-pk').forEach(card => {
-      if (card.querySelector('.pcopt-atk')) return;
-      const img = card.querySelector('img[data-id]');
-      const id = parseInt(img?.dataset.id, 10);
-      if (!id || !state.data.species[id]) return;
-      // my best copy of this species (the game shows it under the card)
-      const save = readSave();
-      const mine = save.mons.filter(m => m.id === id && canJoinTeam(save, m)).sort((a, b) => b.level - a.level)[0];
-      const dps = raidDps({ id, level: Math.min(mine?.level ?? 100, 100), shiny: !!mine?.shiny }, boss);
-      const tag = document.createElement('span');
-      tag.className = 'pcopt-atk';
-      tag.textContent = '攻击 ' + (dps >= 1000 ? (dps / 1000).toFixed(1) + 'k' : Math.round(dps));
-      tag.style.cssText = 'position:absolute;left:3px;top:3px;font-size:15px;padding:2px 7px;border-radius:4px;background:color-mix(in srgb,var(--c) 72%,#000c);color:#fff;z-index:2';
-      card.style.position = 'relative';
-      card.prepend(tag);
-    });
-    // the ally modal rows: total-DPS badge on the ally's avatar, never inside the row flow
-    document.querySelectorAll('.modal-root.open .raid-pick').forEach(row => {
-      if (row.dataset.pcoptDps) return;
-      const mons = [...row.querySelectorAll('.rt-mon')].map(m => {
-        const img = m.querySelector('img[data-id]');
-        const lvTxt = m.querySelector('.rt-lv')?.textContent || '100';
-        const level = parseInt((lvTxt.match(/\d+/) || [100])[0], 10) || 100;
-        const id = parseInt(img?.dataset.id, 10);
-        return id && state.data.species[id] ? { id, level, shiny: /shiny/.test(img?.src || '') } : null;
-      }).filter(Boolean);
-      if (!mons.length) return;
-      const dps = mons.reduce((a, m) => a + raidDps(m, boss), 0);
-      row.dataset.pcoptDps = String(Math.round(dps));
-      const tag = document.createElement('span');
-      tag.className = 'pcopt-atk';
-      tag.textContent = '攻击 ' + (dps >= 1000 ? (dps / 1000).toFixed(1) + 'k' : Math.round(dps));
-      tag.style.cssText = 'position:absolute;right:-3px;bottom:-3px;font-size:15px;padding:2px 6px;border-radius:4px;background:color-mix(in srgb,var(--c) 72%,#000c);color:#fff;z-index:2;pointer-events:none';
-      const port = row.querySelector('.ra-port') || row;
-      port.style.position = 'relative';
-      port.appendChild(tag);
-    });
-  }
+  
   /** The two survival-weighted raid picks: provisional by raw DPS, then dps × min(alive rounds, R).
    *  The raid boss has no counter/burst, so its per-round damage is its best hit over TEAM_SIZE,
    *  scaled by the raid's dmgMult. */
-  function raidPicks(boss, save) {
-    const cfg = state.data.cfg;
-    const levelCap = cfg.RAID?.LEVEL ?? 100;
-    const size = Math.max(1, cfg.RAID?.MINE ?? 2);
-    const mine = save.mons
-      .filter(m => state.data.species[m.id] && m.level >= cfg.MAX_LEVEL)
-      .map(m => {
-        try {
-          const proj = { id: m.id, level: Math.min(m.level, levelCap), shiny: m.shiny, rank: m.rank, taste: m.taste, types: state.data.species[m.id].types };
-          const dps = raidDps(proj, boss);
-          const incoming = state.engine.bestDamage(boss.mon, proj) / Math.max(1, cfg.TEAM_SIZE) * boss.dmgMult;
-          return { mon: m, proj, dps, hp: state.engine.maxHp(proj), alive: incoming > 0 ? state.engine.maxHp(proj) / incoming : 999 };
-        } catch (e) {
-          logError('raid: dps failed for ' + m.id, e);
-          return { mon: m, proj: { id: m.id, level: m.level, shiny: m.shiny }, dps: 0, hp: 0, alive: 0 };
-        }
-      })
-      .sort((a, b) => b.dps - a.dps);
-    // one per species (the game's rule), keep the highest-dps copy
-    const seen = new Set();
-    const uniq = mine.filter(x => !seen.has(x.mon.id) && seen.add(x.mon.id));
-    const team = uniq.slice(0, size);
-    const rounds = boss.maxHp / Math.max(1, team.reduce((a, t) => a + t.dps, 0));
-    const ranked = uniq.slice().sort((a, b) => raidRankScore(b, rounds) - raidRankScore(a, rounds));
-    return { ranked, team: ranked.slice(0, size), dps: team.reduce((a, t) => a + t.dps, 0), rounds };
-  }
+  
   /** Survival-weighted raid score: raw DPS, held back by the rounds the boss needs to KO the mon. */
   const raidRankScore = (x, killRounds) => x.dps * Math.min(x.alive, killRounds);
 
   /** The fastest clear: my best 2 picks + the 2 best allies, applied through the game's UI. */
-  async function fastestClear(rc) {
-    const boss = state.raidBoss;
-    const save = readSave();
-    const picks = raidPicks(boss, save);
-    const team = picks.team.map(x => ({
-      mon: x.mon, dps: x.dps, species: state.data.species[x.mon.id],
-      proj: x.proj, base: { id: x.mon.id }, hp: x.hp, alive: x.alive,
-    }));
-    setScores('raid:' + rc.id, picks.ranked.map(x => ({
-      uid: x.mon.uid, id: x.mon.id, level: x.mon.level, shiny: !!x.mon.shiny, rank: x.mon.rank || 0, raw: raidRankScore(x, picks.rounds),
-    })));
-    state.raidTeam = { key: 'raid:' + rc.id, team };
-    const myDps = picks.dps;
-    log('debug', 'raid: dps check', { myDps, perMon: team.map(t => [t.mon.id, Math.round(t.dps * 10) / 10]), levels: team.map(t => t.mon.level), alive: team.map(t => Math.round(t.alive * 10) / 10), bossHp: boss.maxHp, hpPower: boss.hpPower, dmgMult: boss.dmgMult });
-    state.evtOdds = { key: 'raid:' + rc.id, text: `队伍 DPS ${myDps >= 1000 ? (myDps / 1000).toFixed(1) + 'k' : Math.round(myDps)} · ${displayName(rc.id)} ${Math.round(boss.maxHp / Math.max(1, myDps))} 回合` };
-    log('info', 'raid: fastest clear', { boss: displayName(rc.id), picks: team.map(t => displayName(t.mon.id) + ' ' + Math.round(t.dps || 0)) });
-    await applyToEventPicker(team);
-    // allies: walk the game's ally slots and take the best row of each modal
-    const allyDps = [];
-    const grpButtons = [...document.querySelectorAll('#screen-raid .rc-grp')];
-    for (const grp of grpButtons.slice(1)) {
-      grp.click();
-      let modal = null;
-      for (let i = 0; i < 20; i++) { await sleep(250); modal = document.querySelector('.modal-root.open'); if (modal?.querySelector('.raid-pick')) break; }
-      if (!modal) break;
-      annotateRaidSuggestions();
-      await sleep(300);
-      const rows = [...modal.querySelectorAll('.raid-pick')]
-        .map(row => ({ row, dps: parseFloat(row.dataset.pcoptDps || '0') }))
-        .sort((a, b) => b.dps - a.dps);
-      if (!rows.length) break;
-      allyDps.push(rows[0].dps);
-      log('info', 'raid: ally picked', { dps: rows[0].dps });
-      rows[0].row.click();
-      await sleep(600);
-      modal.querySelector('.dc-x')?.click();
-      await sleep(500);
-    }
-    const slotDps = () => [...document.querySelectorAll('#screen-raid .rc-grp')].slice(1).reduce((sum, grp) =>
-      sum + [...grp.querySelectorAll('.rt-mon')].map(m => {
-        const img = m.querySelector('img[data-id]');
-        const lv = parseInt(((m.querySelector('.rt-lv')?.textContent || '100').match(/\d+/) || [100])[0], 10) || 100;
-        const id = parseInt(img?.dataset.id, 10);
-        return id && state.data.species[id] ? { id, level: lv, shiny: /shiny/.test(img?.src || '') } : null;
-      }).filter(Boolean).reduce((a, mon) => a + raidDps(mon, boss), 0), 0);
-    const walkDps = allyDps.reduce((a, b) => a + b, 0);
-    const allyTotal = Math.max(walkDps, slotDps());
-    const total = myDps + allyTotal;
-    state.evtOdds = { key: 'raid:' + rc.id, text: `队伍 DPS ${total >= 1000 ? (total / 1000).toFixed(1) + 'k' : Math.round(total)}（我方 ${Math.round(myDps)} + 队友 ${Math.round(allyTotal)}）· ${displayName(rc.id)} ${Math.round(boss.maxHp / Math.max(1, total))} 回合击破` };
-    refreshUi();
-  }
+  
 
   /* ------------------------------------------------------------------ *
    * 8d. Inside the game: my controls next to its own "Optimize" button
    * ------------------------------------------------------------------ */
-  function speciesIdByName(name) {
-    const lang = i18n();
-    for (const [k, v] of Object.entries(lang?.pokemon || {})) {
-      if ((Array.isArray(v) ? v[0] : v) === name) return +k;
-    }
-    for (const [k, sp] of Object.entries(state.data?.species || {})) {
-      if (sp.name === name) return +k;
-    }
-    return null;
-  }
+  
 
   /** The elite tier a picker header names: "Elite I vs Zapdos", "Élite 1 contre Zapdos". 0 outside elite. */
-  function eliteTier(txt) {
-    // v0.6's ✦ (chromatic) elite sits one row above rank V; the game logs it as tier 6
-    if (/(?:[eé]lite|精英)\s*[✦✧]|[✦✧]\s*(?:[eé]lite|精英)/i.test(txt)) return 6;
-    txt=txt.replace(/[ⅠⅡⅢⅣⅤ]/g,t=>String('ⅠⅡⅢⅣⅤ'.indexOf(t)+1));
-    const m = txt.match(/(?:elite|élite|精英)\s*([IVX]+|\d+)\b/i);
-    if (!m) return 0;
-    const roman = { I: 1, V: 5, X: 10 };
-    if (/^\d+$/.test(m[1])) return +m[1];
-    const s = m[1].toUpperCase();
-    let n = 0;
-    for (let i = 0; i < s.length; i++) n += roman[s[i]] < roman[s[i + 1]] ? -roman[s[i]] : roman[s[i]];
-    return n;
-  }
+  
 
   /** What the game's team picker is open for (the boss and the elite tier, from its header). */
-  function pickerContext() {
-    const headEl = pickHead();
-    const head = headEl?.querySelector('h2');
-    if (!head || !state.legends || !state.data) return null;
-    const txt = head.textContent.replace(/\s+/g, ' ').trim();
-    const m = txt.match(PICKER_VS_RE);
-    // same as raids: the header sprite carries the boss id, the name is localized
-    const id = +(headEl.querySelector('img[data-id]')?.dataset.id || 0) || (m ? speciesIdByName(m[1].trim()) : null);
-    if (id == null) return null;
-    const zone = legendZones().find(z => z.id === id);
-    if (!zone) return null;
-    return { zone, tier: eliteTier(txt) };
-  }
+  
 
   /** The underground team picker ("Équipe N · Souterrain" / "Team N · Underground"): the theme
    *  is matched structurally on its opponent types, so both language packs work. */
@@ -21338,26 +20444,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
   }
 
   /** The theme's guards, the game's guardsOf: the top-BST final species of the open dex with its types. */
-  function undergroundFoes(theme, data, save) {
-    const U = data.cfg.UNDERGROUND;
-    const bst = sp => Object.values(sp.stats || {}).reduce((a, b) => a + b, 0);
-    const finalOnly = id => !(data.evo[id] || []).some(e => data.species[e.to]);
-    // the game reads every finished region's dex; the furthest open dex is a safe stand-in
-    const open = data.regions.filter(r => r.dex && (save?.adv?.unlocked ?? 0) >= firstChapterOf(data, r.key));
-    const hi = Math.max(151, ...open.map(r => r.dex[1]));
-    const pick = (lo, top) => Object.values(data.species)
-      .filter(sp => sp.id >= lo && sp.id <= top && !legendSp(sp) && !sp.baby && !sp.unique
-        && finalOnly(sp.id) && sp.types.some(t => (theme.types || []).includes(t)))
-      .sort((a, b) => bst(b) - bst(a))
-      .slice(0, U.GUARD_POOL ?? 10);
-    const list = pick(387, 493);
-    const guards = list.length ? list : pick(1, hi);
-    return guards.map(sp => ({
-      // the game's guard node: statMult = GUARD_MULT on every stat (HP included), not only on HP
-      id: sp.id, level: data.cfg.MAX_LEVEL, weight: 2, kind: 'static', source: theme.name,
-      statMult: U.GUARD_MULT ?? 2, hpMult: 1, damageMult: data.cfg.ENEMY_DAMAGE?.static ?? 1,
-    }));
-  }
+  
 
   /** CONFIG.UNDERGROUND has no region field: the game hardcodes which side of the link this
    *  activity belongs to. can(mon,'region','sinnoh') in the module's own E() (@1257327) and in the
@@ -21618,86 +20705,15 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       })].join(';');
   }
 
-  function oddsText(o) {
-    if (!o) return '';
-    if (o.elite) return `预计战斗胜率 ${+(o.winChance*100).toFixed(1)}%`+(o.winChance?` · 胜局平均 ${o.rounds} 回合`:'');
-    if (o.winChance < 0.02) return `胜率 ~0% · 当前队伍还无法取胜`;
-    return `胜率 ${Math.max(1, Math.round(o.winChance * 100))}% · ${o.rounds} 回合 ≈ ${fmtTime(o.runMs)}/次`
-      + ` · 捕获 ${(o.pCatch * 100).toFixed(1)}%/次`
-      + ` · 约 ${o.attempts < 10 ? o.attempts.toFixed(1) : Math.round(o.attempts)} 次 ≈ ${fmtTime(o.totalMs)}`
-      + (o.attempts > (state.data?.cfg?.RAID_PITY ?? 150) * 0.9 ? '（保底）' : '');
-  }
+  
 
   /** Drag a PC cell of the game's picker into one of its team slots. */
-  async function applyToEventPicker(team) {
-    const slots = $$('#evt-team .slot');
-    if (!slots.length) return 0;
-    const input = document.querySelector('#evt-search');
-    let done = 0;
-    // a drag cannot remove a slot: a shorter team leaves the old trailing mons where the game's own write would clear them
-    for (let i = 0; i < Math.min(team.length, slots.length); i++) {
-      const uid = team[i].mon.uid;
-      const slot = $$('#evt-team .slot')[i];
-      if (!slot) break;
-      if (slot.dataset.uid === uid) { done++; continue; }        // already in that slot
-      // already in the team -> drag its slot; otherwise pull it from the PC
-      let cell = $$('#evt-team .slot').find(s => s.dataset.uid === uid)
-        || document.querySelector(`#evt-pc .pc-cell[data-uid="${uid}"]`);
-      if (!cell && input) {
-        const mon = monByUid(readSave(), uid);
-        input.value = mon ? searchKey(mon.id, true) : '';
-        syncInput(input);
-        cell = await waitFor(() => document.querySelector(`#evt-pc .pc-cell[data-uid="${uid}"]`));
-      }
-      if (!cell) continue;
-      dragToSlot(cell, slot);
-      await sleep(600);
-      done++;
-    }
-    if (input && input.value) { input.value = ''; syncInput(input); }
-    return done;
-  }
+  
 
   /** Add my controls beside the game's own "Optimize" button, inside its team picker.
    *  Raids get the fastest-clear button + DPS badges; legend zones get the odds + team. */
-  async function injectPickerUi() {
-    const head = pickHead();
-    if (!head) return;
-    if (!state.engine) { try { await ensureData(); } catch { return; } }
-    if (!head.isConnected) return;
-    const rc = raidContext();
-    if (rc) {
-      state.raidBoss = raidBoss(rc);
-      mountRaidBox(rc);
-      mountHeaderButton('raid', '⚡ 最快通关', '用 DPS 最高的选择填满我的槽位和队友',
-        () => runRaidClear(rc), state.raidBusy);
-      annotateRaidSuggestions();
-      markRecommended(); markScores();
-      return;
-    }
-    const ctx = pickerContext();
-    if (ctx) {
-      mountLegendBox(ctx);
-      if (ctx.tier > 0) mountEliteOptButton(ctx);
-      mountHeaderButton('legend', '副本推荐', '用实有练度对比多支阵容，只预览、不自动换队',
-        () => runLegendOptimizer(), state.busy);
-      markRecommended(); markScores();
-      return;
-    }
-    const ug = undergroundContext();
-    if (ug) {
-      mountUndergroundBox(ug);
-      mountHeaderButton('underground', '⛏ 优化+', '对抗该主题守卫（属性 ×2）的最佳 3 只队伍',
-        () => runUndergroundOptimizer(), state.busy);
-      markRecommended(); markScores();
-      return;
-    }
-    /* The picker overlay is shared by every activity, but the filter bar and the PC grid live
-     * outside the header the game rewrites, so an unmodelled picker (candy factory, Pokébloc boss,
-     * elite league …) has to tear down what the previous session injected: score chips, the 评分 ↓
-     * chip and the sorted grid. Without this the chip stays on screen with nothing left to sort. */
-    state.raidBoss = null;
-    markRecommended(); markScores();
+  function injectPickerUi(){
+    mountHeaderButton('guide','攻略配队','打开攻略站选择阵容',()=>hub.openGuide?.())
   }
 
   /* ------------------------------------------------------------------ *
@@ -21792,43 +20808,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
   function englishData() {
     return (window.I18N_DATA || {}).en || null;
   }
-  async function ensureEnglish() {
-    if (englishData()) return true;
-    const load = async url => {
-      const code = await httpGet(url);
-      // eval in this scope: the pack sets window.I18N_DATA, which the Tampermonkey sandbox
-      // cannot read back from the page — a page <script> would make the names unreachable
-      (0, eval)(code);
-      return url;
-    };
-    try {
-      // the page may already carry the pack, else a cached URL, else the boot manifest lists every language bundle
-      const onPage = document.querySelector('script[src*="lang-en"]')?.src;
-      if (onPage) await load(onPage);
-      else {
-        const bundle = bundleUrl();
-        const base = bundle || location.href;
-        const cacheKey = 'enPack:' + bundle;
-        let loaded = false;
-        const cached = store.get(cacheKey, null);
-        if (cached) {
-          try { await load(cached); loaded = !!englishData(); } catch { loaded = false; }
-          if (!loaded) store.set(cacheKey, null);
-        }
-        if (!loaded) {
-          const boot = await httpGet(new URL('/boot.js', base).href);
-          const m = boot.match(/bundle\/(lang-en\.[0-9a-z]+\.js)/);
-          if (!m) { log('warn', 'names: no English pack in the boot manifest'); return false; }
-          const url = new URL('/bundle/' + m[1], base).href;
-          await load(url);
-          store.set(cacheKey, url);
-        }
-      }
-      log('info', 'names: English pack loaded');
-    } catch (e) { logError('names: English pack', e); }
-    if (englishData()) { refreshUi(); return true; }
-    return false;
-  }
+  
   function displayName(id) {
     const zh = ZH_SPECIES[id];
     if (zh) return zh;
@@ -21866,37 +20846,14 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
   const legendZones = () => [...(state.legends?.zones || []), ...(state.legends?.megas || [])];
 
 
-  function legendZone() {
-    const zones = legendZones().filter(z => z.region === state.legRegion);
-    if (!zones.length) return null;
-    const cur = zones.find(z => String(z.id) === String(state.legBoss)) || zones[0];
-    state.legBoss = String(cur.id);
-    return cur;
-  }
+  
 
 
 
   /** The boss line of the open picker. Memoized per (zone, tier, save): the picker's
    *  mutation observer calls this on every DOM change, and the projection is not cheap. */
   let legendInfoCache = { key: '', html: '' };
-  function legendInfo() {
-    const zone = legendZone();
-    if (!zone || !state.engine) return '';
-    const key = zone.id + '|' + state.legTier + '|' + (lastRaw || '');
-    if (legendInfoCache.key === key) return legendInfoCache.html;
-    const started = Date.now();
-    const save = readSave();
-    const cands = save ? projectCandidates(state.engine, state.data, save, state.events?.cap ?? 100, { anyRegion: true, branches: false }) : [];
-    const boss = legendBoss(zone, state.legTier, cands, state.engine, state.data);
-    if (!boss) return '';
-    const dmg = cands.length ? Math.round(cands.reduce((a, c) => a + boss.damageTo(c.proj), 0) / cands.length) : 0;
-    const html = `${esc(displayName(zone.id))} · ${zhTypes(boss.types)} · ${Math.round(boss.hp).toLocaleString('en-US')} HP · 每回合 ~${dmg} 伤害`
-      + (zone.burst ? ` · ${esc(displayMove(zone.burst))}` : '')
-      + (state.legTier ? ` · 精英 ${state.legTier === 6 ? '✦' : state.legTier}` : '');
-    legendInfoCache = { key, html };
-    log('debug', 'legend info: computed', { ms: Date.now() - started, pool: cands.length });
-    return html;
-  }
+  
 
   const fmtTime = ms => {
     if (!isFinite(ms) || ms <= 0) return '—';
@@ -21908,49 +20865,20 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
   };
 
   /** Victory chance, run time and the odds to catch the boss (only for the open zone/tier). */
-  function legendOddsLine() {
-    const o = state.legOdds;
-    if (!o) return '';
-    if (o.key && o.key !== state.legBoss + ':' + state.legTier) return '';
-    return oddsText(o);
-  }
+  
 
   /** "✨ R3 Lv. 100": which copy of the species a pick or a cell is. */
   const copyLabel = m => `${m.shiny ? '✨ ' : ''}${m.rank > 0 ? 'R' + m.rank + ' ' : ''}Lv. ${m.level}`;
 
   /** The uids of the mons in the open picker's team (the save's event team plus the slots on screen). */
-  function teamUidsNow(eventKey) {
-    const save = readSave();
-    const uids = new Set(eventKey ? (save?.eventTeams?.[eventKey] || []).map(String) : []);
-    $$('#evt-team .slot').forEach(el => { if (el.dataset.uid) uids.add(String(el.dataset.uid)); });
-    return uids;
-  }
+  
 
   /** <option>s for the game's team templates, with what each holds. */
-  function templateOptions() {
-    const save = readSave();
-    const list = save?.teamSets?.list || [];
-    return [0, 1, 2, 3, 4].map(i => {
-      const names = (list[i] || []).map(u => monByUid(save, u)).filter(Boolean).map(m => displayName(m.id));
-      return `<option value="${i}">模板 ${i + 1}${names.length ? ' · ' + esc(names.slice(0, 3).join(', ')) + (names.length > 3 ? '…' : '') : ' · 空'}</option>`;
-    }).join('');
-  }
+  
 
   /** One card per pick, in the game's "Les plus choisis" markup. A click adds that exact copy
    *  (the game's own data-pop would add the highest-level copy of the species, not the ranked/shiny one). */
-  function pickCards(team, eventKey, key) {
-    const inTeam = teamUidsNow(eventKey);
-    // the game's "Les plus choisis" card size, so the two rows read at the same scale
-    const m = cardSize();
-    const sc = state.scores?.key === key ? state.scores.map : null;
-    return `<div class="rp-pks">${team.map(t => {
-      const has = inTeam.has(String(t.mon.uid));
-      const score = sc?.get(t.mon.uid)?.score;
-      const label = copyLabel(t.mon);
-      const title = `${displayName(t.species.id)} ${label}：${has ? '已在队伍中' : '点击添加这只'}`;
-      return `<button class="rp-pk${has ? ' in' : ''}"${has ? '' : ` data-pcopt-add="${esc(String(t.mon.uid))}"`} title="${esc(title)}"><span class="dc-hero fr-mon" style="--m:${m}">${sprOf(t.species.id, m - 2)}</span><small>${score != null ? '评分 ' + score : ''}</small><span class="mine">${has ? '已在队伍中' : esc(label)}</span></button>`;
-    }).join('')}</div>`;
-  }
+  
 
   /** Delegated click of the cards: add the exact copy through the game's own drag path. */
   const bindCards = el => {
@@ -22001,12 +20929,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     return done;
   }
 
-  function renderLegendTeam(team = state.legTeam) {
-    if (!team) return '<div class="pcopt-mut">运行优化器以获得队伍</div>';
-    if (!team.length) return '<div class="pcopt-mut">没有 100 级候选</div>';
-    const zone = legendZone();
-    return pickCards(team, zone ? 'zone:' + zone.id : null, zone ? 'legend:' + zone.id + ':' + state.legTier : null);
-  }
+  
 
   /** The picker's community host: "Les plus choisis" sits on the side only for 2-slot pickers. */
   const pickerHost = size => (size <= 2 ? document.querySelector('#evt-pop-side') : document.querySelector('#evt-pop'))
@@ -22025,7 +20948,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
 
   /** The prepared segment templates as icon rows (the one in use highlighted); a click switches to that template. */
   function segmentRows(activeSet) {
-    if (!state.segments?.list?.length) return '<div class="pcopt-mut">暂无分段：先准备分段，即可为每两个宝可梦中心之间的路段各配一支队伍</div>';
+    if (!state.segments?.list?.length) return '';
     const save = readSave();
     return `<div class="pcopt-segs">${state.segments.list.map(seg => `
       <button type="button" class="pcopt-segrow${seg.slot === activeSet ? ' on' : ''}" data-seg="${seg.slot}" title="切换到模板 ${seg.slot + 1}">
@@ -22036,7 +20959,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
 
   /** The optimizer's team, one row per Pokémon. */
   function renderTeam(team = state.team) {
-    if (!team) return '<div class="pcopt-mut">运行优化器以获得队伍</div>';
+    if (!team) return '<div class="pcopt-mut">请选择已有模板进行模拟</div>';
     if (!team.length) return '<div class="pcopt-mut">没有候选</div>';
     return team.map(s => {
       const sp = s.species;
@@ -22142,52 +21065,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
 
   /** Prepare a team per segment and store it in the game's team templates: segment i always
    *  lands in Template i+1, overwriting whatever was there. */
-  async function prepareSegments() {
-    const save = readSave();
-    if (!save?.adv || !state.data || !state.engine) return;
-    const info = state.events && state.events.index != null ? state.events : chapterInfo(state.data, save.adv.chapter, save);
-    if (!info) return;
-    if(storyLeague(state.data,save).length){state.errors=['整轮联盟固定使用同一队伍，未改动模板'];refreshUi();return;}
-    const plan = chapterPlan(state.data, save);
-    const segs = segmentPlans(plan);
-    // a heal on the first step leaves no segment before it: align the index against that
-    let lead = 0;
-    while (lead < plan.length && plan[lead].kind === 'heal') lead++;
-    if (segs.length < 2) { state.errors = ['本章只有一个分段——无需切换']; refreshUi(); return; }
-    const count = Math.min(segs.length, 5);
-    startRun();
-    log('info', 'segments: preparing', { segments: segs.length, prepared: count });
-    const out = [];
-    try {
-      if (!await gotoTeamScreen()) throw new Error('无法进入队伍界面');
-      for (let i = 0; i < count; i++) {
-        state.progress = { pct: (i + 0.15) / count, label: `分段 ${i + 1}/${count}…` };
-        updateProgress();
-        const r = await searchChapterTeam(save, info, info.cap, Math.max(6000, Math.round(30000 / count)), segs[i].plan);
-        if (r.error) { log('warn', 'segments: search failed', r.error); continue; }
-        // select Template i+1, then let applyTeam fill it (the game syncs the active set)
-        // selfClick: the pick is the script's, not the player's — it must not shield the segment
-        state.selfClick = true;
-        try { document.querySelector(`#team-sets button[data-set="${i}"]`)?.click(); }
-        finally { state.selfClick = false; }
-        await sleep(500);
-        const applied = await applyTeam(r.team);
-        await sleep(700);
-        out.push({ slot: i, team: r.team.map(t => t.mon.uid), names: r.team.map(t => displayName(t.species.id)), res: r.res, applied: applied.done, battles: segs[i].plan.length });
-        log('info', 'segments: prepared', { slot: i, team: r.team.map(t => displayName(t.species.id)), winRate: r.res && r.res.rate });
-        state.progress = { pct: (i + 1) / count, label: `分段 ${i + 1}/${count} 就绪` };
-        updateProgress();
-      }
-    } catch (e) {
-      logError('segments: prepare', e);
-      state.errors = ['分段：' + e.message];
-    }
-    state.segments = out.length ? { chapter: info.index, at: Date.now(), list: out, total: segs.length, lead } : null;
-    store.set('segments', state.segments);
-    state.manual = null;
-    state.busy = false; state.progress = null;
-    refreshUi();
-  }
+  
 
   /** Empty one template through the game's own UI: select it, then drag each member out to the PC.
    *  Returns how many members are left (0 when it worked). Never writes the save. */
@@ -22842,7 +21720,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
 
   /** Set or clear the game's own chapter loop for one farm pick. */
   async function setFarmLoop(pick) {
-    if(hub.dexBusy?.())return alert("请先停止洛托姆图鉴刷取");
+    if(hub.dexBusy?.()||hub.retryActive?.()||hub.badgeActive?.())return alert("请先停止洛托姆图鉴刷取");
     if (state.farmBusy) return;
     const save = readSave();
     if (!save?.adv) { state.farmStatus = '尚无存档'; refreshUi(); return; }
@@ -23339,7 +22217,10 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     }
     // the game renders its bar when the Team/PC screen opens: clone it for the shell, else build our own
     const source = document.querySelector('#team-sets');
+
     const sourceHtml = source && source.children.length ? source.innerHTML : '';
+    if(el._frSave===save&&el._frSource===sourceHtml&&el.childElementCount)return
+    el._frSave=save;el._frSource=sourceHtml
     // One button body, always from the save: leader sprite, six tooltip slots, average level.
     const setInner = i => {
       const uids = (sets.list[i] || []).slice(0, 6);
@@ -23406,7 +22287,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
   // Formula combat core adapted from Poke'Catch 护肝工具箱 v5.8.67 by local (MIT).
   // Private scope, deterministic simulation stream, no plugin UI, update service or save writer.
   let formulaRandom=mulberry32(42);
-  const createFormulaCore=(function () {
+  function formulaFactory(){
 
 
 'use strict';
@@ -24142,63 +23023,48 @@ function makeEngine(D) {
   }
   const leagueFights = F => CH[F.ch].league ? fights().filter(x => x.reg === F.reg && CH[x.ch].league) : null;
   
-  async function optimise(pool, F, mode, onProgress) {
-    const many = Array.isArray(F), lv = many ? null : levelPolicy(mode, F), score = r => r.win + .3 * r.hp + .5 * (r.each || 0);
-    const run1 = (t, n) => many ? runLeague(t, F, Math.ceil(n / 4), mode) : run(t, F, n, lv);
-    const yieldNow = () => new Promise(r => setTimeout(r, 0)); 
-    const total = 6 * pool.length + 12 * pool.length; let done = 0;
-    const tick = () => onProgress && onProgress(Math.min(.99, ++done / total));
-    let team = [];
-    while (team.length < Math.min(6, pool.length)) {
-      let b = null, bs = -1;
-      for (const c of pool) { if (team.includes(c) || !fitsTeam(team, c)) continue; const s = score(run1([...team, c], 30)); tick(); if (s > bs) { bs = s; b = c; } }
-      if (!b) break; 
-      team.push(b); await yieldNow();
-    }
-    let cur = score(run1(team, 80));
-    for (let it = 0; it < 2; it++) for (let i = 0; i < team.length; i++) for (const c of pool) {
-      if (team.includes(c) || !fitsTeam(team.filter((_, j) => j !== i), c)) continue; tick(); if (done % 10 === 0) await yieldNow();
-      const t2 = team.slice(); t2[i] = c; const s = score(run1(t2, 80)); if (s > cur + .02) { cur = s; team = t2; }
-    }
-    return many ? team : simulate(team, F, mode, 500);
-  }
+
   
   const statusOf = k => ((__pcTmp)=>__pcTmp==null?void 0:__pcTmp[0])(ST[k]) || null, immune = (st, id) => (IMM[st] || []).some(t => DEX[id].types.includes(t));
-  return { setSwitch, CFG, movePower: pow, moveAcc: acc, minPower: minPow, hitPowers, hitDamage: strikeDmg, rankOf, speciesOf, teamKey, fitsTeam, apart, setGymMon, bossUnit, bossFight, bestMove, statusOf, immune, leagueFights, runLeague, bossOf, cfgMissing, DEX, MOVES, FROM, tierOf, CH, REG, regKey, region, chaptersOf, fights, simulate, optimise, capOf, aceOf, unit, foeNature, fight, fight2, battle, slotsOf, run, levelPolicy, describe, strike, statusCap: stCap, landOdds, landed, drainHeal, movesOf: moves }; 
+  return { setSwitch, CFG, movePower: pow, moveAcc: acc, minPower: minPow, hitPowers, hitDamage: strikeDmg, rankOf, speciesOf, teamKey, fitsTeam, apart, setGymMon, bossUnit, bossFight, bestMove, statusOf, immune, leagueFights, runLeague, bossOf, cfgMissing, DEX, MOVES, FROM, tierOf, CH, REG, regKey, region, chaptersOf, fights, simulate, capOf, aceOf, unit, foeNature, fight, fight2, battle, slotsOf, run, levelPolicy, describe, strike, statusCap: stCap, landOdds, landed, drainHeal, movesOf: moves }; 
 }
 return makeEngine;
-})();
+  }
+  let cachedFactory
+  const createFormulaCore=d=>(cachedFactory??=formulaFactory())(d)
+  function formulaInput(d){
+    return {...formulaExtras,CONFIG:d.cfg,POKEDEX:Object.values(d.species),MOVES:d.moves,
+      TYPE_CHART:d.chart,EVOLUTIONS:d.evo,CHAPTERS:d.chapters,REGIONS:d.regions,LEAGUE_TEAMS:d.leagueTeams}
+  }
+  function fixtureReport(e,list,fights,n){
+    const rows=fights.map(f=>{
+      formulaRandom=mulberry32(727+f.ch*1009)
+      const r=e.run(list,f,n,e.levelPolicy('now',f))
+      if(!Number.isFinite(r.hp)||!Number.isFinite(r.win))throw Error('无效公式结果')
+      return {name:f.name,win:r.win,hp:r.hp}
+    })
+    return {rows,win:rows.reduce((p,r)=>p*r.win,1)}
+  }
+  async function formulaReport(e,list,fights,d){
+    if(typeof Worker==="function"){
+      let worker,timer,url
+      try{
+        const code="let formulaRandom;const mulberry32="+mulberry32.toString()+";"+formulaFactory.toString()+";"+fixtureReport.toString()+
+          ";onmessage=({data:{tables,list,rows}})=>{try{const fights=rows.map(({trainers,...f})=>({...f,trainers:()=>trainers}));postMessage(fixtureReport(formulaFactory()(tables),list,fights,80))}catch{postMessage(null)}}"
+        url=URL.createObjectURL(new Blob([code],{type:"text/javascript"}));worker=new Worker(url)
+        const report=await new Promise((resolve,reject)=>{
+          worker.onmessage=ev=>resolve(ev.data);worker.onerror=reject;timer=setTimeout(reject,20000)
+          worker.postMessage({tables:formulaInput(d),list,rows:fights.map(f=>({...f,trainers:f.trainers()}))})
+        })
+        if(report)return report
+      }catch{}finally{worker?.terminate();if(url)URL.revokeObjectURL(url);clearTimeout(timer)}
+    }
+    return fixtureReport(e,list,fights,80)
+  }
   const formulaExtras={"STATUS_CHANCE":{"status":75,"damaging":30,"signature":75},"SURE_AFTER_MISS":true,"DRAIN_OF":"max","FAMILY_LINKS":{"137":[233],"233":[474]}};
-  const frIncome=(()=>{
-    let who='',samples=[],note='';
-    function sample(save,t){
-      const tr=save?.trainer,v=save?.stats?(save.stats.earned??0):null;
-      if(tr?.id==null||tr.since==null||!Number.isFinite(v)){
-        samples=[];who='';note='等待读取游戏累计赚取金额';return;
-      }
-      const id=JSON.stringify([tr.id,tr.since]),prev=samples[samples.length-1];
-      if(id!==who||!prev||t<prev.t||v<prev.v||t-prev.t>300000){
-        samples=[];who=id;note=prev?'已重新采样':'开始采样';
-      }
-      if(!samples.length||t>samples[samples.length-1].t)samples.push({t,v});
-      while(samples.length&&t-samples[0].t>3600000)samples.shift();
-    }
-    function text(){
-      const end=samples[samples.length-1];
-      if(!end)return '金钱收益 · '+(note||'等待存档');
-      const a=samples[0],span=end.t-a.t;
-      const f=n=>Math.round(n).toLocaleString('zh-CN');
-      if(span<60000)return '金钱收益 · '+note+' '+Math.floor(span/1000)+' / 60 秒 · 已赚 '+f(end.v-a.v)+' ₽';
-      const b=samples.find(x=>end.t-x.t<=300000),long=(end.v-a.v)*3600000/span;
-      const fast=b===end?0:(end.v-b.v)*3600000/(end.t-b.t);
-      const base='近 '+(span>=3540000?60:Math.floor(span/60000))+' 分钟折算 '+f(long)+' ₽/时 · 已赚 '+f(end.v-a.v)+' ₽';
-      if(span<300000||end.t-b.t<240000)return base;
-      return base+' · 近 5 分钟 '+f(fast)+' ₽/时'+(long>0?'（均值的 '+(fast/long).toFixed(2)+' 倍）':'');
-    }
-    return {sample,text};
-  })();
+  const frIncome={text:()=>hub.income?.()||"采样中"}
   function frIncomeHTML(){
-    return '<div class="pcopt-mut" style="padding:6px 8px;color:#89e6c8;background:#152c34;border-radius:6px;margin:5px 0" data-fr-income title="当前页面最近一小时的实际赚取金额，不扣消费，不含退款。倍数为近 5 分钟时薪除以本窗口时薪。切换路线不清零，刷新后重新计时。">'+frIncome.text()+'</div>';
+    return '<div class="pcopt-mut" style="padding:6px 8px;color:#89e6c8;background:#152c34;border-radius:6px;margin:5px 0" data-fr-income title="挂机统计最近一小时的实际赚取金额，不扣消费，不含退款。倍数为近 5 分钟时薪除以本窗口时薪。切换路线不清零，刷新后重新计时。">'+frIncome.text()+'</div>';
   }
   let frCachedData,frCachedCore;
   function frFormula(save){
@@ -24206,8 +23072,7 @@ return makeEngine;
     if(!seats.length)return null;
     try{
       if(frCachedData!==d){
-        const engine=createFormulaCore({...formulaExtras,CONFIG:d.cfg,POKEDEX:Object.values(d.species),MOVES:d.moves,
-          TYPE_CHART:d.chart,EVOLUTIONS:d.evo,CHAPTERS:d.chapters,REGIONS:d.regions,LEAGUE_TEAMS:d.leagueTeams});
+        const engine=createFormulaCore(formulaInput(d))
         frCachedCore=engine;frCachedData=d;
       }
       const e=frCachedCore,now=Date.now(),cache=new Map();
@@ -24225,50 +23090,22 @@ return makeEngine;
           return cache.get(m.uid);
         });
       }
-      function test(team,n){
-        const list=mons(team);
-        const rows=fights.map(f=>{
-          formulaRandom=mulberry32(727+f.ch*1009);
-          const r=e.run(list,f,n,e.levelPolicy('now',f));
-          if(!Number.isFinite(r.hp)||!Number.isFinite(r.win))throw Error('无效公式结果');
-          return {name:f.name,win:r.win,hp:r.hp};
-        });
-        const win=rows.reduce((p,r)=>p*r.win,1);
-        return {rows,win,score:win+rows.reduce((p,r)=>p+.5*r.win+.3*r.hp,0)/rows.length};
-      }
-      async function seed(pool,base){
-        let team=base.slice(),score=test(team,6).score;
-        const limit=Date.now()+1800;
-        for(let i=0;i<pool.length&&Date.now()<limit;i++){
-          const c=pool[i];
-          if(team.some(t=>t.mon.uid===c.mon.uid))continue;
-          let best=team;
-          for(let j=0;j<team.length&&Date.now()<limit;j++){
-            const rest=team.filter((_,k)=>j!==k);
-            if(rest.some(t=>t.species.id===c.species.id)||!e.fitsTeam(mons(rest),mons([c])[0]))continue;
-            const alt=team.slice();alt[j]=c;
-            const next=test(alt,6).score;
-            if(next>score+.002){score=next;best=alt;}
-          }
-          team=best;await sleep(0);
-        }
-        return team;
-      }
-      return {seed,report(team,live){
-        const a=test(team,80),b=live?test(live,80):null;
-        return {a,b,n:80};
-      }};
+      return {async report(team){
+        return {a:await formulaReport(e,mons(team),fights,d),b:null,n:80}
+      }}
+
+
     }catch(e){log('warn','formula: unavailable',String(e));return {error:true};}
   }
-  function frTemplateFormula(save,team){
-    try{const fx=frFormula(save);return fx?.error?fx:fx?.report(team,null);}catch{return {error:true};}
+  async function frTemplateFormula(save,team){
+    try{const fx=frFormula(save);return fx?.error?fx:await fx?.report(team);}catch{return {error:true};}
   }
   function frFormulaHTML(sim,drift){
     const f=sim?.formula;
     if(!f)return '';
     if(drift||f.error)return '<div class="pcopt-mut">'+(drift?'模板已变，请重测':'公式引擎暂不可用，保留整轮模拟结果')+'</div>';
     const pct=x=>Number.isFinite(x)?(100*x).toFixed(1)+'%':'—';
-    const label=sim.source?'模板队':'推荐队';
+    const label=sim.source?'模板队':'测试队';
     const diff=Number.isFinite(f.liveRate)?Math.round(1000*(sim.rate-f.liveRate))/10:null;
     return `<details class="pcopt-det" data-det="formula"><summary>公式引擎 · ${label} ${pct(f.a.win)} ${f.b?' / 原队 '+pct(f.b.win):''}</summary>
     <div class="pcopt-mut">整轮连续模拟 · ${label} ${pct(sim.rate)}${diff==null?'':' · 原队 '+pct(f.liveRate)+' · 相差 '+(diff>0?'+':'')+diff+' 个百分点'}</div>
@@ -24334,7 +23171,7 @@ return makeEngine;
         .map(([i, n]) => '#' + (+i + 1) + (byIdx.has(+i) ? ' ' + zhZoneName(byIdx.get(+i).name) : '') + '×' + n).join('，')
       : '';
     const html = `
-      <div class="pcopt-title"><span>${whole?'整轮联盟优化器':'章节优化器'} <small>v${VERSION}</small></span>
+      <div class="pcopt-title"><span>${whole?'整轮联盟模板测试':'章节模板测试'} <small>v${VERSION}</small></span>
         <span class="pcopt-mut">${state.events ? '章节 ' + state.events.index + '（' + capText(state.events.region) + ' · 第' + chapterLocalNo(state.data, state.events.index) + '章）· ' + esc(zhChapterName(state.events.name)) + ' · 等级上限 Lv. ' + cap : ''}</span></div>
       ${whole?'<div class="pcopt-mut">'+esc(leagueInfoOf(state.data,seats))+'</div>':''}
       <div class="pcopt-bcols">
@@ -24351,21 +23188,21 @@ return makeEngine;
           ${frIncomeHTML(save)}
           ${sim ? frFormulaHTML(sim,tplDrift)+leagueReport(sim)+chapterBreakdown(sim) : ''}
           <div class="pcopt-row" style="margin-top:6px">
-            <button class="btn small" data-act="run" ${state.busy ? 'disabled' : ''}>${state.busy ? '计算中…' : whole ? '模拟整轮联盟' : '模拟'}</button>
+            <button class="btn small" data-act="guide">攻略配队 ↗</button>
             <div id="pcopt-simbar" style="display:none;flex:1 1 160px;align-items:center;gap:6px"><div style="flex:1;height:10px;border-radius:5px;background:var(--line);overflow:hidden"><div style="height:100%;width:0%;background:var(--c);transition:width .15s"></div></div><span class="pcopt-mut" style="font-size:11px;white-space:nowrap"></span></div>
-            <button class="btn small ghost" data-act="apply" ${state.team && state.team.length && !state.busy ? '' : 'disabled'}>应用到队伍</button>
+
           </div>
         </div>
         <div class="pcopt-bcol">
           <div class="pcopt-sub">模板</div>
           <div class="pcopt-row">
             <label class="pcopt-mut">基础队伍 <select data-act="baseset">${[0, 1, 2, 3, 4].map(i => `<option value="${i}"${i === activeSet ? ' selected' : ''}>模板 ${i + 1}</option>`).join('')}</select></label>
-            <button class="btn small ghost" data-act="basego" ${state.team && state.team.length && !state.busy ? '' : 'disabled'}>应用基础队伍</button>
+
             <button class="btn small" data-act="simset" ${state.busy ? 'disabled' : ''}
               title="不搜索、不改队伍：把「基础队伍」下拉框选中的这支队伍直接从章头模拟一次，口径与「模拟」按钮完全相同；局数沿用上一次优化的最终校验，本章不能上场的成员会点名。">${state.busy ? '计算中…' : '模拟选中模板'}</button>
           </div>
           <div class="pcopt-row" style="margin-top:6px">
-            <button class="btn small ghost" data-act="segments" ${state.busy||whole ? 'disabled' : ''}>${whole?'联盟固定一队':'准备分段'}</button>
+
             <button class="btn small ghost" data-act="free" ${state.busy ? 'disabled' : ''}>清空模板</button>
           </div>
           ${whole ? "" : segmentRows(activeSet)}
@@ -24383,18 +23220,10 @@ return makeEngine;
       state.roamer && state.roamer.id,
       state.segments && state.segments.list.map(s => s.slot + ':' + s.team.join('/')).join(','), state.segments && state.segments.total]);
     mountBlock(host, 'chapter', sig, html, el => {
-      el.querySelector('[data-act="run"]').onclick = () => runOptimizer();
-      el.querySelector('[data-act="apply"]').onclick = () => applyTeamFromPanel();
-      el.querySelector('[data-act="segments"]').onclick = () => prepareSegments();
+      el.querySelector('[data-act="guide"]').onclick=()=>hub.openGuide?.()
       el.querySelector('[data-act="free"]').onclick = () => freeTemplates();
       el.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => switchTemplate(+b.dataset.seg));
-      const go = el.querySelector('[data-act="basego"]');
-      if (go) go.onclick = async () => {
-        const slot = +(el.querySelector('[data-act="baseset"]')?.value ?? 0);
-        await switchTemplate(slot);
-        await sleep(400);
-        await applyTeamFromPanel(state.team);
-      };
+
       // simulate the lineup in the 基础队伍 select, right there, without a search
       const test = el.querySelector('[data-act="simset"]');
       if (test) test.onclick = () => runTemplateTest(+(el.querySelector('[data-act="baseset"]')?.value ?? activeSet));
@@ -24439,93 +23268,11 @@ return makeEngine;
 
   /** The legendary team picker: boss info, odds, the team it computed.
    *  Mounted below the community list, never in the game's header. */
-  function mountLegendBox(ctx) {
-    state.legBoss = ctx.zone.id;
-    state.legTier = ctx.tier;
-    state.legRegion = ctx.zone.region;
-    const key = 'legend:' + ctx.zone.id + ':' + ctx.tier;
-    const catchNote=eliteCatchNote(ctx.zone,ctx.tier,readSave());
-    const team = state.legTeamKey === ctx.zone.id + ':' + ctx.tier ? state.legTeam : null;
-    const html = `
-      <div class="rp-side"><h4>优化器${state.busy ? '<span class="rt-n">计算中…</span>' : ''}</h4>
-        <button class="btn small" data-fr-open>攻略与实战对照</button>
-        <div data-team>${renderLegendTeam(team)}</div>
-        ${team&&raidView?.key===ctx.zone.id+':'+ctx.tier?'<div class="pcopt-mut">'+esc(summary(raidView.rows[0]))+' · 模拟参考</div>':''}
-        <div class="pcopt-mut">${legendInfo()}</div>
-        <div class="pcopt-mut">${legendOddsLine()}</div>
-        ${catchNote ? `<div class="pcopt-mut">${esc(catchNote)}</div>` : ""}
-        <div class="pcopt-row" style="margin-top:4px">
-          <select data-act="tpl" ${state.busy ? 'disabled' : ''} title="将选择器当前队伍复制到队伍模板">
-            <option value="">应用到模板…</option>${templateOptions()}
-          </select>
-          ${state.tplMsg ? `<span class="${/^错误/.test(state.tplMsg) ? 'pcopt-err' : 'pcopt-mut'}">${esc(state.tplMsg)}</span>` : ''}
-        </div>
-        ${errLine()}
-      </div>`;
-    const sig = JSON.stringify([key, catchNote, state.busy,
-      team && team.map(t => t.mon.uid).join(','),
-      [...teamUidsNow('zone:' + ctx.zone.id)].join(','),
-      state.legOdds && state.legOdds.key === ctx.zone.id + ':' + ctx.tier && [state.legOdds.winChance, state.legOdds.rounds, state.legOdds.pCatch, state.legOdds.attempts],
-      state.scores?.key === key ? state.scores.at : null, state.tplMsg,
-      (readSave()?.teamSets?.list || []).map(x => (x || []).join('.')).join('|'), state.errors]);
-    mountBlock(pickerHost(6), 'legend', sig, html, el => {
-      el.querySelector('[data-fr-open]').onclick=()=>{selectBoss(ctx.zone.id,ctx.tier);hub.open?.()};
-      bindCards(el);
-      const tpl = el.querySelector('[data-act="tpl"]');
-      if (tpl) tpl.onchange = () => {
-        const slot = tpl.value === '' ? null : +tpl.value;
-        tpl.value = '';
-        if (slot != null) applyTeamToTemplate(slot, pickerTeamUids('zone:' + ctx.zone.id)).catch(e => logError('template', e));
-      };
-    }, { after: '.rp-side' });
-  }
+  
 
   /** The game hides its Optimize button on elite picks: put a look-alike back in the header,
    *  running the game's own Optimize. Rides the existing refresh: the game wipes the header on every change. */
-  function mountEliteOptButton(ctx, head = pickHead()) {
-    if (!head) return;
-    const sum = head.querySelector('.map-sum');
-    if (!sum) return;
-    const mine = head.querySelector('[data-pcopt="elite-opt"]');
-    // the game's own button always wins; outside elite there is nothing to replace
-    if (head.querySelector('#evt-opt') || !(ctx?.tier > 0)) { mine?.remove(); return; }
-    if (mine) return;
-    const lang = document.documentElement.lang;
-    const map = window.I18N?.[lang] || window.I18n?.[lang] || {};
-    const btn = document.createElement('button');
-    btn.className = 'btn small gold';
-    btn.dataset.pcopt = 'elite-opt';
-    btn.textContent = '优化';
-    btn.onclick = async () => {
-      if (state.busy) return;
-      btn.disabled = true;
-      log('info', 'elite ui: optimize clicked', { boss: ctx.zone.id, tier: ctx.tier });
-      try {
-        await ensureData();
-        // the picker can close or switch while the bundle loads: apply only to the ctx we were opened for
-        const live = pickerContext();
-        if (!live || live.zone.id !== ctx.zone.id || live.tier !== ctx.tier) {
-          log('info', 'elite ui: picker changed, skip', { boss: live?.zone.id ?? null, tier: live?.tier ?? null });
-          return;
-        }
-        const save = readSave();
-        if (!save) return;
-        const team = gameLegendTeam(ctx, save);
-        if (!team.length) { log('warn', 'elite ui: no team picked', { boss: ctx.zone.id, tier: ctx.tier }); return; }
-        const uids = team.map(c => String(c.mon.uid));
-        const current = (save.eventTeams?.['zone:' + ctx.zone.id] || []).map(String);
-        if (uids.join(',') === current.join(',')) {
-          log('info', 'elite ui: already the strongest team', { boss: ctx.zone.id, tier: ctx.tier });
-          return;
-        }
-        await applyTeamFromPanel(team, true);
-      } finally {
-        btn.disabled = false;
-      }
-    };
-    const x = sum.querySelector('.evt-x');
-    if (x) sum.insertBefore(btn, x); else sum.appendChild(btn);
-  }
+  
 
   const CANDY_CLICK_MS = 2500;
 
@@ -24631,39 +23378,10 @@ return makeEngine;
   }
 
   /** The raid picker's result block: my two picks as cards, the boss line and the last clear's DPS. */
-  function mountRaidBox(rc) {
-    const boss = state.raidBoss;
-    const key = 'raid:' + rc.id;
-    const saved = state.evtOdds?.key === key ? state.evtOdds.text : '';
-    const picks = state.raidTeam?.key === key ? state.raidTeam.team : null;
-    const html = `
-      <div class="rp-side"><h4>优化器${state.raidBusy ? '<span class="rt-n">计算中…</span>' : ''}</h4>
-        ${picks && picks.length ? pickCards(picks, null, key) : ''}
-        <div class="pcopt-mut">${esc(displayName(rc.id))} · ${boss ? boss.maxHp.toLocaleString('en-US') + ' HP' : ''} · ${esc(zhTypes(state.data.species[rc.id]?.types))}</div>
-        <div class="pcopt-mut">${esc(saved) || '点击“最快通关”以填满队伍和队友'}</div>
-        ${errLine()}
-      </div>`;
-    const sig = JSON.stringify([key, state.raidBusy, saved, picks && picks.map(t => t.mon.uid).join(','), [...teamUidsNow(null)].join(','), state.scores?.key === key ? state.scores.at : null, state.errors]);
-    mountBlock(pickerHost(state.data?.cfg?.RAID?.MINE ?? 2), 'raid', sig, html, bindCards, { after: '.rp-side' });
-  }
+  
 
   /** The header button's action: my best picks plus the best allies, progress shown in the result block. */
-  async function runRaidClear(rc) {
-    if (state.raidBusy) return;
-    state.raidBusy = true;
-    const key = 'raid:' + rc.id;
-    state.evtOdds = { key, text: '计算中…' };
-    refreshUi();
-    log('info', 'raid ui: fastest clear clicked', { boss: displayName(rc.id) });
-    try {
-      await fastestClear(rc);
-    } catch (e) {
-      logError('raid: fastest clear', e);
-      state.evtOdds = { key, text: '错误：' + e.message };
-    }
-    state.raidBusy = false;
-    refreshUi();
-  }
+  
 
   /** Put my button in the picker's header, right after the game's own Optimize (or the elite look-alike);
    *  the game rebuilds the header on every change, the refresh puts it back. Idempotent. */
@@ -24688,119 +23406,23 @@ return makeEngine;
 
   /** The game's own greedy set for the open legend picker (the "Recommandés" team), memoized per save. */
   let legendGameSetCache = { key: '', set: new Set() };
-  function legendGameSet(ctx) {
-    const key = ctx.zone.id + '|' + ctx.tier + '|' + (lastRaw || '');
-    if (legendGameSetCache.key === key) return legendGameSetCache.set;
-    let set = new Set();
-    try {
-      const cands = legendCandidates(ctx.zone, ctx.tier);
-      set = new Set(pickLegendTeam(cands, ctx.zone, ctx.tier, state.engine, state.data, 6).map(c => c.mon.uid));
-    } catch (e) { logError('recommended: game set', e); }
-    legendGameSetCache = { key, set };
-    return set;
-  }
+  
 
   /** Mark my picks in the game's PC grid: blue, gold when the game would pick them too.
    *  The game's own green/eff-up classes are never touched. */
-  function markRecommended() {
-    const grid = document.querySelector('#evt-pc');
-    if (!grid) return;
-    const legend = raidContext() ? null : pickerContext();
-    const ug = legend ? null : undergroundContext();
-    let team = legend ? state.legTeam : (ug ? state.ugTeam : null);
-    if (legend && state.legTeamKey !== legend.zone.id + ':' + legend.tier) team = null;
-    if (ug && state.ugTeamKey !== ug.theme.key) team = null;
-    if (!team || !team.length) { grid.querySelectorAll('.pcopt-rec').forEach(e => e.remove()); return; }
-    const uids = new Set(team.map(c => c.mon.uid));
-    const gameSet = legend && state.engine ? legendGameSet(legend) : new Set();
-    for (const cell of grid.querySelectorAll('.pc-cell[data-uid]')) {
-      const uid = cell.dataset.uid;
-      const want = uids.has(uid);
-      let tag = cell.querySelector('.pcopt-rec');
-      if (!want) { if (tag) tag.remove(); continue; }
-      // in a boss picker "both" = the game's greedy picks it too; in edge pickers the cell already has eff-up
-      const both = legend ? gameSet.has(uid) : cell.classList.contains('eff-up');
-      if (!tag) {
-        tag = document.createElement('span');
-        tag.className = 'pcopt-rec';
-        tag.dataset.uid = uid;
-        tag.textContent = '▲';
-        cell.style.position = 'relative';
-        cell.appendChild(tag);
-      }
-      tag.classList.toggle('both', both);
-      tag.title = both ? '我的选择 · 游戏也推荐' : '我的优化器选择';
-    }
-  }
+  
 
   /* ---- the optimizer's score per mon: a chip on the game's PC cells and a "Score" sort ---- */
   /** Remember one picker's scores (rows: {uid, id, level, shiny, raw}); the best mon is 100. */
-  function setScores(key, rows) {
-    const best = rows.reduce((m, r) => Math.max(m, r.raw), 0);
-    const map = new Map();
-    for (const r of rows) {
-      const score = best > 0 ? Math.max(0, Math.round(100 * r.raw / best)) : 0;
-      const prev = map.get(r.uid);
-      if (!prev || r.raw > prev.raw) map.set(r.uid, { ...r, score });
-    }
-    state.scores = { key, map, at: Date.now() };
-    state.scoreSort = false;
-  }
+  
 
   /** The id of the open picker's scores: a different boss, zone or theme never reuses another's chips. */
-  function currentPickerKey() {
-    const rc = raidContext();
-    if (rc) return 'raid:' + rc.id;
-    const ctx = pickerContext();
-    if (ctx) return 'legend:' + ctx.zone.id + ':' + ctx.tier;
-    const ug = undergroundContext();
-    return ug ? 'under:' + ug.theme.key : null;
-  }
+  
 
   /** Chips on the game's own PC cells, the Score sort chip in its filter bar, and the sorted grid. */
-  function markScores() {
-    const grid = document.querySelector('#evt-pc');
-    const key = currentPickerKey();
-    const sc = key && state.scores?.key === key ? state.scores : null;
-    if (!grid) { mountScoreSort(null, null); return; }
-    for (const cell of grid.querySelectorAll('.pc-cell[data-uid]')) {
-      const r = sc?.map.get(cell.dataset.uid);
-      let chip = cell.querySelector('.pcopt-score');
-      if (!r) { if (chip) chip.remove(); continue; }
-      if (!chip) {
-        chip = document.createElement('span');
-        chip.className = 'pcopt-score';
-        cell.style.position = 'relative';
-        cell.appendChild(chip);
-      }
-      const text = String(r.score);
-      if (chip.textContent !== text) { chip.textContent = text; chip.style.setProperty('--s', r.score); chip.title = '优化器评分（最佳 = 100）'; }
-    }
-    mountScoreSort(sc, grid);
-  }
+  
 
-  function mountScoreSort(sc, grid) {
-    const filters = document.querySelector('#evt-pick .pc-filters');
-    let btn = filters ? filters.querySelector('#pcopt-sort') : null;
-    if (!sc || !filters) {
-      if (btn) btn.remove();
-      renderScoreGrid(null, grid);
-      if (!sc) state.scoreSort = false;
-      return;
-    }
-    if (!btn) {
-      btn = document.createElement('button');
-      btn.id = 'pcopt-sort';
-      btn.className = 'chip btn small ghost';
-      btn.textContent = '评分 ↓';
-      btn.title = '按优化器评分排序电脑';
-      btn.onclick = e => { e.preventDefault(); state.scoreSort = !state.scoreSort; refreshUi(); };
-      const after = filters.querySelector('#evt-shiny');
-      if (after) after.insertAdjacentElement('afterend', btn); else filters.appendChild(btn);
-    }
-    btn.classList.toggle('on', !!state.scoreSort);
-    renderScoreGrid(state.scoreSort ? sc : null, grid);
-  }
+  
 
   /** The score-sorted PC: one cell per species (the game adds your highest-level copy of a species),
    *  best score first, in a sibling grid while the game's virtual grid is hidden. A click adds that
@@ -24823,53 +23445,9 @@ return makeEngine;
   /** The locked underground rows for the overlay grid: gated on the live picker, one per species, and
    *  never a species the scored rows already show (that copy is addable, so a second cell is noise).
    *  The ctx/save/at arguments are the selftest seam; the grid calls it with none and reads the live state. */
-  function lockedScoreRows(sc, rows, inTeam, ctx = undergroundContext(), save = readSave(), at = Date.now()) {
-    if (!ctx?.theme || 'under:' + ctx.theme.key !== sc.key || !save) return [];
-    const shown = new Set(rows.map(r => r.id));
-    return undergroundLockedRows(save, state.data, ctx.bay, at)
-      .filter(x => !shown.has(x.species.id) && !inTeam.has(String(x.mon.uid)))
-      .slice(0, 60);
-  }
+  
 
-  function renderScoreGrid(sc, grid) {
-    let ov = document.getElementById('pcopt-pc');
-    if (!sc) {
-      if (ov) { ov.remove(); if (grid) grid.style.display = ''; window.dispatchEvent(new Event('resize')); }
-      showPickHint(null);
-      return;
-    }
-    const inTeam = new Set($$('#evt-team .slot').map(el => el.dataset.uid).filter(Boolean));
-    const perSpecies = new Map();
-    for (const r of sc.map.values()) {
-      if (inTeam.has(r.uid)) continue;
-      const cur = perSpecies.get(r.id);
-      if (!cur || r.raw > cur.raw) perSpecies.set(r.id, r);
-    }
-    const rows = [...perSpecies.values()].sort((a, b) => b.raw - a.raw).slice(0, 150);
-    // the game greys the unsendable mons out and pushes them to the end of its list; the overlay would
-    // otherwise drop them, which reads as "they do not exist" instead of "they cannot join"
-    const locked = sc.key.startsWith('under:') ? lockedScoreRows(sc, rows, inTeam) : [];
-    const sig = sc.key + '|' + sc.at + '|' + rows.map(r => r.uid).join(',')
-      + '|' + locked.map(x => x.mon.uid + '~' + x.lock.tag).join(',');
-    if (!ov) {
-      ov = document.createElement('div');
-      ov.id = 'pcopt-pc';
-      ov.className = grid.className;
-      ov.onclick = e => {
-        const lock = e.target.closest('[data-pcopt-lock]');
-        if (lock) { showPickHint(lock.dataset.pcoptLock); return; }
-        const cellEl = e.target.closest('[data-pcopt-add]');
-        if (cellEl) addMonByUid(cellEl.dataset.pcoptAdd).catch(err => logError('add by uid', err));
-      };
-      grid.insertAdjacentElement('afterend', ov);
-    }
-    grid.style.display = 'none';
-    if (ov.dataset.sig === sig) return;
-    ov.dataset.sig = sig;
-    const cells = (rows.length ? rows.map(r => `<div class="pc-cell" data-pcopt-add="${esc(String(r.uid))}" style="position:relative" title="${esc(displayName(r.id))} ${copyLabel(r)}：评分 ${r.score}">${sprOf(r.id, 64)}<span class="lvl">${r.shiny ? '✨' : ''}${r.rank > 0 ? 'R' + r.rank + ' ' : ''}${r.level}</span><span class="pcopt-score" style="--s:${r.score}">${r.score}</span></div>`).join('') : '')
-      + locked.map(x => `<div class="pc-cell evt-lock" data-pcopt-lock="${esc(x.lock.why)}" style="position:relative" title="${esc(displayName(x.species.id))} ${copyLabel(x.mon)}：${esc(x.lock.why)}">${sprOf(x.species.id, 64)}<span class="lvl">${x.mon.shiny ? '✨' : ''}${x.mon.rank > 0 ? 'R' + x.mon.rank + ' ' : ''}${x.mon.level ?? ''}</span><span class="pcopt-lock-tag">${esc(x.lock.tag)}</span></div>`).join('');
-    ov.innerHTML = cells || '<p class="pg-empty">暂无评分</p>';
-  }
+  
 
   /* ------------------------------------------------------------------ *
    * 9c. Move bans: the game's moves drawer, optimised against one legendary
@@ -25068,37 +23646,11 @@ return makeEngine;
   }
 
   /** The picker's current team as ordered uids: the slots on screen, else the save's event team. */
-  function pickerTeamUids(eventKey) {
-    const dom = $$('#evt-team .slot').map(el => el.dataset.uid).filter(Boolean);
-    if (dom.length) return dom;
-    return (readSave()?.eventTeams?.[eventKey] || []).map(String);
-  }
+  
 
   /** Copy a team into one of the game's team templates: open the Team/PC screen (behind the picker),
    *  select the template, drag the team in, then go back to the screen the player was on. */
-  async function applyTeamToTemplate(slot, uids) {
-    if (state.busy || !uids.length) return;
-    state.busy = true; state.errors = []; state.tplMsg = '计算中…'; refreshUi();
-    const prev = document.querySelector('[id^="screen-"].active')?.id?.replace('screen-', '') || null;
-    try {
-      if (!await gotoTeamScreen()) throw new Error('无法进入队伍界面');
-      state.selfClick = true;
-      try { document.querySelector(`#team-sets button[data-set="${slot}"]`)?.click(); }
-      finally { state.selfClick = false; }
-      await sleep(500);
-      const res = await applyTeam(uids.map(uid => ({ mon: { uid } })));
-      if (!res.ok) throw new Error(res.error || '应用失败');
-      const left = (readSave()?.teamSets?.list?.[slot] || []).filter(Boolean);
-      state.tplMsg = `模板 ${slot + 1}：${left.length} 只宝可梦` + (left.length === uids.length ? '' : `（需要 ${uids.length} 只）`);
-      log('info', 'template: applied', { slot, wanted: uids.length, now: left.length });
-    } catch (e) {
-      logError('template: apply', e);
-      state.tplMsg = '错误：' + e.message;
-    }
-    if (prev && prev !== 'team') document.querySelector(`.side-nav [data-screen="${prev}"], #side [data-screen="${prev}"]`)?.click();
-    state.busy = false;
-    refreshUi();
-  }
+  
 
   /** Remove the floating panel and the old quick-optimize rows a previous version left behind. */
   function cleanupLegacy() {
@@ -25415,14 +23967,11 @@ return makeEngine;
   function refreshUi() {
     try {
       cleanupLegacy();
-      reorderLegendChapters();
-      mountTemplates();
-      mountDaycare();
-      mountFarmArena();
-      mountScrollTop();
-      mountDashboard();
-      mountPokeTimer();
-      mountChapter();
+      const active=id=>document.querySelector("#screen-"+id+".active")
+      if(active('map')){reorderLegendChapters();mountDashboard()}
+      if(active('adventure')){mountTemplates();mountFarmArena();mountPokeTimer()}
+      if(active('team')){mountChapter();mountFreeAll()}
+      mountDaycare();mountScrollTop();
       mountFreeAll();
       mountCandyOptimizer();
       mountMoveBans();
@@ -25431,8 +23980,7 @@ return makeEngine;
         state.candy = null;
         state.candyClick = null;
       }
-      if (pickHead()) injectPickerUi().catch(e => logError('picker ui: inject', e));
-      else { state.raidBoss = null; markRecommended(); markScores(); }
+      if(pickHead())injectPickerUi();
     } catch (e) { logError('ui: refresh', e); }
   }
 
@@ -25479,7 +24027,12 @@ return makeEngine;
           state.busy = false;
         }
       }
+
       state.data = data;
+      try{
+        const prev=cacheList(),entry=prev.find(x=>x.k===cacheKey)||{k:cacheKey,n:new Blob([JSON.stringify(data)]).size}
+        store.set(cacheIndex,[entry,...prev.filter(x=>x.k!==cacheKey)]);trimCache(2)
+      }catch{}
       try {
         state.learnAll = buildLearnAll(data);
       } catch (e) {
@@ -25520,104 +24073,7 @@ return makeEngine;
   }
 
   /** Search the chapter's best team by Monte-Carlo simulation of the whole run. */
-  async function searchChapterTeam(save, info, cap, budgetMs, planOverride = null) {
-    const plan = planOverride || chapterPlan(state.data, save);
-    if (!plan.some(p => p.kind === 'battle')) return { error: '本章没有战斗' };
-    const away = awayUids(save);
-    const cands = projectCandidates(state.engine, state.data, save, cap, { branches: false });
-    if (!cands.length) return { error: '电脑中未找到候选宝可梦' };
-    // quick individual ranking to build the search pool
-    const foes = chapterEnemies(state.data, info, save.adv.nodes, save);
-    const scored = scoreCandidates(state.engine, state.data, foes, cands, cap, state.league);
-    const preset = state.preset;
-    // the shared ranking — cap-level analytical score, then the real level, then HP
-    rankCandidates(scored, preset);
-    const pool = diversePool(scored, 26, 6);
-    const evalTeam = async (team, runs) => {
-      const res = simulateChapter(team, plan, cap, runs);
-      await sleep(0);
-      return res;
-    };
-    const key = team => JSON.stringify(team.map(c => c.mon.uid));
-    const score = res => (res.rate * 1e6) + res.avgCleared * 10;
-    const deadline = Date.now() + budgetMs;
-    log('debug', 'search: start', { budgetMs, cands: pool.length, planBattles: plan.filter(p => p.kind === 'battle').length });
-    // seed: greedy by individual score
-    const distinct = team => team.every((c, i) => team.findIndex(x => x.mon.uid === c.mon.uid) === i)
-      && team.every((c, i) => team.findIndex(x => x.species.id === c.species.id) === i);
-    let best = [];
-    for (const c of pool) {
-      if (best.length >= 6) break;
-      if (best.some(x => x.mon.uid === c.mon.uid || x.species.id === c.species.id)) continue;
-      best.push(c);
-    }
-    // Compare teams on the same sample count and keep the four strongest lineups.
-    const coarse = 16;
-    let bestRes = await evalTeam(best, coarse);
-    let evaluated = 1;
-    const tryTeams = new Set([key(best)]);
-    const top = [{team:best,res:bestRes}];
-    const fx=planOverride?null:frFormula(save);
-    let seedTeam=null;
-    if(fx && !fx.error){
-      try{
-        state.progress={pct:.02,label:'公式引擎 · 联盟海选…'};updateProgress();
-        seedTeam=await fx.seed(pool,best);
-        if(seedTeam && distinct(seedTeam) && !tryTeams.has(key(seedTeam))){
-          tryTeams.add(key(seedTeam));
-          const check=await evalTeam(seedTeam,coarse);
-          top.push({team:seedTeam,res:check});evaluated++;
-          if(score(check)>score(bestRes)){best=seedTeam;bestRes=check;}
-        }
-      }catch(e){log('warn','formula: seed',String(e));seedTeam=null;}
-    }
-    while (Date.now() < deadline) {
-      let improved = false;
-      for (let slot = 0; slot < best.length && Date.now() < deadline; slot++) {
-        for (const cand of pool) {
-          if (Date.now() >= deadline) break;
-          if (best.some(x => x.mon.uid === cand.mon.uid)) continue;
-          const trial = best.slice();
-          trial[slot] = cand;
-          if (!distinct(trial)) continue;
-          const sig = key(trial);
-          if (tryTeams.has(sig)) continue;
-          tryTeams.add(sig);
-          const res = await evalTeam(trial, coarse);
-          top.push({team:trial,res});
-          top.sort((a,b)=>score(b.res)-score(a.res));
-          if (top.length>4) top.pop();
-          evaluated++;
-          if (score(res) > score(bestRes) + 1e-9) { best = trial; bestRes = res; improved = true; }
-          state.progress = { pct: Math.min(.98, (Date.now() - (deadline - budgetMs)) / budgetMs), label: `正在模拟 ${evaluated} 支队伍…` };
-          updateProgress();
-        }
-      }
-      if (!improved) break;
-    }
-    // final: the top few by re-evaluation with more runs
-    const finalRounds = Math.max(30, Math.floor((budgetMs / 2) / 40));
-    let winner = best, winnerRes = null;
-    for (const {team:t} of top) {
-      if (winnerRes && Date.now() > deadline + budgetMs / 3) break;
-      const res = await evalTeam(t, finalRounds);
-      evaluated++;
-      if (!winnerRes || score(res) > score(winnerRes)) { winner = t; winnerRes = res; }
-      state.progress = { pct: Math.min(.99, .8 + .2 * evaluated / (top.length + 1)), label: '最终校验…' };
-      updateProgress();
-    }
-    log('debug', 'search: done', { evaluated, ms: Date.now() - (deadline - budgetMs), rate: winnerRes.rate, cleared: winnerRes.avgCleared });
-    let formula=null;
-    if(fx){
-      try{
-        const current=(save.team||[]).map(uid=>cands.find(c=>c.mon.uid===uid)).filter(Boolean);
-        const full=current.length&&current.length===save.team.length?current:null;
-        formula=fx.error?fx:fx.report(winner,full);
-        if(full&&!fx.error)formula.liveRate=key(full)===key(winner)?winnerRes.rate:simulateChapter(full,plan,cap,finalRounds).rate;
-      }catch(e){formula={error:true};log('warn','formula: report',String(e));}
-    }
-    return { team: winner, res: winnerRes, plan, evaluated,formula };
-  }
+  
 
   /** the six mons of one team template, as optimizer-shaped candidates. Built straight out of
    *  save.mons on purpose: projectCandidates() drops away / region-barred mons, which is the right filter
@@ -25725,7 +24181,7 @@ return makeEngine;
           rate: fullSim.rate, runs: fullSim.runs, attempts: fullSim.attempts,
           expBattles: fullSim.expBattles, avgBattles: fullSim.avgBattles,
         } : null,
-        safe: safeLevel, plan, formula:frTemplateFormula(save,built.cands),
+        safe: safeLevel, plan, formula:await frTemplateFormula(save,built.cands),
         // what the panel prints as its mode marker, who was left out and why, and the exact lineup
         // these numbers came from (the rows re-read the template live, so drift has to be detectable)
         source: { kind: 'template', slot, dropped: built.dropped, size: built.cands.length,
@@ -25745,85 +24201,7 @@ return makeEngine;
     refreshUi();
   }
 
-  async function runOptimizer() {
-    startRun();
-    log('info', 'optimizer: start', { preset: state.preset });
-    try {
-      await ensureData();
-      if (!state.data) { state.busy = false; refreshUi(); return; }
-      const save = requireSave();
-      if (!save) return;
-      const info = chapterInfo(state.data, save.adv.chapter, save);
-      if (!info) { state.errors = ['未找到章节']; state.busy = false; refreshUi(); return; }
-      state.events = info;
-      const league = storyLeague(state.data,save);
-      state.league = league.length > 0;
-      state.leagueInfo = leagueInfoOf(state.data, league);
-      const started = Date.now();
-      const out = await searchChapterTeam(save, info, info.cap, 15000);
-      state.progress = null;
-      if (out.error) { state.errors = [out.error]; state.busy = false; refreshUi(); return; }
-      state.team = out.team;
-      // the second caliber — same team, same plan, started at the cap instead of at the
-      // current levels. Skipped when the team is already capped (it would only re-roll the same number).
-      // label the tail and let the bar paint first (it was cleared above).
-      state.progress = { pct: .9, label: '满级口径…' }; updateProgress();
-      await sleep(0);
-      const fullSim = out.team.some(t => t.mon.level < info.cap)
-        ? simulateChapterAtCap(out.team, out.plan, info.cap, Math.max(out.res.runs, CAP_SIM_RUNS))
-        : null;
-      // and the level where that same lineup stops needing luck. Only worth the ~6 probes
-      // when the capped team is not already there; a capped lineup answers with its own level.
-      // the probes yield between them so the tail of the run paints progress instead of sticking.
-      const safeLevel = fullSim
-        ? (fullSim.rate >= SAFE_RATE
-            ? await findSafeLevelAsync(out.team, out.plan, info.cap, undefined, p => {
-                state.progress = { pct: .9 + .1 * Math.min(1, p), label: '稳过线…' }; updateProgress();
-              })
-            : null)
-        : (out.res.rate >= SAFE_RATE ? info.cap : null);
-      state.sim = {
-        formula:out.formula, rate: out.res.rate, avgCleared: out.res.avgCleared, battles: out.res.totalBattles,
-        wipeAt: out.res.wipeAt, ms: Date.now() - started, evaluated: out.evaluated,
-        // the bottleneck view reads these; the search loop itself is untouched
-        perBattle: out.res.perBattle, segments: out.res.segments,
-        attempts: out.res.attempts, expBattles: out.res.expBattles, avgBattles: out.res.avgBattles,
-        runs: out.res.runs,
-        // the two levels the panel must not blur — scoring cap vs simulated reality
-        cap: info.cap, levels: out.team.map(t => t.mon.level),
-        full: fullSim ? {
-          rate: fullSim.rate, runs: fullSim.runs, attempts: fullSim.attempts,
-          expBattles: fullSim.expBattles, avgBattles: fullSim.avgBattles,
-        } : null,
-        safe: safeLevel,
-        plan: out.plan,
-      };
-      log('info', 'optimizer: done', {
-        chapter: info.index, name: info.name, cap: info.cap, league: state.league,
-        winRate: +(out.res.rate * 100).toFixed(1) + '%', cleared: out.res.avgCleared,
-        // the second caliber in the log too (null = team already capped)
-        winRateAtCap: state.sim.full ? +(state.sim.full.rate * 100).toFixed(1) + '%' : null,
-        capRuns: state.sim.full && state.sim.full.runs,
-        // the safe level (null = never safe inside the chapter)
-        safeLevel: state.sim.safe,
-        of: out.res.totalBattles, evaluated: out.evaluated, ms: state.sim.ms,
-        // the full per-node table lives here (the panel only shows the top risks)
-        runs: out.res.runs, attempts: out.res.attempts && +out.res.attempts.toFixed(2),
-        avgBattles: +out.res.avgBattles.toFixed(2), expBattles: out.res.expBattles && Math.round(out.res.expBattles),
-        bottleneck: (out.res.perBattle || []).filter(r => r.reached >= 5 && r.rate != null)
-          .sort((a, b) => a.rate - b.rate).slice(0, 5)
-          .map(r => `#${r.index + 1} ${r.name} ${Math.round(r.rate * 100)}%(n=${r.reached})`),
-        perBattle: out.res.perBattle,
-        team: state.team.map(t => displayName(t.species.id)),
-      });
-    } catch (e) {
-      logError('optimizer: failed', e);
-      state.errors = ['优化器错误：' + e.message];
-    }
-    state.progress = null;
-    state.busy = false;
-    refreshUi();
-  }
+  
 
   /** Compare the game learnset with the canonical PokéAPI one (the game is freer). */
   async function compareWithPokeApi(uid, info) {
@@ -25850,420 +24228,16 @@ return makeEngine;
   }
 
   /** The underground team picker: the theme's guards, built with the chapter greedy. */
-  async function runUndergroundOptimizer() {
-    startRun();
-    log('info', 'underground optimizer: start');
-    try {
-      await ensureData();
-      const ctx = undergroundContext();
-      if (!ctx) { state.errors = ['无法识别地下世界选择器']; state.busy = false; refreshUi(); return; }
-      const save = requireSave();
-      if (!save) return;
-      const foes = undergroundFoes(ctx.theme, state.data, save);
-      if (!foes.length) { state.errors = ['该主题没有守卫宝可梦']; state.busy = false; refreshUi(); return; }
-      const cap = state.data.cfg.MAX_LEVEL;
-      const enemies = foes.map(e => {
-        const types = state.data.species[e.id]?.types || [];
-        const proj = { id: e.id, level: e.level, types, ...(e.statMult ? { statMult: e.statMult } : {}) };
-        return { ...e, proj, types, hp: state.engine.maxHp(proj) };
-      });
-      // the game's own gate for this screen: can(mon,'region','sinnoh') (not the story-road rule)
-      // plus the two E() locks, and the stashed team stays eligible because those mons never leave
-      // $.mons - the link only stashes the team LIST
-      const blocked = undergroundBlocked(save);
-      const cands = projectCandidates(state.engine, state.data, save, cap,
-        { branches: false, region: UNDERGROUND_REGION, linkStash: false })
-        .filter(c => !blocked.has(c.mon.uid))
-        .map(c => ({ ...c, hpCur: c.hp }));
-      const scored = scoreCandidates(state.engine, state.data, foes, cands, cap, true);
-      state.ugTeam = pickVsFoes(scored, enemies, state.engine, state.data, state.preset, ctx.size);
-      state.ugTeamKey = ctx.theme.key;
-      setScores('under:' + ctx.theme.key, scored.map(c => ({
-        uid: c.mon.uid, id: c.species.id, level: c.mon.level, shiny: !!c.mon.shiny, rank: c.mon.rank || 0, raw: scoreFor(c, state.preset),
-      })));
-      if (!state.ugTeam.length) state.errors = [cands.length
-        ? '同侧候选里没能撑过该主题的 100 级队伍（可用 ' + cands.length + ' 只）'
-        : '没有可派往地下通道的 100 级候选（须与神奥同侧，且今天未派出、不在糖果工厂里）'];
-      log('info', 'underground optimizer: done', {
-        theme: ctx.theme.name, guards: foes.length, gate: UNDERGROUND_REGION,
-        link: save.link ? save.link.side + '→' + save.link.to : 'none',
-        pool: cands.length, busy: blocked.size,
-        sides: [...new Set(cands.map(c => regAlias(c.mon.reg)))].sort().join(','),
-        team: state.ugTeam.map(t => displayName(t.species.id)),
-      });
-    } catch (e) {
-      logError('underground optimizer: failed', e);
-      state.errors = ['地下世界优化器错误：' + e.message];
-    }
-    state.busy = false;
-    refreshUi();
-  }
+  
 
   /** The underground picker: the theme's guards and my team for them. */
-  function mountUndergroundBox(ctx) {
-    const save = readSave();
-    const foes = state.data ? undergroundFoes(ctx.theme, state.data, save) : [];
-    const team = state.ugTeamKey === ctx.theme.key ? state.ugTeam : null;
-    const m = cardSize();
-    const rows = team && team.length ? pickCards(team, ctx.eventKey, 'under:' + ctx.theme.key) : '';
-    // the same side note the pool uses: which region the link points at, and which side we are on
-    const linkNote = save?.link ? `（连接 ${esc(capText(save.link.to))}：${save.link.side === 'to' ? '身在该侧，神奥侧才可派' : '已返回，神奥侧可派'}）` : '';
-    const html = `
-      <div class="rp-side"><h4>优化器${state.busy ? '<span class="rt-n">计算中…</span>' : ''}</h4>
-        ${rows || '<div class="pcopt-mut">运行优化器以获得队伍</div>'}
-        <div class="pcopt-mut">${esc(zhUgTheme(ctx.theme))}（${esc(zhTypes(ctx.theme.types))}）· ${foes.length} 只守卫（属性 ×${state.data?.cfg?.UNDERGROUND?.GUARD_MULT ?? 2}）· Lv. ${state.data?.cfg?.MAX_LEVEL ?? 100} · ${ctx.size} 只队伍 · 与神奥同侧${linkNote}</div>
-        ${errLine()}
-      </div>`;
-    const sig = JSON.stringify([ctx.theme.key, state.busy, team && team.map(t => t.mon.uid).join(','),
-      [...teamUidsNow(ctx.eventKey)].join(','), state.scores?.key === 'under:' + ctx.theme.key ? state.scores.at : null, state.errors]);
-    mountBlock(pickerHost(ctx.size), 'underground', sig, html, bindCards, { after: '.rp-side' });
-  }
+  
 
-  // Fr3 1.0 • post-game party planner. Effective ranks / full fight sampling
-  // adapted from local's PC9X effRankOf and zoneRun (MIT), using the existing
-  // isolated formula engine. No tune hooks, save patches or global overrides.
-  const tiers=['普通','精英 I','精英 II','精英 III','精英 IV','精英 V','异色试炼'];
-  const tastes={atk:'辣',def:'酸',spa:'涩',spd:'苦',spe:'甜'};
-  const guideRoot='https://eeeeeeeedison.github.io/pokecatch-online-guide/guide/';
-  const fmtPct=x=>+(100*x).toFixed(1)+'%';
+
   const effRankOf=(r,t,cfg=state.data.cfg)=>{
     const n=Math.max(0,Math.min(cfg.UNDERGROUND?.RANK_MAX??5,Math.floor(+r||0))),k=Math.min(5,t);
     return k>0&&n>k?k+(n-k)*(cfg.ELITE?.OVER??.1):n;
   };
-  let raidView=null,selected='',raidStatus='',guideMessage='',mode='steady',raidSeq=0;
-  const scopeKey=(s,key)=>'fr3.raid.'+JSON.stringify([s?.trainer?.id,s?.trainer?.since,key]);
-  const getGuide=(s,k)=>store.get(scopeKey(s,k)+'.guide',[]);
-  const nameOf=id=>displayName(Number(id));
-  function parseGuide(text,d=state.data){
-    const names=new Map();
-    for(const id of Object.keys(d.species)){
-      const label=nameOf(id);
-      if(label&&!label.startsWith('#'))names.set(label,Number(id));
-    }
-    const parts=[...names.keys()].sort((a,b)=>b.length-a.length).map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
-    const re=new RegExp('#[0-9]{1,6}|'+parts.join('|'),'gu');
-    const out=[];
-    for(const raw of text.trim().split(/\n\s*\n/)){
-      const row=[];
-      for(const m of raw.matchAll(re)){
-        const id=m[0][0]==='#'?Number(m[0].slice(1)):names.get(m[0]);
-        if(!d.species[id]||row.includes(id))continue;
-        row.push(id);
-      }
-      if(row.length>6)throw Error('每套最多 6 种。多套阵容请用空行分隔，去掉标题和首领名。');
-      if(row.length)out.push(row);
-    }
-    if(!out.length||out.length>5)throw Error('请粘贴 1–5 套中文精灵名或 #编号，阵容之间空一行。');
-    return out;
-  }
-  function family(c,d){
-    const f=d.formSingles||{},id=c.species.id,b=f.of?.[id]??id;
-    if(d.forms?.[id]?.mega||c.species.mega)return "mega";
-    return f.bases?.[b]?'base'+b:'id'+id;
-  }
-  function eligibleTeam(team,t,d){
-    return team.length>0&&team.length<=6&&new Set(team.map(x=>x.mon.uid)).size===team.length&&
-      new Set(team.map(x=>family(x,d))).size===team.length&&
-      !team.some((a,i)=>team.slice(0,i).some(b=>gameTeamApart(d.cfg,a.mon,b.mon)))&&
-      (!t||team.filter(x=>legendSp(x.species)).length<=(d.cfg.ELITE?.LEGENDS??1));
-  }
-  function teamPrint(team,s,d){
-    return JSON.stringify(team.map(({mon:m})=>[m.uid,m.id,m.level,m.rank,m.shiny,m.taste,m.ban,m.hpMult,m.statMult,m.shiny?shinyBonusOf(d,s,m):0]));
-  }
-  function reportKey(view,row){
-    let h=2166136261;
-    for(const c of row.print)h=Math.imul(h^c.charCodeAt(0),16777619);
-    return view.scope+'.log.'+(h>>>0);
-  }
-  function resultLog(view,row){return store.get(reportKey(view,row),[])}
-  function training(m,s,t,d){
-    const rk=effRankOf(m.rank,t,d.cfg),diff=Object.entries(tastes).map(([k,n])=>{
-      const x=gameTasteMult(d.cfg,m.taste,k)-1;
-      return Math.abs(x)<.00001?'':n+(x>0?'+':'')+fmtPct(x);
-    }).filter(Boolean);
-    return ['Lv.'+m.level,'R'+(m.rank||0)+(rk!==(m.rank||0)?'→'+(+rk.toFixed(2)):''),
-      m.shiny?'闪+'+fmtPct(shinyBonusOf(d,s,m)):'普色',diff.join(' ')||'无口味修正',
-      m.ban?.length?'禁招 '+m.ban.length:''].filter(Boolean).join(' · ');
-  }
-  function summary(row){
-    return row.label+' · 模拟 '+row.wins+'/'+row.n+' 胜 · '+(row.wins?'胜局 '+row.turns.toFixed(1)+' 回合':'平均削血 '+fmtPct(row.damage));
-  }
-  function selectBoss(id,t){
-    const k=id+':'+t;
-    if(selected!==k){selected=k;raidStatus='';guideMessage='';raidView=null;raidSeq++}
-  }
-  function compareRows(a,b){
-    if(!a.wins&&!b.wins)return b.damage-a.damage;
-    if(!a.wins||!b.wins)return b.wins-a.wins;
-    if(mode==='fast')return a.cost-b.cost||b.rate-a.rate;
-    if(mode==='guide'&&a.match!==b.match)return b.match-a.match;
-    return b.rate-a.rate||b.left-a.left||a.turns-b.turns;
-  }
-  async function recommend(zone,t,s,fromPicker=false){
-    selectBoss(zone.id,t);
-    const seq=++raidSeq,d=state.data,eng=state.engine,key=selected,scope=scopeKey(s,key);
-    raidStatus='核对参战资格与练度…';raidView=null;
-    const guides=getGuide(s,key);
-    const candidates=projectCandidates(eng,d,s,d.cfg.MAX_LEVEL,{branches:false,realLevel:true,anyRegion:true}).filter(c=>gameCanJoinZone(s,c.mon,zone.region,d));
-    if(!candidates.length)throw Error('没有可上场的精灵。请检查本区联机限制、等级和外派。');
-    const pool=candidates.map(c=>{
-      const proj={...c.proj,status:null,rank:0,statMult:(c.mon.statMult||1)*Math.pow(d.cfg.RANK_STAT||1.15,effRankOf(c.mon.rank,t)),level:Math.min(c.mon.level,t?d.cfg.MAX_LEVEL:zone.level||100)};
-      const hp=eng.maxHp(proj);return {...c,proj,hp,hpCur:hp};
-    });
-    const sb=legendBoss(zone,t,pool.slice(0,6),eng,d);
-    if(!sb)throw Error('缺少首领数据');
-    const part=new Map(pool.map(c=>[c,legendParts(c,sb,t,eng,d)]));
-    const value=c=>part.get(c).value+part.get(c).dot;
-    pool.sort((a,b)=>value(b)-value(a));
-    const roster=new Map(pool.map(c=>[String(c.mon.uid),c]));
-    const fromIds=ids=>(ids||[]).map(x=>roster.get(String(x))).filter(Boolean);
-    const fill=(list,rest=pool)=>{
-      const picks=[];
-      for(const c of [...list,...rest]){
-        if(c&&eligibleTeam([...picks,c],t,d))picks.push(c);
-        if(picks.length===6)break;
-      }
-      return picks;
-    };
-    const initial=fill(pickLegendTeam(pool,zone,t,eng,d));
-    if(!initial.length)throw Error('缺少符合传说数量限制的队员');
-    const e=createFormulaCore({...formulaExtras,CONFIG:d.cfg,POKEDEX:Object.values(d.species),MOVES:d.moves,
-      TYPE_CHART:d.chart,EVOLUTIONS:d.evo,CHAPTERS:d.chapters,REGIONS:d.regions,LEAGUE_TEAMS:d.leagueTeams});
-    const elite=Math.min(5,t),weather=d.cfg.WEATHER?.TYPES?.[zone.weather]?.damage||null;
-    const seed=zone.id*101+t*739;
-    function sample(team,n,offset){
-      const boss=legendBoss(zone,t,team,eng,d),opt={elite,zone:true,wx:weather,shiny:t===6,rank:elite,
-        hp:boss.hp/(boss.maxHp*(1+(d.cfg.ENEMY_HP_PER_ALLY??.7)*(d.cfg.TEAM_SIZE-1))),
-        counter:zone.counter,burst:zone.burst,power:boss.powerKnob,dmg:d.cfg.ENEMY_DAMAGE?.static??1};
-      let wins=0,left=0,turns=0,total=0,damage=0;
-      const inputs=team.map(({mon:m})=>({...m,status:null,zone:true,rank:effRankOf(m.rank,t),
-        shinyBonus:m.shiny?shinyBonusOf(d,s,m):0,levelCap:t?d.cfg.MAX_LEVEL:zone.level||100}));
-      const old=formulaRandom;
-      try{
-        for(let i=0;i<n;i++){
-          formulaRandom=mulberry32(seed+Math.imul(offset+i+1,0x9e3779b1));
-          const allies=inputs.map(m=>e.unit(m)),b=e.bossUnit(zone.id,opt.elite?100:boss.level,opt),stats={rounds:0};
-          const ok=e.bossFight(allies,b,opt,stats);
-          if(!Number.isFinite(b.hp)||!b.max||allies.some(a=>!Number.isFinite(a.hp)||!a.max))throw Error('战斗数据异常，已暂停推荐');
-          total+=stats.rounds;
-          damage+=clamp(1-b.hp/b.max,0,1);
-          if(ok){wins++;turns+=stats.rounds;left+=allies.reduce((v,a)=>v+Math.max(0,a.hp/a.max),0)/team.length}
-        }
-      }finally{formulaRandom=old}
-      return {n,wins,rate:wins/n,turns:turns/(wins||1),cost:wins?total/wins:Infinity,left:left/(wins||1),damage:damage/n};
-    }
-    const rows=[],seen=new Map();
-    function add(team,label,keep=false){
-      if(!eligibleTeam(team,t,d))return;
-      const hash=JSON.stringify(team.map(c=>c.mon.uid));
-      if(seen.has(hash)){
-        const r=seen.get(hash);
-        if(keep&&!r.label.includes(label)){r.keep=true;r.label+=' / '+label}
-        return;
-      }
-      const match=Math.max(0,...guides.map(ids=>team.filter(c=>ids.includes(c.mon.id)).length));
-      const row={team,label,keep,match,...sample(team,10,0)};
-      rows.push(row);seen.set(hash,row);
-    }
-    add(initial,'均衡');
-    const live=fromIds(s.eventTeams?.['zone:'+zone.id]);
-    if(live.length===initial.length)add(live,'原副本队',true);
-    for(const [i,ids] of guides.entries()){
-      const team=fill(ids.map(id=>pool.find(c=>c.mon.id===id)));
-      if(team.some(c=>ids.includes(c.mon.id)))add(team,'攻略 '+(i+1)+' 适配',true);
-    }
-    for(const [name,score] of [['速攻',x=>x.dps],['续航',x=>x.dps*Math.sqrt(x.alive)],['异常',x=>x.dot+Math.max(0,...Object.values(x.land))*100]]){
-      const sorted=pool.slice().sort((a,b)=>score(part.get(b))-score(part.get(a)));
-      add(fill(sorted.slice(0,2)),name);
-    }
-    if(t)add(fill(fromIds(gameLegendTeam({zone,tier:t},s).map(c=>c.mon.uid))),'游戏评分');
-    function check(){
-      if(seq!==raidSeq||scopeKey(readSave(),key)!==scope)throw Error('目标或训练家已变化，请重算');
-      if(fromPicker){const ctx=pickerContext();if(!ctx||ctx.zone.id!==zone.id||ctx.tier!==t)throw Error('选队窗口已变化，请重算')}
-    }
-    const alternatives=[...new Set([...pool.slice(0,12),...pool.slice().sort((a,b)=>part.get(b).dot-part.get(a).dot).slice(0,4)])];
-    for(let i=0;i<initial.length;i++){
-      check();raidStatus='逐位换人复核 '+(i+1)+' / '+initial.length;renderHub();
-      const base=rows.slice().sort(compareRows)[0].team;
-      for(const c of alternatives){
-        if(base.some(x=>x.mon.uid===c.mon.uid))continue;
-        const swap=base.slice();swap[i]=c;add(swap,'换位优化');
-      }
-      await sleep(0);
-    }
-    const finalists=rows.sort(compareRows).filter((r,i)=>i<4||r.keep);
-    for(const [i,r] of finalists.entries()){
-      check();raidStatus='独立复测 '+(i+1)+' / '+finalists.length;renderHub();
-      Object.assign(r,sample(r.team,100,1000),{print:teamPrint(r.team,s,d)});
-      await sleep(0);
-    }
-    check();
-    finalists.sort(compareRows);
-    const top=finalists[0];
-    state.legTeam=top.team;state.legTeamKey=key;state.legOdds=null;
-    setScores('legend:'+key,pool.map(c=>({uid:c.mon.uid,id:c.mon.id,level:c.mon.level,shiny:!!c.mon.shiny,rank:c.mon.rank||0,raw:value(c)})));
-    raidView={key,scope,rows:finalists,tried:rows.length,zone,t,s};
-    raidStatus='已筛选 '+rows.length+' 队 · 各复测 100 场';
-    renderHub();return raidView;
-  }
-  function stale(view,s,row){
-    if(!s||scopeKey(s,view.key)!==view.scope)return true;
-    const away=awayUids(s),now=[];
-    for(const c of row.team){
-      const m=monByUid(s,c.mon.uid);
-      if(!m||away.has(m.uid)||!gameCanJoinZone(s,m,view.zone.region,state.data))return true;
-      now.push({mon:m});
-    }
-    return teamPrint(now,s,state.data)!==row.print;
-  }
-  function renderHub(){
-    const host=hub.home;
-    if(!host)return;
-    const s=readSave(),d=state.data;
-    if(!host.querySelector('[data-mode]')){
-      host.innerHTML=`<style>
-        #panel-tab-fr3 .panel-body{overflow:auto;display:block}
-        #fr3-home{font-size:13px;line-height:1.6;color:var(--text,#e8edf7);text-align:left}
-        #fr3-home :is(button,select,textarea){font:inherit;border:1px solid #425372;background:#1c2942;color:#e1edff;border-radius:8px;padding:5px 9px;max-width:100%}
-        #fr3-home button{cursor:pointer}#fr3-home button:hover{border-color:#8fcfff}
-        #fr3-home button:disabled{opacity:.52;cursor:default}
-        #fr3-home .fr-primary{background:#8ce5cc;color:#102a32;font-weight:700}
-        #fr3-home :is(.fr-row,.fr-links){display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0}
-        #fr3-home .fr-links a{color:#98cbff;text-decoration:underline;text-underline-offset:3px}
-        #fr3-home .fr-card{border:1px solid #374865;border-radius:11px;padding:10px;background:#162238;margin:8px 0;color:#edf3ff}
-        #fr3-home .fr-card:first-child{border-color:#6cd2bb}
-        #fr3-home .fr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(194px,100%),1fr));gap:5px;margin:8px 0}
-        #fr3-home .fr-unit{background:#202f49;padding:6px;border-radius:7px}
-        #fr3-home small{display:block;font-size:12px;color:#b8c8df;overflow-wrap:anywhere}
-        #fr3-home strong{color:#8ce5cc}#fr3-home summary{cursor:pointer}
-        #fr3-home textarea{width:100%;box-sizing:border-box;min-height:60px;resize:vertical}
-        #fr3-home [data-notice]{color:#ffd386;overflow-wrap:anywhere}
-      </style>
-      <div class="fr-row"><b>副本配队</b><button data-current>同步选队窗口</button><button data-chapter>队伍与联盟 ↗</button><button data-dex>缺图</button><button data-stop>停止猎捕与区域循环</button></div>
-      <div class="fr-row"><select data-zone aria-label="首领"></select><select data-tier aria-label="难度">${tiers.map((t,n)=>'<option value="'+n+'">'+t+'</option>').join('')}</select>
-      <select data-mode aria-label="选队策略"><option value="steady">模拟通关优先</option><option value="fast">刷取回合优先</option><option value="guide">攻略成员优先</option></select>
-      <button data-run class="fr-primary">推荐阵容</button></div>
-      <div class="fr-links"><a data-link target="_blank" rel="noopener noreferrer">精英攻略 ↗</a>
-      <a href="${guideRoot}legendary-route" target="_blank" rel="noopener noreferrer">神兽路线 ↗</a>
-      <a href="${guideRoot}bloc-boss" target="_blank" rel="noopener noreferrer">方块首领 ↗</a>
-      <a href="https://www.pokecatch-shushu.xyz/" target="_blank" rel="noopener noreferrer">鼠鼠攻略 ↗</a></div>
-      <details data-guide><summary>攻略阵容对照 · 按首领及阶级保存</summary>
-      <small>从攻略复制队员中文名或 #编号，例如「超甲狂犀 隆隆岩 #248」。每队最多六种，多队空行分隔。不粘贴首领名、存档或整页。仅提取成员，阶级、闪光及口味以你持有的个体为准。</small>
-      <textarea maxlength="4000" aria-label="攻略队员"></textarea><div class="fr-row"><button data-save>识别并保存</button><button data-clear>清空本档攻略</button></div></details>
-      <div data-match></div><div data-notice role="status"></div><div data-results></div>
-      <small>海选每队 10 场，入围队用另一批相同起始种子各跑 100 场。速刷按含失败的总回合 ÷ 胜场排序。只模拟首领战，不含入场、投球及动画。手记按个体与练度独立保存，不参与虚构胜率。</small>`;
-      const el=k=>host.querySelector('[data-'+k+']');
-      el('stop').onclick=()=>{hub.stopDex?.();for(const r of [state.poke,state.loop,state.hunt])if(r?.running)r.stop('已手动停止');renderHub()};
-      el('dex').onclick=()=>hub.to('tab-dexhunt');
-      el('chapter').onclick=async()=>{hub.close();if(await gotoTeamScreen())document.querySelector('[data-pcopt="chapter"]')?.scrollIntoView({block:'center'})};
-      el('current').onclick=()=>{const ctx=pickerContext();if(ctx)selectBoss(ctx.zone.id,ctx.tier);guideMessage=ctx?'已同步目标':'请先打开游戏里的神兽或精英选队窗口';renderHub()};
-      el('zone').onchange=el('tier').onchange=()=>{selectBoss(+el('zone').value,+el('tier').value);renderHub()};
-      el('mode').onchange=()=>{mode=el('mode').value;raidView=null;raidStatus='策略已改变，请重新推荐';renderHub()};
-      el('save').onclick=el('clear').onclick=ev=>{
-        try{
-          const ids=ev.currentTarget===el('clear')?[]:parseGuide(host.querySelector('textarea').value);
-          const k=scopeKey(readSave(),selected)+'.guide';
-          store.set(k,ids);
-          if(JSON.stringify(store.get(k,null))!==JSON.stringify(ids))throw Error('保存失败，请检查浏览器存储空间');
-          raidView=null;raidStatus='';guideMessage=ids.length?'请核对识别结果，再点推荐阵容':'已清空';
-          host.querySelector('textarea').value='';
-        }catch(e){guideMessage=e.message}
-        renderHub();
-      };
-      el('run').onclick=async()=>{
-        if(state.busy)return;
-        const z=state.legends.zones.find(x=>+x.id===+el('zone').value);
-        if(!z)return;
-        state.busy=true;guideMessage='';renderHub();
-        try{await recommend(z,+el('tier').value,readSave())}
-        catch(e){raidStatus=e.message}
-        finally{state.busy=false;refreshUi();renderHub()}
-      };
-      el('results').onclick=async ev=>{
-        const btn=ev.target.closest('button[data-row]'),view=raidView;
-        if(!btn||!view||state.busy)return;
-        const row=view.rows[+btn.dataset.row],action=btn.dataset.action;
-        if(!row||stale(view,readSave(),row)){raidStatus='队员已变化，请重算';renderHub();return}
-        if(action==='apply'){
-          const ctx=pickerContext();
-          if(!ctx||ctx.zone.id+':'+ctx.tier!==view.key){raidStatus='请先打开相同首领和难度的选队窗口';renderHub();return}
-          if(hub.busyRoute()||hub.dexBusy?.()){raidStatus='请先停止猎捕与区域循环';renderHub();return}
-          if(!confirm('将这支队伍应用到当前副本选队窗口？'))return;
-          hub.close();
-          try{await applyTeamFromPanel(row.team,true)}
-          catch(e){state.busy=false;raidStatus=e.message;renderHub()}
-          return;
-        }
-        const log=resultLog(view,row);
-        if(action==='undo')log.pop();else log.push(action==='win'?1:0);
-        store.set(reportKey(view,row),log.slice(-100));renderHub();
-      };
-    }
-    const el=k=>host.querySelector('[data-'+k+']');
-    const ready=!!(s?.adv&&state.engine&&d&&state.legends?.zones?.length);
-    const note=text=>{if(el('notice').textContent!==text)el('notice').textContent=text};
-    for(const k of ['current','run','tier','zone','mode','save','clear'])el(k).disabled=!ready||state.busy;
-    if(!ready){note(state.errors.join(' · ')||'等待游戏数据和训练家存档…');el('results').replaceChildren();el('match').replaceChildren();return}
-    const zones=state.legends.zones;
-    if(!selected){const ctx=pickerContext();selectBoss(ctx?.zone.id??zones[0].id,ctx?.tier??0)}
-    const [id,t]=selected.split(':').map(Number),zone=zones.find(z=>+z.id===id);
-    if(!zone){note('该首领请在游戏选队页使用专用推荐。');return}
-    if(!el('zone').options.length)el('zone').innerHTML=zones.map(z=>'<option value="'+Number(z.id)+'">#'+Number(z.id)+' '+esc(nameOf(z.id))+'</option>').join('');
-    el('zone').value=id;el('tier').value=t;el('mode').value=mode;
-    const scope=scopeKey(s,selected);
-    if(host.dataset.scope!==scope){host.dataset.scope=scope;host.querySelector('textarea').value=''}
-    el('link').href=guideRoot+'legendary-challenges?boss='+id+'&diff='+t;
-    const guides=getGuide(s,selected);
-    const update=(k,v)=>{if(el(k)._last!==v){el(k)._last=v;el(k).innerHTML=v}};
-    const away=awayUids(s);
-    update('match',guides.map((ids,i)=>'<small>攻略 '+(i+1)+' · '+ids.map(n=>{
-      const have=s.mons.filter(m=>m.id===n),ok=have.some(m=>!away.has(m.uid)&&gameCanJoinZone(s,m,zone.region,d));
-      return esc(nameOf(n))+(ok?' ✓':!have.length?'（缺）':'（暂不可用）')
-    }).join(' / ')+'</small>').join(''));
-    note([guideMessage,raidStatus,mode==='guide'&&!guides.length?'未导入攻略，按模拟通关排序':'',state.errors.join(' · ')].filter(Boolean).join(' · '));
-    const view=raidView;
-    if(!view||view.scope!==scope){update('results','');return}
-    update('results',view.rows.map((r,i)=>{
-      const log=resultLog(view,r),old=stale(view,s,r),lock=old||state.busy?' disabled':'';
-      const button=(a,label)=>'<button data-row="'+i+'" data-action="'+a+'"'+lock+'>'+label+'</button>';
-      const members=r.team.map(c=>'<div class="fr-unit">'+hub.icon(c.mon.id,c.mon.shiny)+'<b>'+esc(nameOf(c.mon.id))+'</b><small>'+esc(training(c.mon,view.s,t,d))+'</small></div>').join('');
-      return '<div class="fr-card"><strong>'+(i===0?(r.wins?'首选':'未模拟通关'):'备选 '+i)+'</strong>　'+esc(summary(r))+
-        '<small>'+(old?'练度或可用性已变化，请重算 · ':'')+(guides.length?'单套攻略最多匹配 '+r.match+' 位 · ':'')+
-        (r.wins?'胜局剩余血量均值 '+fmtPct(r.left)+' · 每胜约 '+r.cost.toFixed(1)+' 回合':'尚无获胜样本')+'</small>'+
-        '<div class="fr-grid">'+members+'</div><div class="fr-row">'+button('apply','应用到副本')+
-        '手记 '+log.reduce((a,b)=>a+b,0)+' 胜 / '+log.length+' 场 '+button('win','胜')+button('loss','负')+(log.length?button('undo','撤销'):'')+'</div></div>'
-    }).join(''));
-  }
-
-  async function runLegendOptimizer() {
-    startRun();
-    log('info', 'legend optimizer: start', { region: state.legRegion, boss: state.legBoss, tier: state.legTier });
-    try {
-      await ensureData();
-      const zone = legendZone();
-      if (!zone) { state.errors = ['未找到首领区域']; state.busy = false; refreshUi(); return; }
-      const save = requireSave();
-      if (!save) return;
-      // every game boss picker only sends max-level mons: keep the same pool
-      await sleep(0);                                   // let "working…" paint before the heavy part
-      await recommend(zone,+state.legTier,save,true);
-    } catch (e) {
-      logError('legend optimizer: failed', e);
-      state.errors = ['神兽优化器错误：' + e.message];
-    }
-    state.busy = false;
-    refreshUi();
-  }
-
-  /** The max-level pool of a legend zone (elite tiers always project at MAX_LEVEL). */
-  function legendCandidates(zone, tier) {
-    const save = readSave();
-    if (!save || !state.engine) return [];
-    const level = tier ? state.data.cfg.MAX_LEVEL : (zone.level ?? state.data.cfg.MAX_LEVEL);
-    return projectCandidates(state.engine, state.data, save, level, { anyRegion: true, branches: false })
-      .filter(c => c.mon.level >= state.data.cfg.MAX_LEVEL)
-      .map(c => ({ ...c, hpCur: c.hp }));
-  }
 
   /** Plan the current mon's candies and show the plan in its popup. */
   async function runCandyPlan(uid) {
@@ -26367,2370 +24341,19 @@ return makeEngine;
     return summary;
   }
 
-  async function applyTeamFromPanel(team, picker = false) {
-    team = team || state.team;
-    if (!team || !team.length) return;
-    state.busy = true; refreshUi();
-    log('info', 'panel: apply team', { mons: team.length, picker });
-    const res = picker ? { ok: true, done: await applyToEventPicker(team) } : await applyTeam(team);
-    state.busy = false;
-    state.waiting = null;
-    if (!res.ok) { log('error', 'panel: apply failed', res.error); state.errors = ['应用失败：' + res.error]; }
-    else if (res.failed) { state.errors = [`应用完成：放入 ${res.done ?? 0} 只，${res.failed} 只未能放入（控制台有明细）`]; log('warn', 'panel: apply partial', res); }
-    else log('info', 'panel: apply done', { placed: res.done ?? 0, picker });
-    refreshUi();
-  }
+  
 
-  /** window.__pcopt.selftest(): the reworked optimizers' invariants, on the live save + synthetic cases. */
-  async function selftest() {
-    const results = [];
-    const check = (name, pass, detail) => {
-      results.push({ name, pass: !!pass, detail });
-      log(pass ? 'info' : 'warn', 'selftest: ' + (pass ? 'ok' : 'FAIL') + ' · ' + name, detail);
-    };
-    const started = Date.now();
-    try {
-      await ensureData();
-      const data = state.data, eng = state.engine;
-      if (!data || !eng) { check('data', false, 'bundle not loaded'); return { ok: false, ms: Date.now() - started, results }; }
-      const save = readSave();
-      if (!save) { check('save', false, 'no save'); return { ok: false, ms: Date.now() - started, results }; }
-      const cap = data.cfg.MAX_LEVEL;
-      const isLegend = c => legendSp(c.species);
-      const onePerSpecies = t => new Set(t.map(c => c.species.id)).size === t.length;
-      const zone = legendZones().find(z => data.species[z.id]) || null;
-      check('legend zone data', !!zone);
-      /* 模拟内核的用例集中放在这里 —— 全部走合成计划，既不读真实存档的战斗，
-       * 也不改任何存档字段，所以游戏换数据版本也不会误报。 */
-      const e4Plan = [{ kind: 'battle', type: 'wild', name: 'E4 route', index: 0, pool: [{ id: 10, w: 3 }, { id: 19, w: 1 }], lv: [5, 5] }];
-      const e4Weak = [{ mon: { uid: 'e4-weak', id: 94, level: 1, xp: 0, shiny: false, reg: 'kanto' } }];
-      // 种子只吃章节结构，所以同队同计划两次模拟必须逐位一致
-      const e4a = simulateChapter(e4Weak, e4Plan, 30, 10);
-      const e4b = simulateChapter(e4Weak, e4Plan, 30, 10);
-      check('可复现：同队同计划两次模拟逐位一致，结构种子对同一计划稳定、对计划改动敏感（不含队伍与口径）',
-        e4a.rate === e4b.rate && e4a.wins === e4b.wins
-        && JSON.stringify(e4a.perBattle) === JSON.stringify(e4b.perBattle)
-        && simPlanSeed(e4Plan) === simPlanSeed([{ ...e4Plan[0] }])
-        && simPlanSeed(e4Plan) !== simPlanSeed([{ ...e4Plan[0], pool: [{ id: 10, w: 1 }, { id: 19, w: 3 }] }])
-        && simPlanSeed(e4Plan) !== simPlanSeed([{ ...e4Plan[0], lv: [6, 6] }]),
-        { 两次胜率: [e4a.rate, e4b.rate], 种子: simPlanSeed(e4Plan) });
-      // 共随机数 —— 第 i 局的世界只由（结构种子, 局号）决定。遭遇抽取函数根本不接队伍参数，
-      // 同一种子位置重放逐位一致（含等级与后续骰子），所以任何两支队伍在同一局面对同一批对手。
-      const e4world = () => simSeedRun(simPlanSeed(e4Plan), 12, 0, () => {
-        const sp = rollBattleFoes(e4Plan[0], data, save, 30);
-        return (sp ? sp.foes.map(f => f.id + '@' + f.level).join('、') : '—') + '|' + rnd().toFixed(9) + rnd().toFixed(9);
-      });
-      const e4w1 = e4world(), e4w2 = e4world();
-      check('共随机数：第 1 局的遭遇与骰子只由（结构种子, 局号）决定，同种子位置重放逐位一致（抽取不接队伍参数）',
-        !!e4w1 && e4w1 !== '—|' && e4w1 === e4w2, { 第1局世界: e4w1 });
-      // 遭遇组合按权重均摊，40 局把 [0,1) 铺满 —— 3:1 的池落在 30±1，且两次扫描的序列逐位相同。
-      // 随机重掷做不到这两条（40 次 p=0.75 的独立掷骰，±1 内只有约 9% 概率，且两次几乎不可能同序列）。
-      const famRoot = (d, id) => { let cur = id, g = 0; while (g++ < 8) { const p = topPrevo(d, cur); if (p == null) break; cur = p; } return cur; };
-      const sweep = () => { const out = []; for (let i = 0; i < 40; i++) simSeedRun(simPlanSeed(e4Plan), 40, i, () => {
-        const sp = rollBattleFoes(e4Plan[0], data, save, 30);
-        out.push(sp && sp.foes[0] ? famRoot(data, sp.foes[0].id) : null);
-      }); return out; };
-      const e4draws = sweep();
-      const e4cnt = e4draws.filter(id => id === 10).length;
-      check('权重均摊：3:1 的两族池铺满 40 局得 30±1（分层量化），且重跑序列逐位一致',
-        e4draws.length === 40 && Math.abs(e4cnt - 30) <= 1
-        && e4draws.filter(id => id === 19).length === 40 - e4cnt
-        && JSON.stringify(e4draws) === JSON.stringify(sweep()),
-        { 绿毛虫系: e4cnt, 小拉达系: 40 - e4cnt, 期望: '30±1', 前8局: e4draws.slice(0, 8).join('') });
-      // 模拟热路径吃 rank / 口味 / statMult，与引擎 statsOf 同值（旧的裸 {id,level} 会算低）
-      const e2Plain = { id: 149, level: 50, owned: true };
-      const e2Boost = { id: 149, level: 50, owned: true, rank: 5, statMult: 1.2, taste: { h: 'atk', up: { atk: (data.cfg.TASTES?.MAX ?? 25) } } };
-      check('模拟吃成长项：simStats/simHp 与 statsOf/maxHp 同值，rank+口味+statMult 的队明显高于裸 {id,level}',
-        simHp(e2Boost) === Math.floor(eng.maxHp(e2Boost)) && simStats(e2Boost).atk === eng.statsOf(e2Boost).atk
-        && simHp(e2Plain) < simHp(e2Boost) && simStats(e2Plain).atk < simStats(e2Boost).atk,
-        { 裸: [simHp(e2Plain), simStats(e2Plain).atk], 成长: [simHp(e2Boost), simStats(e2Boost).atk] });
-      // 经验曲线吃 RANK_XP（与糖果路径同一钳制），升级把整级 HP 增量补给当前血量
-      const e7Base = { id: 16, level: 20, reg: 'kanto' };
-      const e7Rank = { ...e7Base, rank: 3 };
-      const e7Need = xpBe(20) * xpGrowth(20) * (data.cfg.XP_SCALE ?? 3) * (data.cfg.REGION_XP?.kanto ?? 1);
-      // 60 次喂经验保证至少触发一次升级（share 是确定值，不靠运气），再验 HP 的重算口径
-      const e7Mon = { id: 149, level: 10, reg: 'kanto', owned: true, hp: 3 };
-      e7Mon.xp = xpForNext(e7Mon) - 1;
-      for (let g = 0; g < 60 && e7Mon.level === 10; g++) awardXp({ id: 19, level: 10 }, [e7Mon], [e7Mon], 'wild', false, {});
-      check('经验曲线：Fe() 的 RANK_XP 在 floor 内（✦ 越高越费经验，与 candyXpFor 同钳制），升级补给当前 HP 而非回满',
-        xpRankMult(e7Rank) === Math.pow(data.cfg.UNDERGROUND?.RANK_XP ?? 1, 3)
-        && xpForNext(e7Rank) === Math.floor(e7Need * xpRankMult(e7Rank))
-        && xpForNext(e7Base) === Math.floor(e7Need)
-        && Math.sign(xpForNext(e7Rank) - xpForNext(e7Base)) === Math.sign((data.cfg.UNDERGROUND?.RANK_XP ?? 1) - 1)
-        && e7Mon.level > 10 && e7Mon.hp > 3 && e7Mon.hp < simHp(e7Mon),
-        { RANK_XP: data.cfg.UNDERGROUND?.RANK_XP, rank0: xpForNext(e7Base), rank3: xpForNext(e7Rank), 升级后: [e7Mon.level, e7Mon.hp, simHp(e7Mon)] });
-      // 稳过线 = 同一等级全队能 ≥87.5% 一把过的最低级；过不了的墙返回 null
-      const e8Plan = [{ kind: 'battle', type: 'gym', name: 'SampleGym', index: 0, fixed: [{ id: 143, level: 20 }] }];
-      const e8Wall = [{ kind: 'battle', type: 'gym', name: 'SampleWall', index: 0, fixed: [{ id: 143, level: 100 }] }];
-      const e8Lv = findSafeLevel(e4Weak, e8Plan, 30, 20);
-      const e8At = lv => simulateChapter(atLevel(e4Weak, lv), e8Plan, 30, 20).rate;
-      check('稳过线：返回的等级 L 处 ≥87.5% 且低一级不会更高（二分单调）；连满级都过不了时返回 null',
-        e8Lv != null && e8Lv >= 1 && e8Lv <= 30 && e8At(e8Lv) >= SAFE_RATE
-        && (e8Lv === 1 || e8At(e8Lv - 1) <= e8At(e8Lv))
-        && findSafeLevel(e4Weak, e8Wall, 30, SAFE_PROBE_RUNS) === null,
-        { 稳过线: e8Lv, 该级: e8At(e8Lv), 低一级: e8Lv > 1 ? e8At(e8Lv - 1) : null, 阈值: SAFE_RATE });
-      // 分块版只做同一件事 —— 每次探测之间让出一帧，结果必须逐位相同
-      const e8LvAsync = await findSafeLevelAsync(e4Weak, e8Plan, 30, 20);
-      check('稳过线的分块版：findSafeLevelAsync 与同步二分同解（探测顺序与种子不变），过不去的墙同样返回 null',
-        e8LvAsync === e8Lv && (await findSafeLevelAsync(e4Weak, e8Wall, 30, SAFE_PROBE_RUNS)) === null,
-        { 同步: e8Lv, 分块: e8LvAsync });
-      // 模板里的怪绕过筛选直接进模拟，上不了场的成员逐个点名
-      const t1Away = awayUids(save);
-      const t1Uids = (save.mons || []).filter(m => data.species[m.id] && !t1Away.has(m.uid) && canJoinTeam(save, m))
-        .slice(0, 3).map(m => m.uid);
-      const t1Pick = templateCandidates({ ...save, teamSets: { on: 0, list: [['__gone__', ...t1Uids], [], [], [], []] } }, 0);
-      check('模板模拟选人：模板成员直接成队（不过 projectCandidates 的地区/图鉴/在外筛选），放生位与不可上场者按原因点名',
-        t1Pick.cands.length + t1Pick.dropped.length === t1Uids.length + 1
-        && t1Pick.dropped.includes('空位（已放生）')
-        && t1Pick.dropped.every(d => d.includes('（') && d.includes('）'))
-        && t1Pick.cands.every(c => c.mon && c.base && c.proj && c.species && c.hp > 0 && c.proj.level === c.mon.level
-          && t1Uids.includes(c.mon.uid) && !t1Away.has(c.mon.uid)),
-        { 上场: t1Pick.cands.map(c => displayName(c.mon.id) + ' Lv' + c.mon.level), 未上场: t1Pick.dropped });
-      check('elite tier parses both language packs',
-        eliteTier('Elite I vs Zapdos') === 1 && eliteTier('Élite 1 contre Zapdos') === 1 && eliteTier('Équipe contre Zapdos') === 0 &&
-        eliteTier('精英I 对 闪电鸟') === 1 && eliteTier('精英IV 对 水君') === 4 &&
-        [eliteTier('Elite I vs Zapdos'), eliteTier('Élite 1 contre Zapdos'), eliteTier('Équipe contre Zapdos')]);
-      check('the shared picker-header regex reads every "vs" spelling',
-        PICKER_VS_RE.test('Raid vs Clefable') && PICKER_VS_RE.test('Raid vs. Clefable') &&
-        PICKER_VS_RE.test('Élite 1 contre Diancie') && PICKER_VS_RE.test('精英I 对 闪电鸟') &&
-        'Raid vs. Clefable'.match(PICKER_VS_RE)[1] === 'Clefable' && !PICKER_VS_RE.test('Équipe'),
-        ['vs', 'vs.', 'contre', '对']);
-      check('chapter names localize (FR/EN keys) and region-local numbering',
-        zhChapterName('Badge Mine') === '矿山徽章' && zhChapterName('Mine Badge') === '矿山徽章' &&
-        zhChapterName('Badge Roche') === '灰色徽章' && capText('sinnoh') === '神奥' &&
-        chapterLocalNo({ chapters: [{ reg: 'kanto' }, { reg: 'sinnoh' }, { reg: 'sinnoh' }] }, 2) === 2 &&
-        chapterLocalNo({ chapters: [{}, { reg: 'johto' }] }, 0) === 1,
-        [zhChapterName('Badge Mine'), chapterLocalNo({ chapters: [{ reg: 'sinnoh' }, { reg: 'sinnoh' }] }, 1)]);
-      check('dashboard chapter tag appends region and region-local number',
-        chapterRegionTag({ chapters: [{ reg: 'kanto' }, { reg: 'sinnoh' }, { reg: 'sinnoh' }] }, 2) === '(神奥·第2章)' &&
-        chapterRegionTag({ chapters: [{ reg: 'sinnoh' }, { reg: 'sinnoh' }] }, 0) === '(神奥·第1章)' &&
-        chapterRegionTag({ chapters: [{ reg: 'johto' }] }, 0) === '(城都·第1章)' &&
-        chapterRegionTag({ chapters: [] }, 5) === '' && chapterRegionTag(null, 0) === '',
-        [chapterRegionTag({ chapters: [{ reg: 'sinnoh' }, { reg: 'sinnoh' }] }, 1)]);
-      check('form/zone names localize; type-forms match zhTypes (domain accuracy + consistency)',
-        zhFormName('Forme Tonte') === '切割形态' && zhFormName('Forme Totémique') === '灵兽形态' &&
-        zhFormName('Roche') === ZH_TYPES.rock && zhFormName('Roche') === zhTypes(['rock']) &&
-        zhFormName('Combat') === ZH_TYPES.fighting && zhFormName('Poison') === ZH_TYPES.poison &&
-        zhZoneName('Jardin Trophée') === '自豪的后院' && zhZoneName('Route 202') === '202号道路',
-        [zhFormName('Forme Tonte'), zhFormName('Roche'), zhZoneName('Jardin Trophée')]);
-      // v0.6：卡洛斯地区名、地点名与徽章名（游戏 UI 用 'Badge <FR>' 键，冠军类徽章没有前缀键）
-      const badgeKeys = [...new Set(data.chapters.flatMap(c => (c.steps || []).map(s => s.badge).filter(Boolean)))];
-      check('Kalos region, city and badge names localize',
-        capText('kalos') === '卡洛斯' && zhChapterName('Illumis') === '密阿雷市' &&
-        zhChapterName('Palais Chaydeuvre') === '巴尔法姆香殿' && zhChapterName('Badge Coléoptère') === '虫虫徽章' &&
-        zhChapterName('Badge Iceberg') === '冰山徽章' && zhBadgeName('Coléoptère') === '虫虫徽章' &&
-        zhBadgeName('Roche') === '灰色徽章' && zhBadgeName('Maître Kalos') === '卡洛斯冠军' &&
-        zhBadgeName('Légende') === '传说徽章' &&
-        badgeKeys.every(b => /[㐀-鿿]/.test(zhBadgeName(b))),
-        [capText('kalos'), zhChapterName('Illumis'), zhBadgeName('Coléoptère'), zhBadgeName('Maître Kalos'),
-         badgeKeys.filter(b => !/[㐀-鿿]/.test(zhBadgeName(b))).join(',')]);
-      // 形态合成只有一处口径：Mega/原始回归/刺刺耳是前缀式官方全名，全名式（暗黑酋雷姆）不再重复本体
-      check('Mega / primal forms compose with the official prefix (no base repeat)',
-        zhFormOf('妙蛙花', 'Méga') === '超级妙蛙花' && zhFormOf('胡地', 'Méga X') === '超级胡地X' &&
-        zhFormOf('胡地', 'Méga Y') === '超级胡地Y' && zhFormOf('固拉多', 'Primo') === '原始固拉多' &&
-        zhFormOf('皮丘', 'Troizépi') === '刺刺耳皮丘' && zhFormOf('酋雷姆', 'Kyurem Noir') === '暗黑酋雷姆' &&
-        zhFormOf('胡帕', 'Hoopa Déchaîné') === '解放胡帕' && zhFormOf('骑拉帝纳', 'Forme Originelle') === '骑拉帝纳·起源形态' &&
-        zhFormOf('阿尔宙斯', 'Feu') === '阿尔宙斯·' + ZH_TYPES.fire,
-        [zhFormOf('妙蛙花', 'Méga'), zhFormOf('皮丘', 'Troizépi'), zhFormOf('酋雷姆', 'Kyurem Noir'), zhFormOf('骑拉帝纳', 'Forme Originelle')]);
-      const megaHit = Object.entries(data.forms || {}).find(([, f]) => f.mega && ZH_SPECIES[f.base]) || null;
-      check('a Mega species id renders the composed Chinese mega name',
-        !!megaHit && displayName(+megaHit[0]) === zhFormOf(ZH_SPECIES[megaHit[1].base], megaHit[1].form) &&
-        !displayName(+megaHit[0]).includes('·超级') && !displayName(+megaHit[0]).includes(' '),
-        megaHit && [megaHit[0], displayName(+megaHit[0])]);
-      // v0.6 数据形状：6 个地区（卡洛斯图鉴 650-721），卡洛斯章节与其地名全部汉化
-      const kalosIdx = data.chapters.map((c, i) => [(c.reg || 'kanto') === 'kalos', i]).filter(([ok]) => ok).map(([, i]) => i);
-      const kalosZones = kalosIdx.flatMap(i => (data.chapters[i].steps || []).map(s => s.name).filter(Boolean));
-      const hasHan = s => /[㐀-鿿]/.test(s || '');
-      check('v0.6 parses Kalos and every Kalos chapter / zone name has a Chinese label',
-        data.regions.length >= 6 && !!data.regions.find(r => r.key === 'kalos' && r.dex && r.dex[0] === 650) &&
-        kalosIdx.length >= 18 && data.chapters.length >= 102 &&
-        kalosIdx.every(i => hasHan(zhChapterName(data.chapters[i].name))) &&
-        kalosZones.every(z => hasHan(zhZoneName(z))),
-        [data.regions.map(r => r.key).join(','), kalosIdx.length, data.chapters.length,
-         kalosZones.filter(z => !hasHan(zhZoneName(z))).slice(0, 5).join(','),
-         kalosIdx.filter(i => !hasHan(zhChapterName(data.chapters[i].name))).join(',')]);
-      const farmHits = FARM_SECTIONS.flatMap(sec => sec.picks.map(p => [p.key, chapterForLoop(p.loop)]));
-      check('every farm pick maps to a chapter in the bundle',
-        farmHits.every(([, hit]) => !!hit && !!hit.step), farmHits.map(([k, hit]) => k + ':' + (hit ? hit.ch : 'none')));
 
-      // a league's loop is filed under "L" (not its chapter index), its map row is data-ch="L"
-      const lgCh = data.chapters.findIndex(c => c.league), plainCh = data.chapters.findIndex(c => !c.league);
-      check('league loop, row and position use the game\'s league keys',
-        lgCh >= 0 && hasLoop({ adv: { loops: ['L'] } }, lgCh) === ((data.chapters[lgCh].reg || 'kanto') === 'kanto')
-        && chapterRowKey(lgCh) === 'L' && chapterRowKey(plainCh) === String(plainCh)
-        && hasLoop({ adv: { loops: [plainCh] } }, plainCh) && !hasLoop({ adv: { loops: [lgCh] } }, lgCh)
-        && onChapter({ adv: { chapter: leagueChapters(data, lgCh).slice(-1)[0] } }, leagueChapters(data, lgCh)[0]),
-        [lgCh, loopKeyOf(lgCh), plainCh, loopKeyOf(plainCh)]);
-      const t0 = 1e12, pen = { mons: [{ mon: { id: DITTO_ID } }, { mon: { id: 1 } }], eggGoal: 3600000, egg: 1800000, tick: t0 - 600000 };
-      check('laying timer: goal - egg - time since the last tick', layingLeft(pen, t0) === 1200000
-        && layingLeft({ ...pen, mons: [] }, t0) === null && layingLeft({ ...pen, eggGoal: 0 }, t0) === null
-        && layingLeft({ ...pen, egg: 3600000 }, t0) === 0 && hmDuration(1200000) === '0时20分' && hmDuration(4500000) === '1时15分',
-        [layingLeft(pen, t0), hmDuration(1200000)]);
-      const penTile = document.createElement('div');
-      penTile.innerHTML = '<div class="pen-row pen-xp" title="level">等级<span class="n">48 %</span></div>'
-        + '<div class="pen-row" title="family"><b class="xp-tag">+经验值</b>家族<span class="n">2 %</span></div>'
-        + '<div class="pen-row off" title="no egg">不生蛋<span class="n">—</span></div>'
-        + '<div class="pen-row" title="egg">蛋<span class="n">6 %</span></div>';
-      check('the laying timer picks the egg row, never the level / family / hint row',
-        daycareEggRow(penTile)?.getAttribute('title') === 'egg'
-        && daycareEggRow(document.createElement('div')) === null && daycareEggRow(null) === null,
-        daycareEggRow(penTile)?.getAttribute('title'));
-      const laidRow = daycareEggRow(penTile);
-      laidRow.insertBefore(Object.assign(document.createElement('b'), { className: 'xp-tag pcopt-lay' }), laidRow.querySelector('.n'));
-      check('my own laying tag never hides the egg row it sits in (no add / remove flicker)',
-        daycareEggRow(penTile) === laidRow, daycareEggRow(penTile)?.getAttribute('title'));
-      const lan = [{ berries: ['lansat-berry'] }], bag = { 'lansat-berry': 3 };
-      const room = left => berryPlan({ buffs: { money: { key: 'lansat-berry', until: t0 + left } }, items: bag }, lan, t0);
-      const stackN = berryStack(), stackMs = berryMinMs();
-      check('berry plan: warns only when the buff is off, eats up to the game stack',
-        berryPlan({ buffs: {}, items: bag }, lan, t0)[0]?.eat === 3
-        && berryPlan({ buffs: {}, items: { 'lansat-berry': 40 } }, lan, t0)[0]?.eat === stackN
-        && room(stackMs).length === 0 && berryPlan({ buffs: {}, items: {} }, lan, t0)[0]?.eat === 0
-        && berryPlan({ buffs: {}, items: bag }, [{ berries: [] }], t0).length === 0,
-        [berryPlan({ buffs: {}, items: bag }, lan, t0)[0], stackN]);
-      check('berry plan reads family / name / gain from the bundle config',
-        (() => {
-          const row = berryPlan({ buffs: {}, items: bag }, lan, t0)[0];
-          const cfg = data.cfg.BUFF_BERRIES?.['lansat-berry'];
-          return !!cfg && row.family === cfg.family && row.name === zhBerry('lansat-berry')
-            && row.gain.includes(String(cfg.mult)) && berryPlan({ buffs: {}, items: bag }, [{ berries: ['not-a-berry'] }], t0).length === 0;
-        })(),
-        { family: berryPlan({ buffs: {}, items: bag }, lan, t0)[0]?.family, gain: berryPlan({ buffs: {}, items: bag }, lan, t0)[0]?.gain });
-      check('berry guide: Chinese name and effect text for every BUFF_BERRIES row',
-        (() => {
-          const keys = Object.keys(data.cfg.BUFF_BERRIES || {});
-          return keys.length > 0 && keys.every(k => ZH_BERRY[k] && berryGain(data, k));
-        })(),
-        { missing: Object.keys(data.cfg.BUFF_BERRIES || {}).filter(k => !ZH_BERRY[k] || !berryGain(data, k)).join(',') });
-      check('berry guide: plain Razz is gone from every v0.6 source, the golden one replaces it',
-        (() => {
-          const town = data.cfg.TOWN_EVENT?.itemWeights || {}, ug = data.cfg.UNDERGROUND?.LOOT?.ITEMS || [];
-          const shopIds = (data.cfg.TOWER_SHOP || []).map(s => s.id);
-          const gone = k => !(k in town) && !shopIds.includes(k) && !ug.some(r => r.id === k || (r.of || []).includes(k));
-          return gone('razz-berry') && !gone('golden-razz-berry')
-            && FARM_SECTIONS.flatMap(s => s.picks).every(p => !(p.items || p.berries || []).includes('razz-berry'));
-        })(),
-        { town: Object.keys(data.cfg.TOWN_EVENT?.itemWeights || {}).join(','), shop: (data.cfg.TOWER_SHOP || []).length, ug: (data.cfg.UNDERGROUND?.LOOT?.ITEMS || []).length });
-      check('berry sources: badge gate from BERRY_BADGES, tower price and the underground band floor',
-        (() => {
-          const starf = berrySources(data, 'starf-berry').join('|');
-          const badges = data.cfg.BERRY_BADGES?.['starf-berry'];
-          const shop = (data.cfg.TOWER_SHOP || []).find(s => s.id === 'starf-berry');
-          const row = (data.cfg.UNDERGROUND?.LOOT?.ITEMS || []).find(r => r.id === 'starf-berry');
-          const band = (data.cfg.UNDERGROUND?.LOOT?.BANDS || [])[Math.max(0, (row?.w || []).findIndex(w => w > 0))];
-          return berrySources(data, 'starf-berry').length === 3
-            && starf.includes(`${badges} 枚徽章`) && starf.includes(String(shop.price))
-            && starf.includes(`地下远征 ${row.guard ? '守卫层' : '挖墙'} · 约 ${band} 层起`)
-            && berrySources(data, 'rowap-berry').join('|').includes('游走') && berrySources(data, 'razz-berry').length === 0;
-        })(),
-        { starf: berrySources(data, 'starf-berry'), rowap: berrySources(data, 'rowap-berry') });
-      check('cells: the bundle gate is a counted item on the Zygarde zone',
-        (() => {
-          const C = data.cfg.CELLS || {}, gate = itemGateZone(C.item);
-          return !!C.item && C.owns.length === 2 && gate?.zone.id === 718 && gate.clause.kind === 'items'
-            && gate.clause.item === C.item && gate.clause.need === C.need
-            && eliteNeeds(gate.zone, data).includes(C.need + ' 枚');
-        })(),
-        { cfg: data.cfg.CELLS, needs: itemGateZone(data.cfg.CELLS?.item) && eliteNeeds(itemGateZone(data.cfg.CELLS.item).zone, data) });
-      check('legend conds naming a shared object resolve through the bundle',
-        (() => {
-          const rows = [249, 250].map(id => state.legends?.zones?.find(z => z.id === id));
-          return rows.every(z => z && typeof z.cond === 'object' && z.cond.kind === 'owns'
-            && (z.cond.ids || []).length === 3 && !eliteNeeds(z, data).includes('仅需基础捕获'));
-        })(),
-        [249, 250].map(id => {
-          const z = state.legends?.zones?.find(x => x.id === id);
-          return z && { kind: typeof z.cond, needs: eliteNeeds(z, data) };
-        }));
-      check('cell card: silent before the region, gated without both species, counts the bag and the stash',
-        (() => {
-          const C = data.cfg.CELLS || {}, need = C.need || 100, rate = C.rate || .05;
-          const first = chaptersOf(data, C.region || 'kalos')[0] ?? 0;
-          const pair = (C.owns || []).map(id => ({ uid: 'c' + id, id }));
-          const pre = cellsHtml({ adv: { unlocked: Math.max(0, first - 1), loops: [] }, mons: [], items: {} });
-          const gated = cellsHtml({ adv: { unlocked: first, loops: [] }, mons: [], items: {} });
-          const farm = cellsHtml({ adv: { unlocked: first, loops: [] }, mons: pair, items: { [C.item]: 20 } });
-          const full = cellsHtml({ adv: { unlocked: first, loops: [] }, mons: pair, items: { [C.item]: need } });
-          const stash = cellsHtml({ adv: { unlocked: first, loops: [] }, mons: pair, items: {}, link: { stash: { items: { [C.item]: need } } } });
-          return pre === '' && gated.includes('不会掉落') && !gated.includes('约还需')
-            && farm.includes('20/' + need)
-            && farm.includes('约还需 ' + Math.ceil((need - 20) / rate) + ' 场野生胜利')
-            && full.includes('已集齐') && stash.includes('已集齐');
-        })(),
-        { card: cellsHtml({ adv: { unlocked: 999, loops: [] }, mons: (data.cfg.CELLS?.owns || []).map(id => ({ uid: 'c' + id, id })), items: { 'zygarde-cell': 20 } }) });
-      check('level timer: rate over the sample window, XXdYYhZZ format',
-        xpRate([{ t: 0, total: 0 }, { t: 3600000, total: 36000 }]) === 36000 / 3600000
-        && xpRate([{ t: 0, total: 0 }, { t: 60000, total: 5 }]) === null && xpRate([{ t: 0, total: 5 }, { t: 3600000, total: 5 }]) === null
-        && dhm(((25 * 60) + 5) * 60000) === '1天01时05分' && dhm(125 * 60000) === '2时05分' && dhm(9 * 60000) === '9分钟',
-        [dhm(((25 * 60) + 5) * 60000), dhm(125 * 60000)]);
-
-      // a fire/steel boss is immune to both poison and burn: the game's early return, no para credit
-      const immBoss = { mon: { id: 6, level: cap, types: ['fire', 'steel'] }, hp: 10000 };
-      const immPlan = legendStatusPlan({ proj: { id: 143, level: cap, types: ['normal'] } }, immBoss, 0, eng, data);
-      check('fire+steel boss gets no DoT and no para credit', immPlan.dot === 0 && immPlan.para === 0, immPlan);
-
-      // a zone with no counter / burst move still hits back: counter = median STAB move, burst = best move
-      const plainZone = legendZones().find(z => !z.counter && !z.burst && data.species[z.id]);
-      if (!plainZone) check('boss without counter/burst still counters and bursts', false, 'no such zone in the parsed bundle');
-      else {
-        const pb = legendBoss(plainZone, 0, [], eng, data);
-        const victim = { id: 143, level: cap, types: data.species[143]?.types || ['normal'] };
-        const lz = data.cfg.LEGEND_ZONE || {};
-        const normalOnly = eng.bestDamage(pb.mon, victim) / data.cfg.TEAM_SIZE * pb.powerKnob;
-        const cm = zoneCounterMove(pb.mon, victim, plainZone, eng, data);
-        check('boss without counter/burst still counters and bursts',
-          !!cm && pb.damageTo(victim) > normalOnly * 2,
-          { counter: cm && cm.key, hit: pb.damageTo(victim), normalOnly, counterMult: lz.COUNTER, rage: lz.RAGE });
-      }
-      // the game's guard node: statMult = GUARD_MULT on every stat, HP included (never a lone hpMult)
-      const guardTheme = (data.cfg.UNDERGROUND?.THEMES || [])[0];
-      if (guardTheme) {
-        const guards = undergroundFoes(guardTheme, data, save);
-        const g = guards[0];
-        const plain = { id: g.id, level: g.level, types: data.species[g.id].types };
-        const scaled = { ...plain, statMult: g.statMult };
-        const a = eng.statsOf(plain), b = eng.statsOf(scaled);
-        check('underground guards double every stat', !!g && g.statMult === (data.cfg.UNDERGROUND?.GUARD_MULT ?? 2)
-          && g.hpMult === 1 && b.atk >= a.atk * 1.99 && b.spd >= a.spd * 1.99 && eng.maxHp(scaled) >= eng.maxHp(plain) * 1.99,
-          { id: g.id, statMult: g.statMult, hpMult: g.hpMult, base: a, scaled: b });
-      }
-      // the dispatched expedition: everything the card prints is read off the save's own run record and
-      // CONFIG.UNDERGROUND, so these cases pin the curve, the clock and the reveal boundary
-      const U = data.cfg.UNDERGROUND || {};
-      if (U.LOOT?.BANDS?.length && U.THEMES?.length) {
-        const T = Date.now(), step = U.STEP_MS ?? 2800, fr = U.FOE_RANKS || {}, every = U.GUARD_EVERY ?? 10;
-        const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(T);
-        const mkSave = over => {
-          const base = {
-            adv: { badges: [U.OPEN_BADGE] }, mons: [], items: { 'event-shard': 400 },
-            under: { day: dayKey, sent: 2, used: { 'u-1': 1 }, best: 120, extra: 1, next: { 1: 'crystal' }, miles: { 100: 1 }, slots: [] }
-          };
-          const { under, ...rest } = over || {};
-          return { ...base, ...rest, under: { ...base.under, ...(under || {}) } };
-        };
-        const q0 = underQuota(mkSave(), T);
-        check('expedition quota rolls with the Paris day, not with the save',
-          underDay(mkSave({ under: { day: '2020-01-01', sent: 7, used: { 'u-1': 1 }, best: 120 } }), T).sent === 0
-          && Object.keys(underDay(mkSave({ under: { day: '2020-01-01', sent: 7, used: { 'u-1': 1 } } }), T).used).length === 0
-          && underDay(mkSave({ under: { day: '2020-01-01', sent: 7, best: 120 } }), T).best === 120
-          && q0.left === q0.perDay - 2 && underQuota(mkSave({ under: { day: '2020-01-01', sent: 7, extra: 1, slots: [] } }), T).left === q0.perDay
-          && underQuota({}, T) === null,
-          { perDay: q0.perDay, sent: q0.sent, left: q0.left });
-        check('bought bays add runs and slots up to the price list, and the record unlocks start depths',
-          q0.bought === 1 && q0.perDay === (U.PER_DAY ?? 8) + (U.PER_BOUGHT?.[0] ?? 0)
-          && q0.gain === (U.PER_BOUGHT?.[1] ?? 0) && q0.price === U.SLOT_BUY?.[1]
-          && q0.bays === (U.SLOTS ?? 1) + 1 && q0.starts.join(',') === [1, 25, 50, 75, 100].join(',')
-          && underQuota(mkSave({ under: { day: dayKey, extra: 9, slots: [] } }), T).price === null,
-          { perDay: q0.perDay, bays: q0.bays, price: q0.price, starts: q0.starts });
-        const f1 = underFloor(1), fc = underFloor(underLevelCap()), fG = underFloor(every), fR = underFloor(fr.FROM + (fr.EVERY ?? 50) / 2);
-        check('floor curve caps the level and stacks rank, guard and the deep multiplier',
-          f1.level === (U.LV0 ?? 30) && f1.band === null && f1.rank === 0 && f1.scale === 1 && !f1.guard
-          && fc.level === 100 && underFloor(2).level === Math.round((U.LV0 ?? 30) + (U.STEP ?? .7))
-          && underFloor((fr.FROM ?? 100) - 1).band === null && underFloor(fr.FROM).band?.low === 0
-          && underFloor(fr.FROM).band?.p === 0 && fR.band?.high === 1 && Math.abs(fR.rank - .5) < 1e-9
-          && Math.abs(fR.scale - Math.pow(data.cfg.RANK_STAT ?? 1, .5)) < 1e-9
-          && fG.guard && !fG.band && fG.scale === (U.GUARD_MULT ?? 2)
-          && underFloor(fr.FROM + (U.RANK_MAX ?? 5) * (fr.EVERY ?? 50)).band?.low === (U.RANK_MAX ?? 5)
-          && underFloor(fr.FROM + (U.RANK_MAX ?? 5) * (fr.EVERY ?? 50) + 50).statMult === 1 + 50 * (fr.AFTER || 0)
-          && underFloor(((U.EXTRA_FIGHTS || {}).TO ?? 400) + 1).extra === (U.EXTRA_FIGHTS?.MAX ?? 2)
-          && underFloor((((U.EXTRA_FIGHTS || {}).FROM ?? 250) + ((U.EXTRA_FIGHTS || {}).TO ?? 400)) / 2).extra === (U.EXTRA_FIGHTS?.MAX ?? 2) / 2,
-          { cap: underLevelCap(), f2: underFloor(2).level, deep: underFloor(400).statMult, rank: fR.rank });
-        check('one floor costs the start depth wall time times the survivors multiplier',
-          underWallMs(1, 3) === (U.WALL_MS ?? 45e3) && underWallMs(25, 3) === U.WALL_FROM?.[25]
-          && underWallMs(25, 1) === U.WALL_FROM?.[25] * (U.WALL_SLOW?.[1] ?? 1.8)
-          && underWallMs(25, 0) === underWallMs(25, 1) && underWallMs(300, 3) === (U.WALL_MS ?? 45e3)
-          && Math.abs(underFloorMs(25, 3) - ((U.FLOOR_EXTRA ?? .83) * step + U.WALL_FROM?.[25])) < 1
-          && Math.abs(underFloorMs(1, 2) - ((U.FLOOR_EXTRA ?? .83) * step + (U.WALL_MS ?? 45e3) * (U.WALL_SLOW?.[2] ?? 1.2))) < 1,
-          { wall: underWallMs(25, 3), slow: underWallMs(25, 2), floorMs: underFloorMs(25, 3) });
-        check('start depth buys the payout multiplier and a stale lm drops back to 1',
-          underMult(1, U.LOOT_MULT) === (U.LOOT_MULT ?? 1.2) && underMult(1, null) === ((U.START_BONUS && +U.START_BONUS[1]) || 1)
-          && Math.abs(underMult(150, U.LOOT_MULT) - (U.START_BONUS?.[150] ?? 1) * (U.LOOT_MULT ?? 1.2)) < 1e-9
-          && underMult(150, 99) === (U.START_BONUS?.[150] ?? 1) && underMult(50, 7) === (U.START_BONUS?.[50] ?? 1),
-          { m1: underMult(1, U.LOOT_MULT), m150: underMult(150, U.LOOT_MULT), stale: underMult(150, 99) });
-        const e10 = underExpect(1, every, 1);
-        check('the floors still ahead pay FIGHT on every one and GUARD_SHARDS on the guard only',
-          e10.money === (U.LOOT.FIGHT?.[0] ?? 0) * every && e10.shards === (U.LOOT.GUARD_SHARDS?.[0] ?? 0)
-          && e10.guards === 1 && e10.rolls === (U.LOOT.WALL_ROLLS ?? 2) * every + (U.LOOT.GUARD_ROLLS ?? 2)
-          && e10.extra === 0 && underExpect(1, 0, 1) === null && underExpect(every + 1, every, 1) === null
-          && underExpect(1, 1, 1).money === (U.LOOT.FIGHT?.[0] ?? 0) && underExpect(1, 1, 1).guards === 0
-          && underExpect(1, 1, 1).rolls === (U.LOOT.WALL_ROLLS ?? 2)
-          && underExpect(every, every, 1).shards === (U.LOOT.GUARD_SHARDS?.[0] ?? 0),
-          { money: e10.money, shards: e10.shards, rolls: e10.rolls });
-        const run = {
-          bay: 0, from: 1, lm: U.LOOT_MULT, theme: U.THEMES[0].key, start: T, end: T + 2e7,
-          mons: [{ uid: 'u-1', id: 41, level: 20 }],
-          res: { floors: 3, at: [42, 84, 126], loot: [[{ k: 'money', n: 100 }], [{ k: 'shards', n: 7 }], [{ k: 'item', id: 'starf-berry' }], [], [], []] }
-        };
-        const p2 = underProgress(run, T + 90 * step), pEnd = underProgress(run, T + 3e7), pBack = underProgress({ ...run, recalled: T + 50 * step }, T + 3e7);
-        check('depth comes from the save clock and a recall keeps the floors already walked',
-          p2.floor === 2 && !p2.done && p2.next === T + 126 * step && p2.goal === 3
-          && pEnd.done && !pEnd.recalled && pEnd.floor === 3
-          && pBack.done && pBack.recalled && pBack.floor === 1
-          && underTaken(run.res, 2).money === 100 && underTaken(run.res, 2).shards === 7 && !underTaken(run.res, 2).items
-          && underTaken(run.res, 3).items === 1 && underTaken(run.res, 0).money === 0,
-          { live: p2, end: pEnd, back: pBack, taken: underTaken(run.res, 2) });
-        const withRun = mkSave({ under: { slots: [run] } });
-        const card = underExpHtml(withRun, T + 90 * step);
-        check('expedition card: silent before the badge, one row per bay with depth, ETA and vein names in Chinese',
-          underExpHtml({ adv: { badges: [] }, under: { day: dayKey, slots: [] } }, T) === ''
-            && underExpHtml({}, T) === ''
-            && card.includes('地下通道远征') && card.includes('还能派') && card.includes('槽位 1')
-            && card.includes('2/3 层') && card.includes('下一层') && card.includes(zhUgTheme(U.THEMES[0]))
-            && card.includes('槽位 2') && card.includes('空闲') && card.includes('水晶坑道')
-            && card.includes('第 150 层起跑') && card.includes('需最深 150 层') && card.includes('地下碎片')
-            && card.includes('层保底') && card.includes('剩下 1 层保底') && card.includes('次掷骰') && !/保底\s*₽\d+\.\d/.test(card),
-          { head: (card.match(/<small>([^<]*)<\/small>/) || [])[1], rows: (card.match(/槽位 \d[^<]*/g) || []).slice(0, 3) });
-        check('expedition card repaints on depth and not on idle ticks',
-          underUiSig(withRun, T + 88 * step) === underUiSig(withRun, T + 89 * step)
-            && underUiSig(withRun, T + 90 * step) !== underUiSig(withRun, T + 130 * step)
-            && underUiSig({ adv: { badges: [] }, under: { slots: [] } }, T) === '',
-          { a: underUiSig(withRun, T + 88 * step), b: underUiSig(withRun, T + 130 * step) });
-      } else {
-        check('expedition card has an underground table to read', false, 'CONFIG.UNDERGROUND missing');
-      }
-
-      if (zone) {
-        // v0.6 elite rework: an elite fight (tier ≥ 1) takes its knobs from ELITE.BASE × ELITE_ADJ, while the
-        // row's own hp/power are the raid/event knobs (the game's knobs() vs eliteKnobs()). tier 0 keeps the row.
-        const pz = legendZones().find(z => data.species[z.id] && typeof z.power === 'number' && state.legends?.eliteAdj?.[z.id]);
-        if (!pz) check('elite power comes from ELITE_ADJ, the row knob is raid-only', false, 'no zone with both a row power and an ELITE_ADJ row');
-        else {
-          const E = data.cfg.ELITE || {};
-          const a = (state.legends.eliteAdj[pz.id] || [])[0] || [1, 1];
-          const b0 = legendBoss(pz, 0, [], eng, data);
-          const b1 = legendBoss(pz, 1, [], eng, data);
-          check('elite power comes from ELITE_ADJ, the row knob is raid-only', !!b0 && !!b1
-            && Math.abs(b0.powerKnob - pz.power) < 1e-9
-            && Math.abs(b1.powerKnob - (E.BASE?.power ?? 1) * a[1] * (E.POWER?.[1] ?? 1)) < 1e-9
-            && state.legends?.zonePower?.[pz.id] === pz.power,
-            { zone: pz.id, rowPower: pz.power, raidKnob: b0 && b0.powerKnob, eliteKnob: b1 && b1.powerKnob, adj: a });
-        }
-        const tier0 = state.legTier;
-        state.legTier = 0;
-        const pool = legendCandidates(zone, 0);
-        check('legend pool is level 100', pool.every(c => c.mon.level >= cap) && (pool.length > 0 || !save.mons.some(m => m.level >= cap)), { pool: pool.length });
-        const team = pickLegendTeam(pool, zone, 0, eng, data);
-        state.legTier = 1;
-        const elitePool = legendCandidates(zone, 1);
-        const elite = pickLegendTeam(elitePool, zone, 1, eng, data, 6);
-        state.legTier = tier0;
-        check('legend team is one per species', onePerSpecies(team), team.map(c => c.species.id));
-        check('elite team respects ELITE.LEGENDS',
-          elite.filter(isLegend).length <= (data.cfg.ELITE?.LEGENDS ?? 1), elite.map(c => c.species.id));
-        const refined = refineLegendTeam(team, pool, zone, 0, eng, data, 600);
-        check('legend refine never lowers the score', refined.gain >= -1e-9, { gain: refined.gain });
-        check('refined team stays one per species', onePerSpecies(refined.team));
-
-        // a shiny and a plain copy of one species: at most one may be picked
-        const base = pool[0];
-        if (base) {
-          const shiny = { ...base, mon: { ...base.mon, uid: base.mon.uid + ':shiny' }, proj: { ...base.proj, shiny: true } };
-          const pair = pickLegendTeam([base, shiny, ...pool.slice(1)], zone, 0, eng, data, 6);
-          check('shiny + plain of one species never both picked', pair.filter(c => c.species.id === base.species.id).length <= 1);
-        }
-
-        // two legendaries: capped at an elite tier, uncapped outside
-        const synth = (id, uid) => {
-          const sp = data.species[id];
-          const proj = { id, level: cap, types: sp.types };
-          return { mon: { uid, id, level: cap, shiny: false }, base: { id, shiny: false, types: sp.types }, proj, species: sp, hp: eng.maxHp(proj), hpCur: eng.maxHp(proj) };
-        };
-        const legends = Object.values(data.species).filter(legendSp).slice(0, 2);
-        if (legends.length === 2) {
-          const two = legends.map((sp, i) => synth(sp.id, 'selftest-leg-' + i));
-          const capped = pickLegendTeam(two, zone, 1, eng, data, 2);
-          const open = pickLegendTeam(two, zone, 0, eng, data, 2);
-          check('elite caps the legendaries', capped.filter(isLegend).length <= 1, capped.map(c => c.species.id));
-          check('no legend cap outside elite', open.filter(isLegend).length === 2, open.map(c => c.species.id));
-        }
-      }
-
-      // v0.6 legend tables: the zone rows carry their own knobs, the roam rows ride along, and the
-      // Mega raids are a third literal (the old ELITE_P table is gone from the bundle, so we no longer parse it)
-      if (state.legends) {
-        const lg = state.legends;
-        const kalosZones = (lg.zones || []).filter(z => z.region === 'kalos').map(z => z.id);
-        check('the v0.6 legend tables parse (zones, roam, Mega raids, row knobs)',
-          (lg.zones || []).length >= 60 && lg.zones.filter(z => z.roam).length >= 8
-          && (lg.megas || []).length >= 8 && (lg.megas || []).every(m => m.mega && m.region === 'kalos' && data.species[m.id])
-          && lg.zones.every(z => typeof z.power === 'number' && typeof z.hp === 'number')
-          && Object.keys(lg.zonePower || {}).length >= 60 && Object.keys(lg.zoneHp || {}).length >= 60
-          && kalosZones.includes(719) && data.species[719],
-          { zones: (lg.zones || []).length, roam: lg.zones.filter(z => z.roam).length,
-            megas: (lg.megas || []).length, kalos: kalosZones,
-            rowKnobs: Object.keys(lg.zonePower || {}).length, rowHp: Object.keys(lg.zoneHp || {}).length });
-        // v0.6 elite rework: the tier curve moved out of CONFIG.ELITE.HP/POWER into ELITE_ADJ/ELITE_CHROMA
-        const E = data.cfg.ELITE || {};
-        const tiers = E.TIERS || [1, 2, 3, 4, 5];
-        const adjN = Object.keys(lg.eliteAdj || {}).length, chrN = Object.keys(lg.eliteChroma || {}).length;
-        check('the elite knob tables ELITE_ADJ / ELITE_CHROMA parse', adjN >= 60 && chrN >= 50
-          && Object.values(lg.eliteAdj).every(r => r.length >= tiers.length && r.every(p => p.length === 2 && p.every(Number.isFinite)))
-          && Object.values(lg.eliteChroma).every(p => p.length === 2 && p.every(Number.isFinite)),
-          { adjN, chrN, base: E.BASE });
-        check('CONFIG.ELITE.HP/POWER stayed the flat 1s (the curve is in ELITE_ADJ, not here)',
-          tiers.every(t => (E.HP?.[t] ?? 1) === 1 && (E.POWER?.[t] ?? 1) === 1), { HP: E.HP, POWER: E.POWER });
-        // v0.6.22 renamed the ✦ table to $a, and a name with $ is a regex anchor that matches nothing, so the
-        // identifier must be escaped (rxId) or the table parses to {} and the rank-✦ knobs silently disappear.
-        check('解析器吃得住带 $ 的最小化名（v0.6.22 把 ✦ 表改名 $a）', (() => {
-          const probe = ',Qb=1,$id={144:[.83,1],145:[.9,1.05]},Zc=2,$id2={a:1}';
-          const lits = defLiterals(probe, '$id', '{').map(l => evalLit(l));
-          return lits.length === 1 && !!lits[0] && lits[0][144][0] === .83
-            && Object.keys(lits[0]).every(k => Array.isArray(lits[0][k]) && lits[0][k].length === 2)
-            && rxId('$id') === '\\$id';
-        })(), { via: 'rxId' });
-        const span = 1 + (data.cfg.ENEMY_HP_PER_ALLY ?? .7) * ((data.cfg.TEAM_SIZE ?? 6) - 1);
-        const knobBad = [];
-        for (const id of [145, 144, 483, 491, 719]) {
-          const z = (lg.zones || []).find(x => x.id === id);
-          if (!z) { knobBad.push({ id, why: 'zone row missing' }); continue; }
-          const base = eng.maxHp({ id, level: z.level || 100, types: data.species[id]?.types });
-          for (const t of tiers) {
-            const a = (lg.eliteAdj?.[id] || [])[t - 1] || [1, 1];
-            const boss = legendBoss(z, t, [], eng, data);
-            if (!boss) { knobBad.push({ id, t, why: 'no boss' }); continue; }
-            const want = Math.floor(base * span * ((E.BASE?.hp ?? 6) * a[0] * (E.HP?.[t] ?? 1)));
-            if (Math.abs(boss.hp - want) > 1) knobBad.push({ id, t, got: boss.hp, want });
-          }
-        }
-        check('an elite boss takes ELITE.BASE.hp × ELITE_ADJ[tier-1], not the zone row (raid-only)',
-          knobBad.length === 0, knobBad.slice(0, 4));
-        check('the ✦ header parses as tier 6, above rank V',
-          eliteTier('Élite ✦') === 6 && eliteTier('精英✦（V 阶、异色）') === 6 && eliteTier('Élite III') === 3,
-          { fr: eliteTier('Élite ✦'), zh: eliteTier('精英✦（V 阶、异色）'), iii: eliteTier('Élite III') });
-        check('the ✦ row multiplies rank V by its ELITE_CHROMA knobs', (() => {
-          const z = (lg.zones || []).find(x => lg.eliteChroma?.[x.id]);
-          if (!z) return false;
-          const b5 = legendBoss(z, 5, [], eng, data), b6 = legendBoss(z, 6, [], eng, data);
-          return !!b5 && !!b6 && Math.abs(b6.hp - Math.floor(b5.hp * lg.eliteChroma[z.id][0])) <= 1
-            && b6.resist === b5.resist;
-        })(), { id: (lg.zones || []).find(x => lg.eliteChroma?.[x.id])?.id });
-        check('the ✦ row shows every tier chip as done',
-          eliteTierChips(6).every(x => x === 'done') && eliteTierChips(3).join(',') === 'done,done,done,next,todo',
-          { six: eliteTierChips(6), three: eliteTierChips(3) });
-      } else check('the v0.6 legend tables parse (zones, roam, Mega raids, row knobs)', false, 'no legends table parsed');
-
-      // the elite chart: every parsed zone once, gates first, legal carries, progress chips
-      if (state.legends?.zones?.length) {
-        const chart = eliteChronology(data, state.legends);
-        const chartIds = chart.map(r => r.zone.id);
-        const at = id => chartIds.indexOf(id);
-        check('elite chart covers every parsed legend zone',
-          chart.length === state.legends.zones.length && new Set(chartIds).size === chart.length
-          && state.legends.zones.every(z => chartIds.includes(z.id)),
-          { rows: chart.length, zones: state.legends.zones.length, roam: state.legends.zones.filter(z => z.roam).length });
-        const gateBad = chart.filter((r, i) => [...r.deps.keys()].some(id => at(id) < 0 || at(id) >= i));
-        // the verified chronology, every parsed row in order (v0.6: 64 zones, score = per-row hp/power)
-        const order = '484,483,249,487,643,644,151,48701,721,379,488,145,150,144,638,486,648,480,494,382,'
-          + '646,64602,385,377,64601,251,378,146,384,645,64501,383,639,485,717,482,245,647,380,716,64801,'
-          + '250,719,718,243,641,64101,642,64201,381,491,649,64901,64904,64903,64902,244,386,640,492,49201,'
-          + '481,720,72001';
-        check('elite chart puts every gate row before its dependents',
-          !gateBad.length
-          && chartIds.join(',') === order,
-          { gates: gateBad.map(r => r.zone.id).slice(0, 5), first: chartIds.slice(0, 5), last: chartIds.slice(-4),
-            actual: chartIds.join(',') });
-        const carryBad = chart.filter((r, i) => {
-          const before = new Set(chartIds.slice(0, i));
-          if (r.carry.kind === 'T1') return !before.has(r.carry.mon) || !(r.carry.hits >= 2);
-          if (r.carry.kind === 'T2') return !before.has(r.carry.mon) || !(r.carry.back <= .5);
-          return !(r.carry.types || []).length;
-        });
-        check('elite chart carries follow the STAB / plug / regular rule', !carryBad.length,
-          carryBad.map(r => [r.zone.id, r.carry.kind]).slice(0, 5));
-        const synth = { elite: { [chartIds[0]]: { t: 2 } } };
-        const synthT = eliteProgressOf(synth, chartIds[0]);
-        check('elite progress chips follow save.elite',
-          synthT === 2 && eliteTierChips(synthT).join(',') === 'done,done,next,todo,todo',
-          { t: synthT, chips: eliteTierChips(synthT) });
-      } else check('elite chart covers every parsed legend zone', false, 'legend zones not parsed');
-
-      // the game's own elite Optimize: its greedy, teamApart passes and value formula
-      const gcfg = data.cfg;
-      const gparts = [
-        { uid: 'g-a', id: 1, legend: false, value: 10, dot: 0, para: 0 },
-        { uid: 'g-b', id: 2, legend: false, value: 9, dot: 0, para: 0 },
-        { uid: 'g-c', id: 3, legend: false, value: 1, dot: 100, para: 0 },
-      ];
-      check('game greedy takes the best marginal value first',
-        gameCounterTeam(gparts, 3, Infinity, gcfg).map(p => p.uid).join(',') === 'g-c,g-a,g-b');
-      const gdots = [{ value: 0, dot: 10, para: 0 }, { value: 0, dot: 9, para: 0 }];
-      check('game team score weights the sorted dots by STATUS_TEAM',
-        Math.abs(gameTeamScore(gdots, gcfg) - (10 * (gcfg.STATUS_TEAM?.[0] ?? 1) + 9 * (gcfg.STATUS_TEAM?.[1] ?? .5))) < 1e-9);
-      const glegends = [
-        { uid: 'l-1', id: 643, legend: true, value: 100, dot: 0, para: 0 },
-        { uid: 'l-2', id: 644, legend: true, value: 90, dot: 0, para: 0 },
-        { uid: 'n-1', id: 1, legend: false, value: 1, dot: 0, para: 0 },
-      ];
-      const gcap = gameCounterTeam(glegends, 2, gcfg.ELITE?.LEGENDS ?? 1, gcfg);
-      check('game greedy caps the legendaries',
-        gcap.filter(p => p.legend).length <= (gcfg.ELITE?.LEGENDS ?? 1)
-        && gcap.some(p => p.uid === 'n-1') && !gcap.some(p => p.uid === 'l-2'), gcap.map(p => p.uid));
-      const apart = (gcfg.TEAM_APART || [])[0];
-      check('game teamApart reads the bundle pairs',
-        !!apart && gameTeamApart(gcfg, { id: apart[0] }, { id: apart[1][0] })
-        && gameTeamApart(gcfg, { id: apart[1][0] }, { id: apart[0] })
-        && !gameTeamApart(gcfg, { id: apart[0] }, { id: apart[0] }));
-      const pairCfg = apart ? gcfg : { ...gcfg, TEAM_APART: [[643, [646]]] };
-      const pair = pairCfg.TEAM_APART[0];
-      const loopParts = [
-        { uid: 'p-a', id: pair[0], legend: false, value: 100, dot: 0, para: 0 },
-        { uid: 'p-b', id: pair[1][0], legend: false, value: 90, dot: 0, para: 0 },
-        { uid: 'p-c', id: 1, legend: false, value: 1, dot: 0, para: 0 },
-        { uid: 'p-d', id: 2, legend: false, value: 1, dot: 0, para: 0 },
-      ];
-      const looped = gameTeamApartLoop(loopParts, 3, Infinity, pairCfg);
-      check('game teamApart drops the first conflicting mon and retries',
-        !looped.some(p => p.uid === 'p-b') && looped.some(p => p.uid === 'p-a')
-        && looped.every((p, i) => looped.slice(0, i).every(q => !gameTeamApart(pairCfg, p, q))), looped.map(p => p.uid));
-
-      // the engine's move/power/status layer, checked against the game's vs() / an() / Hn() terms
-      const sigKey = Object.keys(gcfg.SIGNATURE_POWER || {}).find(k => gcfg.MOVE_POWER_OVERRIDES?.[k] == null);
-      if (sigKey) {
-        const sigMon = { id: 150, level: cap };
-        const [acLo, acHi, acFloor] = gcfg.ACC_CURVE;
-        check('engine takes SIGNATURE_POWER for a mon without its own move list',
-          eng.movePower(sigKey, sigMon) === gcfg.SIGNATURE_POWER[sigKey]
-          && gcfg.SIGNATURE_POWER[sigKey] > (data.moves[sigKey]?.power || 0), { sigKey });
-        check('engine keeps the table power while grading a learnset (mon has .learn)',
-          eng.movePower(sigKey, { ...sigMon, learn: [] }) === (data.moves[sigKey]?.power || 0));
-        check('engine re-reads the accuracy curve on the signature power',
-          Math.abs(eng.moveAcc(sigKey, sigMon) - (100 - (100 - acFloor)
-            * Math.min(1, Math.max(0, (gcfg.SIGNATURE_POWER[sigKey] - acLo) / (acHi - acLo))))) < 1e-9,
-          { sigKey, acc: eng.moveAcc(sigKey, sigMon) });
-      } else check('engine takes SIGNATURE_POWER for a mon without its own move list', false, 'no SIGNATURE_POWER parsed');
-
-      // the learnset builder: exception tables read from the bundle, and the ancestor merge a Mega
-      // inherits from its base line
-      const LA = state.learnAll?.learnAll || {};
-      const PRE = state.learnAll?.PREVO || {};
-      check('bundle exposes the learnset exception tables',
-        !!data.learnExceptions && (data.learnExceptions.borrowParent || []).includes(475)
-        && (data.learnExceptions.ownMoves?.[475] || []).includes('false-swipe')
-        && (data.learnExceptions.protectedMoves?.[379] || []).includes('iron-head'), data.learnExceptions);
-      const megaLines = Object.values(data.species).filter(sp => sp.mega && PRE[sp.baseId] && data.species[PRE[sp.baseId].from]);
-      const unmerged = megaLines.filter(sp => {
-        const raw = new Set((sp.learn || []).map(l => l[1]));
-        return !(LA[sp.id] || []).some(([, k]) => !raw.has(k));
-      }).map(sp => sp.id);
-      check('Mega learnsets merge the whole ancestor line',
-        megaLines.length >= 30 && unmerged.length === 0, { megas: megaLines.length, unmerged: unmerged.slice(0, 8) });
-      const gallade = LA[475] || [];
-      const kirliaKeys = new Set((LA[PRE[475]?.from] || []).map(([, k]) => k));
-      check('Gallade gives up three own moves and takes Kirlia\'s finished list',
-        !!PRE[475] && !['feint', 'fury-cutter', 'false-swipe'].some(k => gallade.some(([, x]) => x === k))
-        && kirliaKeys.size > 0 && [...kirliaKeys].every(k => gallade.some(([, x]) => x === k)),
-        { parent: PRE[475]?.from, kirlia: kirliaKeys.size, gallade: gallade.length });
-      check('protected moves survive the redundancy drop',
-        gallade.some(([, k]) => k === 'psycho-cut') && (LA[379] || []).some(([, k]) => k === 'iron-head')
-        && [480, 481, 482].every(id => (LA[id] || []).some(([, k]) => k === 'mystical-power')));
-      check('the Flabébé line reaches moonblast through the merge',
-        [669, 670, 671, 66901, 67001, 67101].every(id => !data.species[id]
-          || (LA[id] || []).some(([, k]) => k === 'moonblast')));
-
-      const statFxTable = gcfg.STATUS_FX?.STAT || {};
-      const fxKeys = Object.entries(statFxTable);
-      check('engine applies STATUS_FX.STAT to that one stat on either side',
-        fxKeys.length >= 4 && fxKeys.every(([status, [stat, mult]]) => eng.statFx({ status }, stat) === mult
-          && eng.statFx({ status }, stat === 'atk' ? 'def' : 'atk') === 1 && eng.statFx({ id: 1 }, stat) === 1), fxKeys);
-
-      // the foe-aware pick is the argmax of the game's own attack term over the learnset
-      const wall = { id: 76, level: cap, types: data.species[76]?.types || ['rock'], statMult: { def: 8, spd: 1 } };
-      const wallStats = eng.statsOf(wall);
-      const testers = Object.keys(state.learnAll?.learnAll || {}).map(Number)
-        .filter(id => data.species[id] && state.learnAll.learnAll[id].some(([lv, k]) => lv <= cap && data.moves[k]?.cat === 'phys')
-          && state.learnAll.learnAll[id].some(([lv, k]) => lv <= cap && data.moves[k]?.cat === 'spec'))
-        .slice(0, 12);
-      const offPick = [];
-      for (const id of testers) {
-        const att = { id, level: cap }, sp = data.species[id], st = eng.statsOf(att);
-        let want = null, wantVal = -1;
-        for (const [lv, k] of state.learnAll.learnAll[id]) {
-          if (lv > cap || gcfg.MOVE_BLACKLIST.includes(k) || !data.moves[k]) continue;
-          const power = eng.movePower(k, att);
-          if (power <= 0) continue;
-          const mv = data.moves[k], phys = mv.cat === 'phys';
-          const val = ((2 * cap / 5 + 2) * power * (phys ? st.atk : st.spa)
-            / Math.max(1, (phys ? wallStats.def : wallStats.spd) * eng.statFx(wall, phys ? 'def' : 'spd')) / 50 + 2)
-            * (eng.moveAcc(k, att) / 100) * stabOf(sp.types, mv.type) * eng.typeEff(mv.type, wall.types);
-          if (val > wantVal) { wantVal = val; want = k; }
-        }
-        const got = eng.bestMove(att, wall.types, wall);
-        if (want && got?.key !== want) offPick.push({ id, want, got: got?.key });
-      }
-      check('engine pick divides by the defence the move category hits', testers.length > 0 && !offPick.length, offPick.slice(0, 4));
-
-      // learnOf(): a banned move leaves the pool unless it is the last attack the mon can use
-      const banMon = Object.keys(state.learnAll?.learnAll || {}).map(Number).find(id => {
-        const attacks = (state.learnAll.learnAll[id] || []).filter(([lv, k]) => lv <= (data.species[id]?.levelCap || cap)
-          && (data.moves[k]?.power || 0) > 0 && !gcfg.MOVE_BLACKLIST.includes(k));
-        return attacks.length >= 3;
-      });
-      if (banMon) {
-        const full = (state.learnAll.learnAll[banMon] || []).length;
-        const attacks = (state.learnAll.learnAll[banMon] || []).filter(([, k]) => (data.moves[k]?.power || 0) > 0);
-        const one = learnOfSim({ id: banMon, level: cap, ban: [attacks[0][1]] });
-        const all = learnOfSim({ id: banMon, level: cap, ban: attacks.map(([, k]) => k) });
-        check('sim honours the moves the player banned (game learnOf)',
-          one.length < full && !one.some(([, k]) => k === attacks[0][1]) && all.length === full,
-          { id: banMon, full, banned: attacks[0][1] });
-      } else check('sim honours the moves the player banned (game learnOf)', false, 'no mon with 3 attacks');
-
-      // one synthetic mon against a synthetic Mewtwo: Ea × maxHp / Oa, recomputed from the tables
-      const vzone = { id: 150, hp: 4.87, power: .415, region: 'kanto', level: cap, counter: 'psychic', burst: 'psystrike' };
-      const vboss = gameLegendBoss(vzone, 1, eng, data);
-      const vsp = data.species[25];
-      const vproj = { id: 25, shiny: false, status: null, level: cap, types: vsp.types, statMult: 1 };
-      const vcand = { mon: { uid: 'v-25', id: 25, level: cap }, base: vproj, proj: vproj, species: vsp, hp: eng.maxHp(vproj) };
-      const vpart = gamePart(vcand, vboss, eng, data, state.learnAll, { night: false, weather: null });
-      const vEa = (att, def, fixed) => {
-        const keys = fixed ? [fixed] : (state.learnAll.learnAll[att.id] || [])
-          .filter(([lv, key]) => lv <= att.level && !gcfg.MOVE_BLACKLIST.includes(key) && gameMovePower(key, gcfg, state.learnAll) > 0)
-          .map(([, key]) => key);
-        let best = 0;
-        for (const key of keys) {
-          const mv = data.moves[key], power = gameMovePower(key, gcfg, state.learnAll);
-          if (!mv || power <= 0) continue;
-          const st = eng.statsOf(att), dt = eng.statsOf(def), phys = mv.cat === 'phys';
-          const stab = stabOf(data.species[att.id]?.types, mv.type);
-          const term = (2 * att.level / 5 + 2) * power * (phys ? st.atk : st.spa)
-            / Math.max(1, phys ? dt.def : dt.spd) / 50 + 2;
-          best = Math.max(best, term * (gameMoveAcc(key, gcfg, state.learnAll, data) / 100) * stab
-            * eng.typeEff(mv.type, data.species[def.id].types));
-        }
-        return best * Math.pow(gcfg.LEVEL_GAP, att.level - def.level);
-      };
-      const vteam = gcfg.TEAM_SIZE ?? 6, vlz = gcfg.LEGEND_ZONE || {};
-      const voa = vEa(vboss.mon, vproj) / vteam
-        + (vlz.COUNTER ?? .3) * vEa(vboss.mon, vproj, 'psychic')
-        + vteam / (vlz.RAGE ?? 8) * (vlz.BURST ?? 1) * vEa(vboss.mon, vproj, 'psystrike');
-      const vwant = vEa(vproj, vboss.mon) * vcand.hp / Math.max(1, voa);
-      check('game part value is Ea x maxHp / Oa', Math.abs(vpart.value - vwant) <= 1e-9 * Math.max(1, Math.abs(vwant)),
-        { got: vpart.value, want: vwant });
-
-      // the counter fallback takes the WEAKEST qualifying move (Gs sorts ascending)
-      const cfMoves = {
-        'best-a': { type: 'normal', cat: 'spec', power: 150, acc: 100 },
-        'strong-a': { type: 'normal', cat: 'spec', power: 120, acc: 100 },
-        'weak-a': { type: 'normal', cat: 'spec', power: 50, acc: 100 },
-      };
-      const cfData = {
-        cfg: { ...gcfg, MOVE_BLACKLIST: [], SIGNATURE_POWER: {}, WEATHER: null, NIGHT_DAMAGE: null },
-        species: { 1: { id: 1, types: ['normal'] }, 2: { id: 2, types: ['normal'] } },
-        moves: cfMoves, statusMoves: {},
-        learnAll: {
-          learnAll: { 1: [[1, 'best-a'], [1, 'strong-a'], [1, 'weak-a']] },
-          movePower: key => cfMoves[key]?.power || 0, moveAcc: () => 100,
-        },
-      };
-      const cfEng = { moveDamage: (a, d, mv) => mv.power, statsOf: () => ({}) };
-      const cfKey = gameCounterKey(
-        { id: 1, level: cap, types: ['normal'] }, { id: 2, level: cap, types: ['normal'] },
-        null, cfEng, cfData, cfData.learnAll, { night: false, weather: null });
-      check('game counter fallback takes the weakest qualifying move', cfKey === 'weak-a', cfKey);
-
-      // taste: the parsed curve, hp excluded and the hated stat discounted
-      const tcfg = gcfg.TASTES;
-      const taste = { h: 'atk', up: { spa: tcfg?.MAX ?? 25 } };
-      check('taste multiplier follows TASTES',
-        !!tcfg
-        && Math.abs(gameTasteMult(gcfg, taste, 'spa') - (1 + (tcfg.CAP ?? .2))) < 1e-9
-        && Math.abs(gameTasteMult(gcfg, taste, 'atk') - (1 - (tcfg.DIS0 ?? .2))) < 1e-9
-        && gameTasteMult(gcfg, taste, 'hp') === 1,
-        { spa: gameTasteMult(gcfg, taste, 'spa'), atk: gameTasteMult(gcfg, taste, 'atk') });
-
-      // the engine's statMult object scales one stat at a time (the taste bridge)
-      const tproj = { id: 25, level: cap, types: data.species[25].types, statMult: { atk: 2, def: .5 } };
-      const tbase = eng.statsOf({ ...tproj, statMult: 1 }), tstat = eng.statsOf(tproj);
-      check('engine statMult object scales one stat at a time',
-        tstat.atk === tbase.atk * 2 && tstat.def === Math.floor(tbase.def / 2) && tstat.hp === tbase.hp,
-        { atk: tstat.atk, base: tbase.atk, def: tstat.def });
-
-      // mn's own argmax folds the node weather and the night bonus (not Ea's)
-      const mnMoves = {
-        'normal-a': { type: 'normal', cat: 'spec', power: 100, acc: 100 },
-        'ghost-a': { type: 'ghost', cat: 'spec', power: 100, acc: 100 },
-      };
-      const mnData = {
-        cfg: {
-          ...gcfg, MOVE_BLACKLIST: [], SIGNATURE_POWER: {},
-          NIGHT_DAMAGE: { ghost: 1.1, dark: 1.1 }, WEATHER: { TYPES: { fog: { damage: { ghost: 1.1 } } } },
-        },
-        species: { 1: { id: 1, types: ['normal'] }, 2: { id: 2, types: ['normal'] } },
-        moves: mnMoves, statusMoves: {},
-        learnAll: {
-          learnAll: { 1: [[1, 'normal-a'], [1, 'ghost-a']] },
-          movePower: key => mnMoves[key]?.power || 0, moveAcc: () => 100,
-        },
-      };
-      const mnAtt = { id: 1, level: cap, types: ['normal'] }, mnDef = { id: 2, level: cap, types: ['normal'] };
-      const mnDay = gameMnMove(mnAtt, mnDef, cfEng, mnData, mnData.learnAll, { night: false, weather: null });
-      const mnNight = gameMnMove(mnAtt, mnDef, cfEng, mnData, mnData.learnAll, { night: true, weather: null });
-      const mnFog = gameMnMove(mnAtt, mnDef, cfEng, mnData, mnData.learnAll, { night: false, weather: 'fog' });
-      check('mn takes the night/weather factor into its argmax',
-        mnDay?.key === 'normal-a' && mnNight?.key === 'ghost-a' && mnFog?.key === 'ghost-a',
-        { day: mnDay?.key, night: mnNight?.key, fog: mnFog?.key });
-
-      // raids: survival-weighted picks, level-100 pool, game size
-      if (data.cfg.RAID) {
-        const boss = raidBoss({ id: 25 });
-        const picks = raidPicks(boss, save);
-        check('raid pool is level 100', picks.ranked.every(x => x.mon.level >= cap), { pool: picks.ranked.length });
-        check('raid picks are survival weighted',
-          picks.ranked.every((x, i, a) => i === 0 || raidRankScore(a[i - 1], picks.rounds) >= raidRankScore(x, picks.rounds)));
-        check('raid picks respect RAID.MINE', picks.team.length <= (data.cfg.RAID.MINE ?? 2), { picks: picks.team.length });
-        const glass = { dps: 300, alive: 2 }, tank = { dps: 100, alive: 50 };
-        check('2-round glass cannon ranks below a survivor at R=10', raidRankScore(glass, 10) < raidRankScore(tank, 10));
-      }
-
-      // roamers: a boss on the marked node, nothing when none is out
-      const nodes = [{ type: 'wild', name: 'selftest route', pool: [{ id: 25, w: 1 }], lv: [5, 6], roamer: 243 }];
-      const baseSave = { adv: { chapter: 0, nodes }, mons: [{ uid: 'selftest-a', id: 25, level: 50 }], roam: { at: {}, caught: [] } };
-      const roamSave = { ...baseSave, roam: { at: { 243: { ch: 0, until: Date.now() + 1e6 } }, caught: [] } };
-      const p0 = chapterPlan(data, baseSave)[0];
-      const p1 = chapterPlan(data, roamSave)[0];
-      const spec = p1 ? rollBattleFoes(p1, data, roamSave, cap) : null;
-      check('no roamer out, the plan is unchanged', p0 && p0.roamer == null);
-      check('roamer node becomes a level-100 boss',
-        !!spec && spec.boss === true && spec.foes[0].hpMult > 1 && spec.foes[0].level >= (data.cfg.ROAMING?.MIN_LEVEL ?? 100),
-        spec && { level: spec.foes[0].level, hpMult: spec.foes[0].hpMult });
-      const caughtSave = { ...baseSave, roam: { at: { 243: { ch: 0, until: Date.now() + 1e6 } }, caught: [243] } };
-      check('caught roamer is not a boss', chapterPlan(data, caughtSave)[0]?.roamer == null);
-
-      // v0.6 mechanics: evolved wild levels, hordes, status resistance, low-level XP (synthetic tables)
-      const v6 = {
-        cfg: {
-          MAX_LEVEL: 100, WILD_EVOLVED_LEVELS: 2,
-          HORDE: { REGION: 'hoenn', CHANCE: 1, SIZE: 5, LEVELS: [2, 4], HP: .8, RIPOSTE: .5, ONLY: [703] },
-          STATUS_RESIST: { STEP: .6, FLOOR: .25, EDGE_LANDS: 6, ON: ['sleep', 'freeze', 'paralysis'] },
-          ELITE: { RESIST: { 1: .9, 2: .84 } }, XP_LOW: { BELOW: 10, MAX: 3 },
-        },
-        species: { 10: { id: 10, types: ['bug'] }, 13: { id: 13, types: ['bug'] }, 14: { id: 14, types: ['bug'], baby: true }, 15: { id: 15, types: ['bug'] } },
-        evo: { 10: [{ to: 13, level: 7 }], 13: [{ to: 14, level: 10 }], 14: [{ to: 15, level: 14 }] },
-        chapters: [{ reg: 'kanto' }, { reg: 'kanto' }, { reg: 'hoenn' }],
-        forms: {},
-      };
-      check('the wild level bump counts stages and stops at a baby',
-        stageDepth(v6, 10) === 0 && stageDepth(v6, 13) === 1 && stageDepth(v6, 15) === 0
-        && wildLevelBump(v6, 13) === 2 && wildLevelBump(v6, 15) === 0,
-        { d10: stageDepth(v6, 10), d13: stageDepth(v6, 13), d15: stageDepth(v6, 15) });
-      check('a fully evolved species never joins a horde', canEvolveMore(v6, 13) === true && canEvolveMore(v6, 15) === false);
-      check('hordes need their region open and its first chapter unlocked',
-        hordeOpen(v6, { adv: { unlocked: 2 }, travel: { to: ['hoenn'] } }) === true
-        && hordeOpen(v6, { adv: { unlocked: 1 }, travel: { to: ['hoenn'] } }) === false
-        && hordeOpen(v6, { adv: { unlocked: 9 }, travel: { to: [] } }) === false);
-      check('sleep/freeze/paralysis resistance decays to the floor, burn never resists',
-        statusResistOf(v6, {}, 'sleep') === 1 && Math.abs(statusResistOf(v6, { sr: 1 }, 'sleep') - .6) < 1e-9
-        && Math.abs(statusResistOf(v6, { sr: 2 }, 'sleep') - .36) < 1e-9 && statusResistOf(v6, { sr: 3 }, 'paralysis') === .25
-        && statusResistOf(v6, { sr: 1 }, 'burn') === 1 && Math.abs(statusResistOf(v6, { sr: 1, elite: 2 }, 'freeze') - .6 * .84) < 1e-9);
-      check('only the resisted statuses raise the counter', (() => {
-        const m = {};
-        countStatusing(v6, m, 'sleep'); countStatusing(v6, m, 'paralysis'); countStatusing(v6, m, 'burn');
-        return m.sr === 2;
-      })());
-      check('the low-level XP factor runs 3x at level 2 down to 1x at the cut',
-        xpLowFactor(v6.cfg, 2) === 3 && Math.abs(xpLowFactor(v6.cfg, 9) - 1.25) < 1e-9
-        && xpLowFactor(v6.cfg, 10) === 1 && xpLowFactor({}, 1) === 1);
-      // the same maths on the live tables, with the horde knobs forced on
-      const hreg = data.cfg.HORDE?.REGION;
-      if (hreg && data.cfg.HORDE.SIZE > 1 && data.chapters.some(c => (c.reg || 'kanto') === hreg)) {
-        const hfirst = firstChapterOf(data, hreg);
-        const hsave = {
-          ...save,
-          adv: { ...(save.adv || {}), unlocked: Math.max(save?.adv?.unlocked ?? 0, hfirst) },
-          travel: { ...(save.travel || {}), to: [...new Set([...(save?.travel?.to || []), hreg])] },
-        };
-        const hdata = { ...data, cfg: { ...data.cfg, HORDE: { ...data.cfg.HORDE, CHANCE: 1 } } };
-        const wildStep = id => ({ kind: 'battle', type: 'wild', name: 'selftest route', pool: [{ id, w: 1 }], lv: [30, 30], index: 0 });
-        // v0.6 STORY capFor({reg}): the wild roll is clamped to the region cap (mythicals and event/zone nodes are exempt)
-        const hrc = (id, lv) => data.species[id]?.mythical ? lv : Math.min(lv, regionCap(data, hsave.adv, (data.chapters[hsave?.adv?.chapter ?? 0] || {}).reg || 'kanto'));
-        // rollStage follows the game's STAGE_ODDS, so a Rattata pool can legitimately land on Raticate,
-        // and a final form never hordes. Pin the odds to the first stage to test the evolvable case.
-        const hdataBase = { ...hdata, cfg: { ...hdata.cfg, STAGE_ODDS: [100, 0, 0] } };
-        const hs = rollBattleFoes(wildStep(19), hdataBase, hsave, cap);
-        const hbump = hrc(19, Math.min(data.cfg.MAX_LEVEL, 30 + wildLevelBump(data, 19)));
-        check('an evolvable roll brings HORDE.SIZE identical foes at HORDE.HP',
-          !!hs && hs.horde === true && hs.foes.length === data.cfg.HORDE.SIZE && hs.foeSlots === data.cfg.HORDE.SIZE
-          && hs.foes.every(f => f.id === 19 && f.hpMult === data.cfg.HORDE.HP
-            && f.level >= hbump - (data.cfg.HORDE.LEVELS[1] ?? 4) && f.level <= hbump - (data.cfg.HORDE.LEVELS[0] ?? 2)),
-          hs && { n: hs.foes.length, level: hs.foes[0].level, bumped: hbump });
-        const finalId = +(Object.values(data.evo).flat().map(e => +e.to).find(t => t && !data.evo[t] && data.species[t]) || 0);
-        const fs = finalId ? rollBattleFoes(wildStep(finalId), hdata, hsave, cap) : null;
-        const fbump = hrc(finalId, Math.min(data.cfg.MAX_LEVEL, 30 + wildLevelBump(data, finalId)));
-        check('a fully evolved route species stays a single foe at its bumped level',
-          !!fs && !fs.horde && fs.foes.length === 1 && fs.foes[0].level === fbump,
-          fs && { id: finalId, n: fs.foes.length, level: fs.foes[0].level, bumped: fbump });
-        const os = data.cfg.HORDE.ONLY?.[0]
-          ? rollBattleFoes(wildStep(data.cfg.HORDE.ONLY[0]), { ...data, cfg: { ...data.cfg, HORDE: { ...data.cfg.HORDE, CHANCE: 0 } } }, hsave, cap)
-          : null;
-        check('HORDE.ONLY species hordes even at zero chance', !!os && os.horde === true && os.foes.length === data.cfg.HORDE.SIZE,
-          os && { id: data.cfg.HORDE.ONLY[0], n: os.foes.length });
-        // v0.6.2 gate (@1220968 in v0.6.22): !roam && !myth && !phenom && !special && !event && !way && !zone && !tower
-        // and HORDE.ONLY is checked AFTER those, so a listed species on such a node stays a single foe.
-        const gateData = { ...hdataBase, cfg: { ...hdataBase.cfg, HORDE: { ...data.cfg.HORDE, CHANCE: 1 } } };
-        const onlyId = (data.cfg.HORDE.ONLY || []).find(i => !data.species[i]?.mythical) ?? data.cfg.HORDE.ONLY?.[0];
-        const gatedStep = extra => ({ ...wildStep(onlyId), ...extra });
-        const gateFlags = ['special', 'event', 'zone', 'tower', 'way', 'phenom'];
-        const gateRolls = gateFlags.map(f => rollBattleFoes(gatedStep({ [f]: true }), gateData, hsave, cap));
-        const mythId = +(Object.keys(data.species).find(id => data.species[id]?.mythical) || 0);
-        const mythRoll = mythId
-          ? rollBattleFoes(wildStep(mythId), { ...gateData, cfg: { ...gateData.cfg, HORDE: { ...data.cfg.HORDE, CHANCE: 1, ONLY: [mythId] } } }, hsave, cap)
-          : null;
-        check('v0.6.2 群战门控：特殊遭遇/事件/传说区/塔/通道/异象节点与神兽都不成群战',
-          !!onlyId && gateRolls.every(r => r && !r.horde && r.foes.length === 1)
-          && (!mythRoll || !mythRoll.horde)
-          && rollBattleFoes(wildStep(onlyId), gateData, hsave, cap)?.horde === true,
-          { 单只: gateRolls.map(r => r && r.foes.length).join(','), 神兽: mythRoll && `${mythId}:${mythRoll.foes.length}` });
-        // the clamp itself: no wild roll may cross the region cap (mythicals and event/zone nodes exempt)
-        const rcReg = (data.chapters[save?.adv?.chapter ?? 0] || {}).reg || 'kanto';
-        const rcNow = regionCap(data, save?.adv || {}, rcReg);
-        const rolls = Array.from({ length: 60 }, () => rollBattleFoes({ type: 'wild', pool: [{ id: 19, w: 1 }], lv: [20, 90] }, data, save, cap)?.foes?.[0]?.level);
-        check('a wild roll never exceeds the region cap (v0.6 capFor({reg}))',
-          rolls.every(l => l == null || l <= Math.min(data.cfg.MAX_LEVEL, rcNow)),
-          { reg: rcReg, regionCap: rcNow, highest: Math.max(...rolls.filter(x => x != null)) });
-      }
-      /* ---- the simulation cap: one region's gate must not chain the chapters of another ---- */
-      {
-        const fdata = {
-          cfg: { MAX_LEVEL: 100, LEVEL_CAP_MARGIN: 0, LEAGUE_CAP_MARGIN: 3, LEAGUE_DONE_CAP: 100 },
-          regions: [{ key: 'alpha', ace: [10, 10] }, { key: 'beta', ace: [10, 10], everyCap: true }],
-          chapters: [
-            { reg: 'alpha', steps: [{ kind: 'route' }, { kind: 'gym', badge: 'a1' }, { champion: true, badge: 'a1c' }] },
-            { reg: 'alpha', steps: [{ kind: 'route' }, { kind: 'gym', badge: 'a2' }, { champion: true, badge: 'a2c' }] },
-            { reg: 'beta', steps: [{ kind: 'route' }] },
-            { reg: 'beta', steps: [{ kind: 'route' }, { kind: 'gym', badge: 'b1' }, { champion: true, badge: 'b1c' }] },
-            { reg: 'beta', steps: [{ kind: 'route' }, { kind: 'gym', badge: 'b2' }, { champion: true, badge: 'b2c' }] },
-          ],
-        };
-        const fadv = { unlocked: 2, badges: ['a1c', 'a2c'] };                    // alpha beaten, standing in beta
-        const linked = { adv: fadv, link: { from: 'alpha', to: 'beta', side: 'from' } };
-        const walked = { adv: fadv, travel: { to: ['alpha', 'beta'] } };
-        check('beta gates every chapter, alpha only the badge ones (v0.6 everyCap)',
-          nextGymOf(fdata, 'beta', fadv) === 2
-          && nextGymOf({ ...fdata, regions: [{ key: 'alpha', ace: [10, 10] }, { key: 'beta', ace: [10, 10] }] }, 'beta', fadv) === 3
-          && nextGymOf(fdata, 'alpha', fadv) === null
-          && capOf(fdata, 2) === 10 && capOf(fdata, 3) === 20);
-        check('a linked simulation caps each side on its own region',
-          levelCap(fdata, linked) === 10 && regionCap(fdata, fadv, 'alpha') === 100
-          && capForRegion(fdata, linked, 'alpha') === 100 && capForRegion(fdata, linked, 'beta') === 10
-          && chapterInfo(fdata, 0, linked).cap === 100 && chapterInfo(fdata, 2, linked).cap === 10,
-          { 老区域: capForRegion(fdata, linked, 'alpha'), 新区域: capForRegion(fdata, linked, 'beta'), 全局: levelCap(fdata, linked) });
-        check('with no region link all chapters share the one cap',
-          capForRegion(fdata, walked, 'alpha') === 10 && chapterInfo(fdata, 0, walked).cap === 10,
-          { 全局: levelCap(fdata, walked) });
-      }
-      // a horde fights with the whole group and answers every hit it lands
-      const ripTeam = [{ uid: 'selftest-rip', id: 6, level: cap, types: data.species[6]?.types || [], shiny: false, hp: 1e9 }];
-      const ripFoes = Array.from({ length: 5 }, () => { const f = simFoe(19, cap, .8, .85); f.hp = 1e9; return f; });
-      const ripSpec = { foes: ripFoes, slots: 1, foeSlots: 5, horde: true, dmgMult: 1, kind: 'wild', index: 0, xp: false };
-      simBattle(ripTeam, ripSpec);
-      check('a horde that lands a hit is answered by a riposte from the ally it struck',
-        (ripSpec.riposte || 0) > 0, { riposte: ripSpec.riposte });
-      check('every horde member is active, not just the first',
-        ripFoes.filter(f => f.hp < 1e9).length >= 2, { answered: ripFoes.filter(f => f.hp < 1e9).length });
-
-      /* ---- the game's own fielding (It/Fa/Ne), HP ladder (qa) and stall rungs ---- */
-      // a chapter static is It("static",…) = TEAM_SIZE ally seats, and qa(i) makes every foe pay for it
-      // with 1 + ENEMY_HP_PER_ALLY×(TEAM_SIZE-1) HP. A gym keeps the GYM_HP_MULT line the plan built.
-      const seatSpan = 1 + (data.cfg.ENEMY_HP_PER_ALLY ?? .7) * ((data.cfg.TEAM_SIZE ?? 6) - 1);
-      const seatStep = { type: 'static', index: 0, fixed: [{ id: 19, level: 10 }] };
-      const seatSpec = rollBattleFoes(seatStep, data, save, cap);
-      check('一个静态战斗按整队出战，敌方吃到 qa() 的血量放大',
-        !!seatSpec && seatSpec.slots === (data.cfg.TEAM_SIZE ?? 6)
-        && Math.abs(seatSpec.foes[0].hpMult - seatSpan) < 1e-9,
-        seatSpec && { slots: seatSpec.slots, hpMult: seatSpec.foes[0].hpMult, span: seatSpan });
-      // the node's own knobs: power scales HP and damage, hpPower wins on the HP side only
-      const powSpec = rollBattleFoes({ ...seatStep, power: 2 }, data, save, cap);
-      const hpPowSpec = rollBattleFoes({ ...seatStep, power: 2, hpPower: 3 }, data, save, cap);
-      check('hpPower 只接管血量、power 同时接管血量与伤害',
-        !!powSpec && !!hpPowSpec && Math.abs(powSpec.foes[0].hpMult - seatSpan * 2) < 1e-9
-        && Math.abs(hpPowSpec.foes[0].hpMult - seatSpan * 3) < 1e-9
-        && Math.abs(hpPowSpec.dmgMult - (data.cfg.ENEMY_DAMAGE.static ?? 1) * 2) < 1e-9,
-        powSpec && hpPowSpec && { power2: powSpec.foes[0].hpMult, hpPower3: hpPowSpec.foes[0].hpMult, dmg: hpPowSpec.dmgMult });
-      // a gym minion is a trainer fight whose battle power IS GYM_TRAINERS.damage: qa scales its HP too
-      const minionDmg = data.cfg.GYM_TRAINERS?.damage ?? .8;
-      const minion = rollBattleFoes({ type: 'trainer', index: 0, gymTrainer: true, power: minionDmg,
-        pool: [{ id: 19, w: 1, min: 10, max: 10 }] }, data, save, cap);
-      check('道馆小兵的血量也吃 GYM_TRAINERS.damage（不只是伤害）',
-        !!minion && minion.foes.every(f => Math.abs(f.hpMult - minionDmg) < 1e-9)
-        && Math.abs(minion.dmgMult - (data.cfg.ENEMY_DAMAGE.trainer ?? .9) * minionDmg) < 1e-9,
-        minion && { hp: minion.foes[0] && minion.foes[0].hpMult, dmg: minion.dmgMult });
-      // the ally side really fills those seats: awardXp pays XP_ACTIVE_BONUS to i.allies, so a full
-      // fielding leaves no bench mon on a lower XP number than the starters
-      const seatMons = Array.from({ length: 6 }, (_, i) => ({ uid: 'selftest-seat-' + i, id: 19, level: 10,
-        types: data.species[19]?.types || [], shiny: false, hp: 500 }));
-      const seatFoe = simFoe(16, 10, 1, 0); seatFoe.hp = 1;      // dies to the first hit, so the fight ends on turn 1
-      const seatPrevEvents = state.events; state.events = null;  // awardXp caps at the live chapter cap; pin it to MAX_LEVEL
-      const seatRun = simBattle(seatMons, { foes: [seatFoe], slots: (data.cfg.TEAM_SIZE ?? 6),
-        kind: 'static', index: 0, xp: true, dmgMult: 1 });
-      state.events = seatPrevEvents;
-      check('六个席位真的都上场（不再按三人算）',
-        !!seatRun && seatRun.won === true && new Set(seatMons.map(m => Math.round((m.xp || 0) * 1e9))).size === 1
-        && seatMons.every(m => (m.xp || 0) > 0), seatMons.map(m => m.xp));
-      // the stall ladder: a static fight the player does not out-last flees and still advances the node,
-      // a gym takes the same stall as a defeat. The ally is pinned under the foe's HP fraction (1e5/30 vs
-      // 1e9/30) with a foe that cannot hurt it, so neither the stall win nor a knockout can happen.
-      const stallAlly = () => ({ uid: 'selftest-stall', id: 6, level: 10, types: data.species[6]?.types || [], shiny: false, hp: 1e5 });
-      const stallFoe = () => { const f = simFoe(16, 10, 1, 0); f.hp = 1e9; return f; };
-      const stallStatic = simBattle([stallAlly()], { foes: [stallFoe()], slots: 1, kind: 'static', index: 0, xp: false, dmgMult: 1 });
-      const stallGym = simBattle([stallAlly()], { foes: [stallFoe()], slots: 1, kind: 'gym', index: 0, xp: false, dmgMult: 1 });
-      check('僵持的静态战按游戏规则「逃跑但推进节点」',
-        !!stallStatic && stallStatic.won === true && stallStatic.fled === true, stallStatic);
-      check('僵持的道馆战仍然算失败（ir("stall")）', !!stallGym && stallGym.won === false, stallGym);
-      // v0.6.1: the two Mega chapter bosses (mega-mawile / mega-tyranitar) carry chapterBoss on their
-      // static node, and the game's stall rung grew !y.chapterBoss — so they can no longer be walked
-      // past. The flag rides node → plan step → battle spec.
-      const bossStep = { type: 'static', index: 0, fixed: [{ id: 19, level: 10 }], chapterBoss: true };
-      const bossSpec = rollBattleFoes(bossStep, data, save, cap);
-      check('章节首领标记从节点透传到战斗 spec（静态战）',
-        !!bossSpec && bossSpec.chapterBoss === true && !!seatSpec && seatSpec.chapterBoss === false,
-        bossSpec && { boss: bossSpec.chapterBoss, plain: seatSpec.chapterBoss });
-      const stallBoss = simBattle([stallAlly()], { foes: [stallFoe()], slots: 1, kind: 'static', index: 0, xp: false, dmgMult: 1, chapterBoss: true });
-      check('僵持的章节首领静态战改判失败（不再「逃跑但推进」）',
-        !!stallBoss && stallBoss.won === false && stallBoss.fled === undefined, stallBoss);
-      // the live save nodes: the game's Ie.kind==="static" branch always copies Ie.chapterBoss (undefined
-      // for an ordinary blocker), so only the chapter boss lights up.
-      const bossPlanSave = {
-        adv: { chapter: 0, unlocked: 999, node: 0, nodes: [
-          { type: 'static', name: 'Cave Connecterre', id: 73031, level: 62, once: 'mega-mawile', chapterBoss: true, power: 1.4, nocatch: true },
-          { type: 'static', name: 'Route 7', id: 143, level: 60, once: 'kalos-snorlax', rate: 25 },
-        ] },
-        team: [], mons: [], items: {}, money: 0,
-      };
-      const bossPlan = chapterPlan(data, bossPlanSave);
-      check('chapterPlan 只给章节首领静态节点加 chapterBoss（普通静态 blockers 不变）',
-        bossPlan.length === 2 && bossPlan[0].chapterBoss === true && bossPlan[1].chapterBoss === false,
-        bossPlan.map(s => ({ name: s.name, boss: s.chapterBoss })));
-      // the analytic scorer must price the same nodes the sim does: qa's ally span × the node knob for a
-      // static, and a trainer node's own power (a story boss, a gym minion) on both sides of the fight.
-      const thNodes = bossPlanSave.adv.nodes.concat([
-        { type: 'trainer', name: 'Team Flare', trainer: 'Xerneas', team: [[716, 27]], power: 1.15, chapterBoss: true },
-        { type: 'trainer', name: 'Arène', gymTrainer: true, pool: [{ id: 19, w: 10, min: 10, max: 10 }], lv: [10, 10] },
-        { type: 'static', name: 'Raid', id: 249, level: 60, raid: true, hpPower: 5.375, power: 1.4 },
-      ]);
-      const thFoes = chapterEnemies(data, chapterInfo(data, 0, save), thNodes, bossPlanSave);
-      const thBoss = thFoes.find(f => f.id === 73031), thBlock = thFoes.find(f => f.id === 143);
-      const thFlare = thFoes.find(f => f.id === 716), thMinion = thFoes.find(f => f.kind === 'trainer' && f.id === 19);
-      const thRaid = thFoes.find(f => f.id === 249);
-      check('解析评分与 qa 同口径：静态首领吃整队血量 × power，普通 blocker 只吃血量',
-        !!thBoss && !!thBlock && thBoss.power === 1.4
-        && Math.abs(thBoss.hpMult - seatSpan * 1.4) < 1e-9
-        && Math.abs(thBoss.damageMult - (data.cfg.ENEMY_DAMAGE.static ?? 1) * 1.4) < 1e-9
-        && Math.abs(thBlock.hpMult - seatSpan) < 1e-9 && thBlock.power === 1
-        && thBoss.weight === 4 && thBlock.weight === 3,
-        thBoss && thBlock && { boss: thBoss.hpMult, block: thBlock.hpMult, dmg: thBoss.damageMult });
-      check('训练家节点的 power 同时进血量与伤害，道馆小兵按 GYM_TRAINERS.damage',
-        !!thFlare && !!thMinion && thFlare.power === 1.15
-        && Math.abs(thFlare.hpMult - 1.15) < 1e-9
-        && Math.abs(thFlare.damageMult - (data.cfg.ENEMY_DAMAGE.trainer ?? .9) * 1.15) < 1e-9
-        && Math.abs(thMinion.hpMult - minionDmg) < 1e-9
-        && Math.abs(thMinion.damageMult - (data.cfg.ENEMY_DAMAGE.trainer ?? .9) * minionDmg) < 1e-9,
-        thFlare && thMinion && { flare: thFlare.damageMult, minion: thMinion.damageMult });
-      check('静态与道馆同级，raid 类静态仍由自己的卡片定价（保持轻权）',
-        KIND_WEIGHT.static === KIND_WEIGHT.gym && KIND_WEIGHT.static > KIND_WEIGHT.trainer
-        && !!thRaid && thRaid.weight === 1 && thRaid.hpMult === 1 && thRaid.power === 1
-        && thBoss.weight * KIND_WEIGHT.static > thBlock.weight * KIND_WEIGHT.trainer,
-        thRaid && { raid: thRaid.weight, static: KIND_WEIGHT.static, gym: KIND_WEIGHT.gym });
-
-      /* ---- v0.6.1 G2: the Friend Safari rotates one type per Paris calendar day ---- */
-      const sdTypes = ['grass', 'fire', 'water', 'bug', 'electric', 'rock', 'fairy', 'ground', 'ghost',
-        'flying', 'ice', 'fighting', 'psychic', 'poison', 'dragon', 'normal', 'steel', 'dark'];
-      const sdData = { ...data, cfg: { ...data.cfg, SAFARI_DAYS: { zone: 'Safari des Amis', types: sdTypes } } };
-      check('CONFIG.SAFARI_DAYS 进了解析出的 cfg（zone + 18 个属性）',
-        !!data.cfg.SAFARI_DAYS && data.cfg.SAFARI_DAYS.zone === 'Safari des Amis'
-        && (data.cfg.SAFARI_DAYS.types || []).length === 18,
-        data.cfg.SAFARI_DAYS && { zone: data.cfg.SAFARI_DAYS.zone, types: (data.cfg.SAFARI_DAYS.types || []).length });
-      // the rotation steps on the Paris calendar day, not the UTC one: 22:30Z is still the 9th in Paris
-      // (23:30), 23:30Z is already the 10th (00:30), and the whole list has 18 entries (types % 18).
-      check('轮换日序取巴黎日历日，属性 = 日序 % 类型数（跨日界在巴黎午夜）',
-        parisDayIndex(Date.UTC(2026, 11, 9, 12)) === 20796
-        && safariDayTypeOf(sdData, Date.UTC(2026, 11, 9, 12)) === 'fairy'
-        && safariDayTypeOf(sdData, Date.UTC(2026, 11, 9, 22, 30)) === 'fairy'
-        && safariDayTypeOf(sdData, Date.UTC(2026, 11, 9, 23, 30)) === 'ground',
-        { day: parisDayIndex(Date.UTC(2026, 11, 9, 12)), noon: safariDayTypeOf(sdData, Date.UTC(2026, 11, 9, 12)),
-          late: safariDayTypeOf(sdData, Date.UTC(2026, 11, 9, 22, 30)), next: safariDayTypeOf(sdData, Date.UTC(2026, 11, 9, 23, 30)) });
-      check('zone 键口径与 Ta 的 Oe 匹配（habitat 优先，其次 name|area+area，再次 name|species）',
-        zoneKeyOf({ habitat: 'Safari des Amis|x+y' }) === 'Safari des Amis|x+y'
-        && zoneKeyOf({ name: 'N', species: [1] }) === 'N|species'
-        && zoneMatches('Safari des Amis', 'Safari des Amis|a+b') === true
-        && zoneMatches('Safari des Amis', 'Safari des Amis X') === false
-        && safariDay(sdData, { name: 'Safari des Amis', areas: ['xy:friend-safari-bug'] }).active === true
-        && safariDay(sdData, { name: 'Route 7', areas: ['xy:kalos-route-7-area'] }).active === false,
-        zoneKeyOf({ name: 'Safari des Amis', areas: ['xy:friend-safari-bug'] }));
-      const sdKept = safariFilterPool(sdData, new Map([[35, { id: 35, w: 10, min: 5, max: 9 }],
-        [74, { id: 74, w: 5, min: 5, max: 9 }], [6, { id: 6, w: 2, min: 5, max: 9 }]]), 'fairy');
-      check('当日池只留轮换属性的精灵，幸存者的权重原样不动',
-        [...sdKept.keys()].join(',') === '35' && sdKept.get(35).w === 10, [...sdKept.keys()]);
-      const sdHab = { lv: [20, 40], base: { 35: 10, 74: 5 }, night: { 35: 3, 95: 2 }, 'quest:q': { 35: 1, 74: 1 }, arr: [1, 2] };
-      const sdH = safariFilterHabitat(sdData, sdHab, 'fairy');
-      check('ot() 只筛对象子表（含 quest: 表），数组与 lv 原样保留',
-        Object.keys(sdH.base).join(',') === '35' && Object.keys(sdH.night).join(',') === '35'
-        && Object.keys(sdH['quest:q']).join(',') === '35' && sdH.lv === sdHab.lv && sdH.arr === sdHab.arr, sdH);
-      // the live step, wherever it sits in the story: today only the rotating type is in the grass, and
-      // the pool is the daily slice, not the whole habitat.
-      let sdStep = null, sdCh = -1;
-      for (let ch = 0; ch < data.chapters.length && !sdStep; ch++) {
-        for (const st of data.chapters[ch].steps || []) if (safariDay(data, st).active) { sdStep = st; sdCh = ch; break; }
-      }
-      const sdToday = safariDayTypeOf(data);
-      const sdLive = sdStep ? spawnPool(data, sdStep.areas, null, sdStep, sdCh) : null;
-      const sdAll = sdStep ? spawnPool(data, sdStep.areas, null, { ...sdStep, habitat: 'no-rotation' }, sdCh) : null;
-      check('朋友狩猎步今天只出当属性（' + sdToday + '），且是全量池的一个日切',
-        !!sdStep && !!sdLive && sdLive.size > 0 && sdAll.size > sdLive.size
-        && [...sdLive.keys()].every(id => (data.species[id]?.types || []).includes(sdToday)),
-        sdLive && { zone: zoneKeyOf(sdStep), ch: sdCh, today: sdToday, kept: sdLive.size, all: sdAll.size,
-          ids: [...sdLive.keys()].join(',') });
-      // ts(team): a ranked mon carries UNDERGROUND.RANK_STAT^rank into the boss aura
-      const rankStat = data.cfg.RANK_STAT ?? 1, rankMax = data.cfg.UNDERGROUND?.RANK_MAX ?? 5;
-      const auraTeam = rank => [{ proj: { id: 19, level: data.cfg.MAX_LEVEL, shiny: false, rank }, mon: { rank } }];
-      const auraPlain = legendBoss({ id: 19, level: 100 }, null, auraTeam(0), state.engine, data);
-      const auraRanked = legendBoss({ id: 19, level: 100 }, null, auraTeam(3), state.engine, data);
-      check('首领光环计入地下的评级（ts = RANK_STAT^rank）',
-        !!auraPlain && !!auraRanked && Math.abs(auraRanked.aura / auraPlain.aura - Math.pow(rankStat, Math.min(rankMax, 3))) < 1e-9,
-        auraPlain && auraRanked && { plain: auraPlain.aura, ranked: auraRanked.aura, rankStat });
-
-      // zone looper: synthetic chapters and saves
-      const loopData = { chapters: [
-        { name: 'Test One', steps: [
-          { kind: 'route', name: 'Zone A', item: true, loot: { orb: { p: .05, owns: [1, 2] } } },
-          { kind: 'route', name: 'Zone B', item: true, questFind: { item: 'tusk', p: .1, upTo: 10, until: 'nest' } },
-          { kind: 'find', name: 'Zone C', item: 'amber', once: 'amber' },
-          { kind: 'route', name: 'Candy Zone', item: true, candy: 'rc-test' },
-          { kind: 'route', name: 'Night Zone', night: true, item: true, loot: { moon: .1 } },
-        ] },
-        { name: 'Test Two', steps: [{ kind: 'route', name: 'Locked Zone', item: true, loot: { key: .1 } }] },
-      ] };
-      const loopBase = { adv: { chapter: 0, node: 0, unlocked: 0, gifts: {}, badges: [] }, items: {}, mons: [], dex: {} };
-      const loopList = farmTargets(loopData, loopBase);
-      const orbT = loopList.find(t => t.item === 'orb');
-      const tuskT = loopList.find(t => t.item === 'tusk');
-      const moonT = loopList.find(t => t.item === 'moon');
-      const amberT = loopList.find(t => t.item === 'amber');
-      check('farm list marks obtained loot items done',
-        farmTargets(loopData, { ...loopBase, adv: { ...loopBase.adv, gifts: { orb: true } } }).find(t => t.item === 'orb')?.done === true);
-      check('questFind goal reads the bag count',
-        farmTargets(loopData, { ...loopBase, items: { tusk: 10 } }).find(t => t.item === 'tusk')?.done === true);
-      const closedQuest = { ...loopBase, items: { tusk: 2 }, adv: { ...loopBase.adv, gifts: { nest: true } } };
-      check('questFind gift closes the quest',
-        farmTargets(loopData, closedQuest).find(t => t.item === 'tusk')?.done === true
-        && loopPlan(loopData, closedQuest, tuskT).done === true);
-      check('find reward reads the once gift',
-        amberT?.done === false
-        && farmTargets(loopData, { ...loopBase, adv: { ...loopBase.adv, gifts: { amber: true } } })
-          .find(t => t.item === 'amber')?.done === true);
-      check('rare candies are not farm targets',
-        loopList.every(t => t.item !== 'rare-candy')
-        && farmTargets(loopData, { ...loopBase, adv: { ...loopBase.adv, gifts: { 'rc-test': true } } })
-          .every(t => t.item !== 'rare-candy'));
-      check('locked chapters are not offered', !loopList.some(t => t.ch === 1), loopList.map(t => t.ch));
-      const zoneNodes = [
-        { type: 'wild', name: 'Elsewhere' },
-        { type: 'wild', name: 'Elsewhere' },
-        { type: 'item', name: 'Zone A', loot: { orb: .05 } },
-        { type: 'wild', name: 'Zone A', loot: { orb: .05 } },
-        { type: 'trainer', name: 'Zone A', loot: { orb: .05 } },
-        { type: 'heal', name: 'Elsewhere' },
-      ];
-      const zoneSave = { ...loopBase, adv: { ...loopBase.adv, node: 5, nodes: zoneNodes } };
-      const zonePlan = loopPlan(loopData, zoneSave, orbT);
-      check('zone finished triggers the restart decision',
-        loopDecision(zoneSave, { target: orbT }, zonePlan).act === 'restart-zone', zonePlan);
-      const freshSave = { ...loopBase, adv: { ...loopBase.adv, node: 0, nodes: [{ type: 'wild', name: 'Elsewhere' }] } };
-      const freshPlan = loopPlan(loopData, freshSave, orbT);
-      check('fruitless pass restarts immediately',
-        loopDecision(freshSave, { target: orbT }, freshPlan).act === 'restart-fruitless', freshPlan);
-      const phasePlan = loopPlan(loopData, freshSave, moonT);
-      check('phase-gated zone waits',
-        loopDecision(freshSave, { target: moonT }, phasePlan).act === 'wait-phase', phasePlan);
-      check('owns-gated loot is blocked', !!orbT?.blocked && /需要/.test(orbT.why), orbT && orbT.why);
-      check('条件里的宝可梦带图鉴号与名称（monRef，不再只写裸编号）',
-        !!orbT && orbT.why === '需要 拥有 #1 ' + displayName(1) + ', #2 ' + displayName(2), orbT && orbT.why);
-      const dexOnly = { ...loopBase, dex: { 1: {}, 2: {} } };
-      check('released dex entry does not satisfy owns',
-        farmTargets(loopData, dexOnly).find(t => t.item === 'orb')?.blocked === true);
-      const ownedElsewhere = { ...loopBase, pension: { mons: [{ mon: { id: 1 } }] }, under: { slots: [{ mons: [{ id: 2 }] }] } };
-      check('pension and underground mons satisfy owns',
-        farmTargets(loopData, ownedElsewhere).find(t => t.item === 'orb')?.blocked === false);
-      const driftSave = { ...freshSave, adv: { ...freshSave.adv, chapter: 1 } };
-      check('chapter drift restarts the target',
-        loopDecision(driftSave, { target: orbT }, loopPlan(loopData, driftSave, orbT)).act === 'restart-drift');
-      const pausedSave = { ...freshSave, adv: { ...freshSave.adv, paused: true } };
-      check('paused adventure waits',
-        loopDecision(pausedSave, { target: orbT }, loopPlan(loopData, pausedSave, orbT)).act === 'wait-paused');
-
-      // pokémon hunter: weather model, special-spawn list, decision machine
-      const W = data.cfg.WEATHER;
-      const wNow = Math.floor(Date.now() / W.SLOT_MS);
-      const slotOf = s => s * W.SLOT_MS;
-      check('weather hash is the game FNV roll', Math.abs(wHash('ch0|0') - 0.8750208753626794) < 1e-12, wHash('ch0|0'));
-      const wSteps = [
-        { kind: 'route', name: 'W1', bg: 'forest' },
-        { kind: 'route', name: 'W2', climate: { rain: 1 } },
-        { kind: 'route', name: 'W3', climate: { storm: 1 } },
-        { kind: 'static', name: 'W4', bg: 'cave' },
-      ];
-      const wData = { cfg: { WEATHER: W, ROAMING: { WEATHER: { 243: 'storm' } } }, chapters: [{ reg: 'kanto', steps: wSteps }], daytime: data.daytime };
-      const win = (s, save = {}) => weatherAt(wData, save, { ch: 0, step: wSteps[1] }, slotOf(s));
-      const hits = s => wHash('ch0|' + s) < W.CHANCE;
-      const runOf = s => { let n = 0; while (n < 64 && hits(s - n)) n++; return n; };
-      let oddS = null, evenS = null;
-      for (let s = wNow; s < wNow + 600 && (oddS == null || evenS == null); s++) {
-        if (oddS == null && runOf(s) % 2 === 1) oddS = s;
-        if (evenS == null && runOf(s) % 2 === 0) evenS = s;
-      }
-      check('weather uses an odd run and clears an even one',
-        oddS != null && evenS != null && win(evenS) === null && win(oddS) != null, { oddS, evenS, odd: win(oddS) });
-      check('a node with no climate is always clear', weatherAt(wData, {}, { ch: 0, step: wSteps[3] }, slotOf(wNow)) === null);
-      const wRoamSave = { roam: { at: { 243: { ch: 0, until: slotOf(wNow + 5) } } } };
-      check('a placed roamer forces its chapter weather',
-        win(wNow, wRoamSave) === 'storm' && win(wNow + 6, wRoamSave) !== 'storm', { now: win(wNow, wRoamSave), after: win(wNow + 6, wRoamSave) });
-      const nData = { cfg: { WEATHER: { ...W, CLIMATES: { town: { sun: 1 } } }, ROAMING: { WEATHER: {} } },
-        chapters: [{ reg: 'sinnoh', steps: [{ kind: 'route', name: 'N1', bg: 'town' }] }], daytime: data.daytime };
-      const nStep = nData.chapters[0].steps[0];
-      let nightS = null, dayS = null;
-      for (let s = wNow; s < wNow + 300 && (nightS == null || dayS == null); s++) {
-        if (runOf(s) % 2 !== 1) continue;
-        const h = new Date(slotOf(s)).getHours();
-        if (h >= 20 || h < 8) nightS = nightS ?? s;
-        else dayS = dayS ?? s;
-      }
-      check('a night slot drops the daylight type',
-        nightS != null && dayS != null
-        && weatherAt(nData, {}, { ch: 0, step: nStep }, slotOf(nightS)) === null
-        && weatherAt(nData, {}, { ch: 0, step: nStep }, slotOf(dayS)) === 'sun', { nightS, dayS });
-      const tStep = { kind: 'route', name: 'T1', climate: { rain: 1 } };
-      const tData = { cfg: { WEATHER: W, ROAMING: { WEATHER: {} } },
-        chapters: [{ reg: 'kanto', steps: [{ kind: 'route', name: 'T2', climate: { storm: 1 } }, tStep] }], daytime: data.daytime };
-      let trS = null;
-      for (let s = wNow; s < wNow + 500 && trS == null; s++)
-        if (runOf(s) % 2 === 1 && wHash(s + '|ch0') * 2 > 1) trS = s;
-      check('a type missing from the node falls back through TRANSLATE',
-        trS != null && weatherAt(tData, {}, { ch: 0, step: tStep }, slotOf(trS)) === 'rain', trS);
-
-      const hData = {
-        cfg: { WEATHER: W, ROAMING: { WEATHER: {} } },
-        daytime: data.daytime,
-        species: { 1: { id: 1 }, 2: { id: 2 }, 3: { id: 3 }, 4: { id: 4 }, 5: { id: 5 }, 6: { id: 6 } },
-        chapters: [
-          { reg: 'kanto', steps: [
-            { kind: 'route', name: 'Zone A', areas: ['a'], bg: 'forest' },
-            { kind: 'static', name: 'Cave', id: 2, bg: 'cave', night: true, once: 'g2', chance: 1 },
-            { kind: 'static', name: 'Gate', id: 6, bg: 'cave', night: true, once: 'g6', caught: [9] },
-          ] },
-          { reg: 'kanto', steps: [{ kind: 'route', name: 'Zone B', areas: ['b'], bg: 'beach' }] },
-        ],
-        habitats: {
-          'Zone A|a': { base: { 1: 10 }, rain: { 3: 1 }, night: { 4: 1 }, day: { 4: 0 }, 'quest:q3': { 3: 1 } },
-          'Zone B|b': { base: { 1: 10 }, storm: { 5: 1 }, 'quest:q5': { 5: 1 } },
-        },
-      };
-      const hSave = { adv: { unlocked: 1, chapter: 0, nodes: [], gifts: {} }, dex: {} };
-      const hList = specialSpawns(hData, hSave);
-      const byId = id => hList.find(t => t.id === id);
-      check('special spawns list missing conditional mons only', !byId(1) && !!byId(2) && !!byId(3) && !!byId(4) && !!byId(5),
-        hList.map(t => t.id));
-      check('special spawns exclude a caught mon', !specialSpawns(hData, { ...hSave, dex: { 4: {} } }).some(t => t.id === 4));
-      check('special spawns keep the static-only and habitat-only shapes',
-        !!byId(2)?.static && !byId(2)?.sources?.length && !byId(4)?.static
-        && byId(4)?.sources?.length === 1 && byId(4)?.stage?.sources?.[0]?.phases?.includes('night'));
-      check('special spawns block an unmet dex requirement', byId(6)?.blocked === true && /需要/.test(byId(6)?.why || ''), byId(6)?.why);
-      check('special spawns note the quest gate', byId(3)?.blocked === true && /任务 q3/.test(byId(3)?.why || ''), byId(3)?.why);
-      check('special spawns unlock the wild pool with the quest gift',
-        specialSpawns(hData, { ...hSave, adv: { ...hSave.adv, gifts: { q5: true } } }).find(t => t.id === 5)?.blocked === false);
-
-      const pTarget = { id: 2, ch: 0, static: { step: hData.chapters[0].steps[1], phase: 'night', once: 'g2' }, sources: [], wildLocked: [] };
-      const pSave = { adv: { chapter: 0, nodes: [], gifts: {} }, dex: {} };
-      check('hunter waits outside the window', pokeDecision(pSave, { target: pTarget, hunting: false, open: false }).act === 'wait-window');
-      check('hunter starts inside the window', pokeDecision(pSave, { target: pTarget, hunting: false, open: true }).act === 'start');
-      const pFight = { adv: { chapter: 0, nodes: [], gifts: {}, battle: { kind: 'static', enemies: [{ id: 2 }] } }, dex: {} };
-      check('hunter waits out the target battle', pokeDecision(pFight, { target: pTarget, hunting: true, open: true }).act === 'fight');
-      check('hunter restarts after a missed capture',
-        pokeDecision(pSave, { target: pTarget, hunting: true, open: true, sawFight: true, graceAt: Date.now() - HUNT_GRACE_MS - 1 }).act === 'resolve-missed');
-      check('hunter restarts a fruitless static pass',
-        pokeDecision({ adv: { chapter: 0, nodes: [{ type: 'wild' }], gifts: {} }, dex: {} }, { target: pTarget, hunting: true, open: true }).act === 'restart-fruitless');
-      check('hunter stops once the dex gains the mon',
-        pokeDecision({ adv: { chapter: 0, nodes: [], gifts: {} }, dex: { 2: {} } }, { target: pTarget, hunting: true, open: true }).act === 'stop-caught');
-      check('hunter watches when the window closes before a rebuild',
-        pokeDecision({ adv: { chapter: 0, nodes: [{ type: 'wild' }], gifts: {} }, dex: {} }, { target: pTarget, hunting: true, open: false }).act === 'watch');
-      const burnedTarget = { ...pTarget, sources: [], wildLocked: [] };
-      check('hunter stops when the burned static has no wild path',
-        pokeDecision({ adv: { chapter: 0, nodes: [], gifts: { g2: true } }, dex: {} }, { target: burnedTarget, hunting: true, open: true }).act === 'stop-burned');
-      const lockedSource = { step: hData.chapters[0].steps[0], weathers: ['rain'], phases: [], seasons: [], notPhase: null, locks: ['q2'] };
-      const lockedTarget = { ...pTarget, sources: [lockedSource], wildLocked: ['q2'] };
-      check('hunter reports a locked wild pool after the static burned',
-        pokeDecision({ adv: { chapter: 0, nodes: [], gifts: { g2: true } }, dex: {} }, { target: lockedTarget, hunting: true, open: true }).act === 'stop-locked');
-      const pDriftSave = { adv: { chapter: 1, nodes: [], gifts: {} }, dex: {} };
-      check('hunter chases a drifted chapter only inside the window',
-        pokeDecision(pDriftSave, { target: pTarget, hunting: true, open: true }).act === 'restart-drift'
-        && pokeDecision(pDriftSave, { target: pTarget, hunting: true, open: false }).act === 'watch');
-
-      // the three runners share one loop bookkeeping base; a forgotten super() makes every start button
-      // throw, and a per-class copy of these helpers drifts, so pin both here
-      const runSteps = [];
-      {
-        const keep = [...HUNT_LOOPS], R = 4242, other = 4243;
-        const step = (name, ok) => runSteps.push([name, !!ok]);
-        try {
-          const runs = [new RoamerHunt(), new ZoneLooper(), new PokemonHunter()];
-          step('可构造', runs.every(r => r instanceof LoopRunner));
-          step('共用基类', runs.every(r => r.claimLoops === LoopRunner.prototype.claimLoops
-            && r.ownedLoops === LoopRunner.prototype.ownedLoops
-            && r.runGuarded === LoopRunner.prototype.runGuarded));
-          step('初始状态', runs.every(r => r.gen === 0 && r.working === false && r.loopOn === null && r.timer === null));
-          const h = runs[0];
-          h.loopOn = other;
-          HUNT_LOOPS.add(R);
-          HUNT_LOOPS.add(other);
-          const owned = h.ownedLoops();
-          step('负责集合', owned.has(R) && owned.has(other));
-          step('其它循环', h.otherLoops(R).includes(other) && !h.otherLoops(R).includes(R) && !h.otherLoops(other).includes(other));
-          h.claimLoops(R, { adv: { loops: [loopKeyOf(R)] } });   // ours is still in the save: kept, inherited
-          step('继承未掉的循环', HUNT_LOOPS.has(R) && h.loopOn === R);
-          h.claimLoops(R, { adv: { loops: [] } });               // the game dropped the other chapter: forgotten
-          step('忘掉已掉的循环', !HUNT_LOOPS.has(other));
-          step('无存档不报错', h.claimLoops(R, null) === undefined && h.claimLoops(R, {}) === undefined);
-          step('空清理返回 Promise', h.drainOwned([], h.gen) instanceof Promise);
-        } catch (e) {
-          runSteps.push(['构造抛出：' + e.message, false]);
-        } finally {
-          HUNT_LOOPS.clear();
-          for (const ch of keep) HUNT_LOOPS.add(ch);
-        }
-        check('the loop runners build and share one loop base', runSteps.length > 0 && runSteps.every(s => s[1]),
-          runSteps.filter(s => !s[1]).map(s => s[0]).join(' / ') || '三猎手可构造，循环记账集中在同一基类');
-      }
-
-      // window semantics: wild sources OR their conds, seasons overwrite them, statics still AND
-      const beachStep = hData.chapters[1].steps[0];
-      const atOf = s => s * W.SLOT_MS;
-      let nightAt = null, dayRainAt = null, dayClearAt = null, nightWetAt = null, nightClearAt = null;
-      for (let s = wNow; s < wNow + 400 && !(nightAt && dayRainAt && dayClearAt && nightWetAt && nightClearAt); s++) {
-        const at = atOf(s), ph = phaseKey(hData, at);
-        const wet = weatherAt(hData, {}, { ch: 1, step: beachStep }, at);
-        if (ph === 'night' && !nightAt) nightAt = at;
-        if (ph === 'night' && (wet === 'rain' || wet === 'storm') && !nightWetAt) nightWetAt = at;
-        if (ph === 'night' && !wet && !nightClearAt) nightClearAt = at;
-        if (ph === 'day' && wet === 'rain' && !dayRainAt) dayRainAt = at;
-        if (ph === 'day' && !wet && !dayClearAt) dayClearAt = at;
-      }
-      const anyOfSrc = { step: beachStep, weathers: ['rain', 'storm'], phases: ['night'], seasons: [], notPhase: null, locks: [] };
-      const anyOf = { ch: 1, stage: { kind: 'wild', sources: [anyOfSrc] } };
-      check('a wild window admits any active condition',
-        !!nightAt && !!dayRainAt && !!dayClearAt && condsText(anyOfSrc) === '夜晚/下雨/雷暴雨'
-        && !!matchStage(hData, {}, anyOf, nightAt) && !!matchStage(hData, {}, anyOf, dayRainAt)
-        && matchStage(hData, {}, anyOf, dayClearAt) === null);
-      const seasonSrc = { step: beachStep, weathers: [], phases: [], seasons: ['winter'], notPhase: null, locks: [] };
-      const seasonTarget = { ch: 1, stage: { kind: 'wild', sources: [seasonSrc] } };
-      const seasonSlot = want => {
-        for (let s = wNow; s < wNow + 24 * 30; s++) if (seasonAt(atOf(s)) === want) return atOf(s);
-        return null;
-      };
-      const winterAt = seasonSlot('winter'), summerAt = seasonSlot('summer');
-      check('a season entry overwrites the wild conditions',
-        !!winterAt && !!summerAt && condsText(seasonSrc) === '冬季'
-        && !!matchStage(hData, {}, seasonTarget, winterAt)
-        && matchStage(hData, {}, seasonTarget, summerAt) === null);
-      const staticStage = { step: beachStep, skies: ['rain', 'storm'], phase: 'night', seasons: null };
-      const staticTarget = { ch: 1, stage: staticStage };
-      check('static windows still require every gate',
-        !!nightWetAt && !!nightClearAt && !!dayRainAt
-        && !!matchStage(hData, {}, staticTarget, nightWetAt)
-        && matchStage(hData, {}, staticTarget, nightClearAt) === null
-        && matchStage(hData, {}, staticTarget, dayRainAt) === null);
-
-      // a countdown rewrite must not collapse the card the player just opened
-      const detHost = document.createElement('div');
-      const detHtml = n => `<details class="pcopt-det" data-det="x"><summary>s</summary><div>${n}</div></details>`;
-      mountBlock(detHost, 'det-test', 'a', detHtml(1), () => {});
-      detHost.querySelector('details').open = true;
-      mountBlock(detHost, 'det-test', 'b', detHtml(2), () => {});
-      const detKept = detHost.querySelector('details')?.open === true && detHost.innerHTML.includes('2');
-      state.detOpen && delete state.detOpen.x;
-      check('重绘只换内容，已展开的卡片不会被折叠（mountBlock 记住 open）', detKept,
-        { open: detKept, html: detHost.innerHTML.slice(0, 60) });
-      // the map screen's legend zones move above the Arènes, in place and idempotently
-      const mapList = document.createElement('div');
-      mapList.className = 'mp-list';
-      mapList.innerHTML = '<h4>Arènes</h4><button data-ch="0">ch 0</button><button data-ch="1">ch 1</button>'
-        + '<h4>Ligue</h4><h4>Légendaires</h4><button data-ch="Z145">zone 145</button>'
-        + '<button data-ch="Z146">zone 146</button><div class="mp-row lz-lock"></div>';
-      reorderLegendChapters(mapList);
-      const once = mapList.innerHTML;
-      reorderLegendChapters(mapList);
-      const kids = [...mapList.children];
-      check('the map screen lists the legend zones first',
-        kids[0]?.classList.contains('pcopt-qnav')
-        && kids[1]?.tagName === 'H4' && /l[ée]gend|神兽|传说/i.test(kids[1].textContent)
-        && kids[2]?.dataset.ch === 'Z145' && kids[3]?.dataset.ch === 'Z146'
-        && kids[4]?.classList.contains('lz-lock') && kids[5]?.textContent === 'Arènes'
-        && once === mapList.innerHTML,
-        kids.map(k => k.outerHTML));
-
-      // elite picks hide the game's Optimize button: mine puts one back, once, and never over the game's own
-      const optHead = document.createElement('div');
-      optHead.innerHTML = '<div class="map-sum"><span>Nv. 100</span><button class="evt-x">×</button></div>';
-      mountEliteOptButton({ tier: 1 }, optHead);
-      const optBtn = optHead.querySelector('[data-pcopt="elite-opt"]');
-      const placed = !!optBtn && optBtn.nextElementSibling === optHead.querySelector('.evt-x') && optBtn.className === 'btn small gold';
-      mountEliteOptButton({ tier: 1 }, optHead);
-      const deduped = optHead.querySelectorAll('[data-pcopt="elite-opt"]').length === 1;
-      optHead.querySelector('.map-sum').insertAdjacentHTML('afterbegin', '<button id="evt-opt">Optimiser</button>');
-      mountEliteOptButton({ tier: 1 }, optHead);
-      const gameWins = !optHead.querySelector('[data-pcopt="elite-opt"]');
-      const plainHead = document.createElement('div');
-      plainHead.innerHTML = '<div class="map-sum"><span>Nv. 100</span><button class="evt-x">×</button></div>';
-      mountEliteOptButton({ tier: 0 }, plainHead);
-      const outsideElite = !plainHead.querySelector('[data-pcopt="elite-opt"]');
-      check('the elite picker gets one Optimize button, the game\'s own wins',
-        placed && deduped && gameWins && outsideElite, { placed, deduped, gameWins, outsideElite });
-
-      // ranks and shinies scale the stats the way the game's ia() does, and candidates carry them
-      const rkR = data.cfg.RANK_STAT ?? 1;
-      const plainMon = { id: 25, level: cap, types: data.species[25].types };
-      const s0 = eng.statsOf(plainMon), s2 = eng.statsOf({ ...plainMon, rank: 2 }), sS = eng.statsOf({ ...plainMon, shiny: true });
-      check('rank and shiny multiply the stats',
-        s2.atk >= Math.floor(s0.atk * rkR * rkR) - 2 && s2.atk > s0.atk
-        && sS.atk >= Math.floor(s0.atk * (1 + data.cfg.SHINY_STAT_BONUS)) - 2 && sS.atk > s0.atk,
-        { base: s0.atk, rank2: s2.atk, shiny: sS.atk, rankStat: rkR });
-      // v0.6: an owned shiny is scaled by its region's shiny-dex progress (the game's shinyDexIds +
-      // shinyDex), a foe keeps the fixed SHINY_STAT_BONUS. The counted rows are the region's base
-      // species minus the legendaries, the mythicals and the online-trade quest list.
-      const sd = data.cfg.SHINY_DEX || {};
-      const questSet = new Set(data.cfg.ONLINE_TRADE_QUEST || []);
-      const countedIn = key => {
-        const reg = (data.regions || []).find(r => r.key === key && r.dex);
-        if (!reg) return [];
-        return Object.values(data.species).filter(sp => !sp.form && !legendSp(sp)
-          && !questSet.has(sp.id) && sp.id >= reg.dex[0] && sp.id <= reg.dex[1]).map(sp => sp.id);
-      };
-      const dexOf = ids => Object.fromEntries(ids.map(id => [id, { shiny: true }]));
-      const kantoAll = countedIn('kanto'), kalosAll = countedIn('kalos');
-      const kantoEmpty = shinyDexProgress(data, { dex: {} }, 'kanto');
-      const kantoOne = shinyDexProgress(data, { dex: dexOf(kantoAll.slice(0, 1)) }, 'kanto');
-      const kantoFull = shinyDexProgress(data, { dex: dexOf(kantoAll) }, 'kanto');
-      check('the shiny bonus follows the region dex progress (v0.6)',
-        sd.ON === true && sd.STEPS > 0 && sd.MAX > 0 && kantoAll.length > 50 && kalosAll.length > 0
-        && kantoEmpty.step === 0 && kantoEmpty.bonus === 0 && kantoEmpty.need > 0 && kantoEmpty.all === kantoAll.length
-        && kantoFull.step === sd.STEPS && Math.abs(kantoFull.bonus - sd.MAX) < 1e-9 && kantoFull.need === 0
-        && kantoOne.n === 1 && kantoOne.bonus >= kantoEmpty.bonus && kantoOne.need <= kantoEmpty.need,
-        { kanto: kantoAll.length, kalos: kalosAll.length, empty: kantoEmpty, one: kantoOne, full: kantoFull });
-      // a shiny recorded on a form row feeds its base species. v0.6.2: a Mega feeds the region of the
-      // SPECIES it mega-evolved from (the game's nn @1093080 = i(FORMS.isMega ? baseOf : id)), not the 'kalos'
-      // its form row is registered under, so a full 关都 dex lifts Mega Venusaur and a full 卡洛斯 one does not.
-      const [kantoFormId, kantoForm] = Object.entries(data.forms || {}).find(([, f]) => kantoAll.includes(f.base)) || [];
-      const formProg = shinyDexProgress(data, { dex: kantoFormId ? { [kantoFormId]: { shiny: true } } : {} }, 'kanto');
-      const megaRows = Object.entries(data.forms || {}).filter(([, f]) => f.mega && f.region === 'kalos');
-      const [megaId, megaRow] = megaRows.find(([, f]) => kantoAll.includes(f.base)) || megaRows[0] || [];
-      const ownedFull = withPinnedSave({ dex: dexOf(kantoAll) }, () => eng.statsOf({ ...plainMon, shiny: true, owned: true }));
-      const ownedEmpty = withPinnedSave({ dex: {} }, () => eng.statsOf({ ...plainMon, shiny: true, owned: true }));
-      const ownedNone = withPinnedSave({ dex: {} }, () => eng.statsOf({ ...plainMon, owned: true }));
-      check('owned shinies read their region table, a Mega reads its species region, foes keep the fixed bonus',
-        !!kantoForm && formProg.n === 1 && !!megaRow && kantoAll.includes(megaRow.base)
-        && Math.abs(shinyBonusOf(data, { dex: dexOf(kantoAll) }, { id: +megaId, shiny: true }) - sd.MAX) < 1e-9
-        && shinyBonusOf(data, { dex: dexOf(kalosAll) }, { id: +megaId, shiny: true }) === 0
-        && shinyBonusOf(data, null, { id: 25, shiny: true }) === (data.cfg.SHINY_STAT_BONUS || 0)
-        && ownedEmpty.atk === ownedNone.atk && Math.abs(ownedFull.atk / ownedEmpty.atk - (1 + sd.MAX)) < 0.02,
-        { form: kantoFormId, mega: megaId, megaBase: megaRow?.base, foe: sS.atk,
-          ownedEmpty: ownedEmpty.atk, ownedNone: ownedNone.atk, ownedFull: ownedFull.atk });
-      // the Monte-Carlo pins one save for its hot loops (readSave() costs a full storage read per call)
-      const liveSave = readSave();
-      const pinProbe = withPinnedSave({ mons: [], dex: {} }, () => saveForSim());
-      check('the sim pins one save and restores it afterwards',
-        pinProbe && pinProbe !== liveSave && saveForSim() === liveSave && withPinnedSave(null, () => saveForSim()) === liveSave,
-        { pinned: !!pinProbe, restored: saveForSim() === liveSave });
-      const rankSave = { mons: [{ uid: 'rk-test', id: 25, level: cap, rank: 3, shiny: true }], team: [], adv: { unlocked: 99 }, dex: dexOf(kantoAll) };
-      const rankCand = projectCandidates(eng, data, rankSave, cap, { anyRegion: true, branches: false })[0];
-      check('candidates carry their rank and shiny',
-        !!rankCand && rankCand.proj.rank === 3 && rankCand.proj.shiny === true && rankCand.base.owned === true
-        && withPinnedSave(rankSave, () => eng.statsOf(rankCand.proj).atk)
-          > withPinnedSave(rankSave, () => eng.statsOf({ ...rankCand.proj, rank: 0, shiny: false }).atk),
-        rankCand && rankCand.proj);
-      // the game's search boxes are found by dex number, never by a (language-dependent) name
-      const [formId, formInfo] = Object.entries(data.forms || {})[0] || [];
-      check('search keys are dex numbers, not names',
-        searchKey(25) === '25' && searchKey(25, true) === '25'
-        && (!formId || (searchKey(+formId, true) === String(formInfo.base) && searchKey(+formId) === String(+formId))),
-        { base: searchKey(25, true), form: formId && searchKey(+formId, true) });
-      setScores('selftest:key', [{ uid: 'a', id: 1, level: 1, raw: 50 }, { uid: 'b', id: 2, level: 1, raw: 200 }, { uid: 'a', id: 1, level: 1, raw: 80 }]);
-      check('scores are normalised to the best mon = 100',
-        state.scores.map.get('b').score === 100 && state.scores.map.get('a').score === 40 && state.scores.map.size === 2,
-        [...state.scores.map.values()].map(r => r.uid + ':' + r.score));
-      state.scores = null;
-
-      /* The team picker overlay is one singleton shared by every activity: its filter bar and PC grid
-       * outlive the fight that opened them, so the header text is the only thing that changes. Moving
-       * from the underground (modelled) to the candy factory (not modelled, and its reward depends on
-       * the floor alone) has to leave no score chip, no 评分 ↓ button, no sorted grid, no ▲ mark. */
-      if (!pickHead() && !document.getElementById('evt-pick')) {
-        const fake = document.createElement('div');
-        fake.innerHTML = '<div id="evt-pick-head"><h2>Équipe 1 · Souterrain</h2><span class="ug-theme">flooded</span></div>'
-          + '<div id="evt-pick"><div class="pc-filters"></div>'
-          + '<div id="evt-pc"><div class="pc-cell" data-uid="a"></div><div class="pc-cell" data-uid="b"></div></div></div>';
-        document.body.appendChild(fake);
-        const pc = fake.querySelector('#evt-pc');
-        const clean = () => !fake.querySelector('#pcopt-sort') && !fake.querySelector('#pcopt-pc')
-          && !fake.querySelector('.pcopt-score') && !fake.querySelector('.pcopt-rec')
-          && pc.style.display === '' && state.scoreSort === false;
-        setScores('under:flooded', [{ uid: 'a', id: 1, level: 1, raw: 100 }, { uid: 'b', id: 2, level: 1, raw: 50 }]);
-        state.scoreSort = true;
-        markScores();
-        const mounted = !!fake.querySelector('#pcopt-sort') && !!fake.querySelector('#pcopt-pc')
-          && pc.style.display === 'none' && fake.querySelectorAll('#evt-pc .pcopt-score').length === 2;
-        // another underground theme: the old chips belong to the old guards
-        state.scores = { ...state.scores, key: 'under:crystal' };
-        markScores();
-        const retheme = clean();
-        // the candy factory reuses the same nodes with its own header: nothing of ours may stay
-        setScores('under:flooded', [{ uid: 'a', id: 1, level: 1, raw: 100 }, { uid: 'b', id: 2, level: 1, raw: 50 }]);
-        state.scoreSort = true;
-        markScores();
-        fake.querySelector('#evt-pick-head h2').textContent = 'Équipe · Fabrique de Bonbons';
-        fake.querySelector('.ug-theme').remove();
-        const rec = document.createElement('span');
-        rec.className = 'pcopt-rec';
-        pc.firstElementChild.appendChild(rec);
-        markRecommended();
-        markScores();
-        const candyClean = clean();
-        fake.remove();
-        state.scores = null;
-        check('unmodelled picker headers leave no score or recommendation marks',
-          mounted && retheme && candyClean, { mounted, retheme, candyClean });
-      }
-      // the ban search: its pick under the chosen bans is the one it claims, and it never loses to no bans
-      const banZone = legendZones().find(z => data.species[z.id]);
-      if (!banZone) check('ban search is consistent', false, 'no legend zone');
-      else {
-        const banKeys = new Set((state.learnAll?.learnAll?.[6] || []).filter(([lv, k]) => lv <= cap && !data.cfg.MOVE_BLACKLIST.includes(k)
-          && data.moves[k] && (eng.movePower(k) > 0 || data.statusMoves?.[k])).map(([, k]) => k));
-        const banProj = { id: 6, level: cap, shiny: true, types: data.species[6].types, rank: 1 };
-        const banCtx = banContext(banProj, banKeys, banZone, 5, eng, data);
-        const banBest = banCtx && optimizeBans(banCtx, new Set());
-        const banChk = banBest && banEval(banCtx, banBest.banned);
-        check('ban search is consistent',
-          !!banBest && banChk.atkKey === banBest.atkKey && (banChk.smKey || null) === (banBest.smKey || null)
-          && banBest.value >= banBest.before.value - 1e-9 && banCtx.attacks.some(k => !banBest.banned.has(k)),
-          banBest && { attack: banBest.atkKey, status: banBest.smKey, banned: [...banBest.banned], before: banBest.before.value, after: banBest.value });
-      }
-
-      // my picker button goes right after the game's own Optimize, once, and is disabled while busy
-      const hdrHead = document.createElement('div');
-      hdrHead.innerHTML = '<div class="map-sum"><span>Nv. 100</span><button id="evt-opt">Optimiser</button><button class="evt-x">×</button></div>';
-      mountHeaderButton('legend', 'Opt+', 'tip', () => {}, false, hdrHead);
-      mountHeaderButton('legend', 'Opt+', 'tip', () => {}, true, hdrHead);
-      const hdrBtns = hdrHead.querySelectorAll('[data-pcopt="hdr-legend"]');
-      const hdrOne = hdrBtns.length === 1 && hdrBtns[0].previousElementSibling?.id === 'evt-opt'
-        && hdrBtns[0].nextElementSibling?.classList.contains('evt-x') && hdrBtns[0].disabled;
-      const bareHead = document.createElement('div');
-      bareHead.innerHTML = '<div class="map-sum"><span>Nv. 100</span><button class="evt-x">×</button></div>';
-      mountHeaderButton('underground', 'Opt+', 'tip', () => {}, false, bareHead);
-      const bareBtn = bareHead.querySelector('[data-pcopt="hdr-underground"]');
-      check('my picker button follows the game\'s Optimize, once',
-        hdrOne && !!bareBtn && bareBtn.nextElementSibling?.classList.contains('evt-x'),
-        { hdrOne, bare: !!bareBtn });
-
-      // candy leveling: the bundle's candy table, the Kanto value, then the planner's orders
-      const expCandies = data.cfg.EXP_CANDIES || {};
-      check('exp candies parse the four bag items',
-        ['exp-candy-s', 'exp-candy-m', 'exp-candy-xl', 'exp-candy-big']
-          .every(id => expCandies[id]?.xp > 0) && Object.keys(expCandies).length === 4,
-        Object.keys(expCandies));
-      const candySave = { items: {}, adv: { unlocked: 0, chapter: 0, badges: [] }, team: [], mons: [] };
-      const kantoXp = id => candyXpFor(data, candySave, id);
-      check('candy xp is the Kanto value',
-        kantoXp('exp-candy-s') === 600 && kantoXp('exp-candy-m') === 9000
-        && kantoXp('exp-candy-xl') === 150000 && kantoXp('exp-candy-big') === 600000,
-        ['exp-candy-s', 'exp-candy-m', 'exp-candy-xl', 'exp-candy-big'].map(kantoXp));
-
-      // a small, deterministic world: one open region, no chapters, cap 10 (growth 1 below 10)
-      const candyData = {
-        cfg: { ...data.cfg, MAX_LEVEL: 10, XP_SCALE: 3, REGION_XP: {}, UNDERGROUND: { RANK_XP: 1.5, RANK_MAX: 5 } },
-        regions: [{ key: 'kanto', name: 'Kanto', dex: [1, 151], ace: [14, 8], open: true }],
-        chapters: [], evo: {},
-      };
-      const candyMon = (level, xp, rank = 0) => ({ uid: 'candy-test', id: 25, level, xp, rank });
-      const candyPlanSave = items => ({ items, adv: { unlocked: 0, chapter: 0, badges: [] }, team: [], mons: [] });
-      const bulk = planCandies(candyData, candyPlanSave({ 'exp-candy-s': 3 }), candyMon(1, 0));
-      check('candy planner fits the exp candies under the cap',
-        bulk.reachable && bulk.to.level === 10 && bulk.to.xp === 0
-        && bulk.steps.length === 1 && bulk.steps[0].id === 'exp-candy-s' && bulk.steps[0].count === 3
-        && bulk.wasteXp === 57 && bulk.trace.length === 3,
-        { steps: bulk.steps, to: bulk.to, waste: bulk.wasteXp, trace: bulk.trace.length });
-      const rare = planCandies(candyData, candyPlanSave({ 'rare-candy': 1 }), candyMon(9, 0));
-      check('candy planner finishes a level with one rare candy, no waste',
-        rare.reachable && rare.to.level === 10 && rare.wasteXp === 0
-        && rare.steps[0]?.id === 'rare-candy' && rare.steps[0].count === 1,
-        { steps: rare.steps, to: rare.to, waste: rare.wasteXp });
-      const partial = planCandies(candyData, candyPlanSave({ 'exp-candy-s': 1 }), candyMon(1, 0));
-      check('candy planner reports the missing xp',
-        partial.reachable === false && partial.missingXp === 1143
-        && partial.to.level === 7 && partial.to.xp === 21,
-        { missing: partial.missingXp, to: partial.to });
-      const capped = planCandies(candyData, candyPlanSave({ 'exp-candy-s': 3 }), candyMon(10, 0));
-      check('candy planner leaves a capped mon alone',
-        capped.capped === true && capped.trace.length === 0 && capped.steps.length === 0, capped);
-      const exact = planCandies(candyData, candyPlanSave({ 'exp-candy-s': 1 }), candyMon(7, 564));
-      check('candy planner crosses exactly with no waste',
-        exact.reachable && exact.to.level === 10 && exact.wasteXp === 0
-        && exact.steps[0]?.id === 'exp-candy-s' && exact.trace.length === 1,
-        { to: exact.to, waste: exact.wasteXp, trace: exact.trace });
-      const rank0 = candyNeedFor(candyData, candyPlanSave({}), candyMon(9, 0));
-      const rank1 = candyNeedFor(candyData, candyPlanSave({}), candyMon(9, 0, 1));
-      check('underground rank raises the candy cost', rank1 === Math.floor(rank0 * 1.5) && rank1 > rank0, { rank0, rank1 });
-
-      // the crossing candy is chosen, not the sum of everything that fits: 130 000 XP
-      // left, five S candies would raise the XL's overshoot, so the XL crosses alone
-      const candyData130 = { ...candyData, cfg: { ...candyData.cfg, MAX_LEVEL: 2, XP_SCALE: 13000 } };
-      const pick = planCandies(candyData130, candyPlanSave({ 'exp-candy-s': 5, 'exp-candy-xl': 1 }), candyMon(1, 0));
-      check('candy planner crosses with the cheap candy, not the whole bag',
-        pick.reachable && pick.to.level === 2 && pick.wasteXp === 20000 && pick.trace.length === 1
-        && pick.steps.length === 1 && pick.steps[0].id === 'exp-candy-xl' && pick.steps[0].count === 1,
-        { steps: pick.steps, waste: pick.wasteXp, to: pick.to });
-
-      // the level cost follows the current region, not the mon's species
-      const johtoCh = firstChapterOf(data, 'johto');
-      const johtoSave = { items: {}, travel: { to: ['johto'] }, adv: { unlocked: Math.max(0, johtoCh), chapter: Math.max(0, johtoCh), badges: [] }, team: [], mons: [] };
-      const kantoMon = { uid: 'candy-test', id: 25, level: 5, xp: 0, reg: 'kanto' };
-      const kantoNeed = candyNeedFor(data, candySave, kantoMon);
-      const johtoNeed = candyNeedFor(data, johtoSave, kantoMon);
-      const kantoGrant = candyXpFor(data, candySave, 'exp-candy-s');
-      const johtoGrant = candyXpFor(data, johtoSave, 'exp-candy-s');
-      check('candy cost and grant follow the current region',
-        johtoCh >= 0 && kantoNeed === 144 && johtoNeed === 180 && kantoGrant === 600 && johtoGrant === 750,
-        { kantoNeed, johtoNeed, kantoGrant, johtoGrant });
-
-      // the parent-chain rebuild once counted one binary chunk twice: 14 S in a bag of 13
-      const reproData = {
-        cfg: { EXP_CANDIES: { 'exp-candy-s': { xp: 1e3, badges: 0 }, 'exp-candy-m': { xp: 15e3, badges: 3 },
-          'exp-candy-xl': { xp: 25e4, badges: 6 }, 'exp-candy-big': { xp: 1e6, badges: 8 } },
-          EXP_CANDY_MULT: .6, MAX_LEVEL: 100, XP_SCALE: 3, REGION_XP: {},
-          UNDERGROUND: { RANK_XP: 1.5, RANK_MAX: 5 }, XP_GROWTH_FROM: 10 },
-        regions: [{ key: 'kanto', name: 'Kanto', dex: [1, 151], ace: [14, 8], open: true }],
-        chapters: [], evo: {}, species: { 25: 1 },
-      };
-      const reproSave = { items: { 'exp-candy-s': 13, 'exp-candy-m': 47, 'exp-candy-xl': 50 },
-        adv: { unlocked: 0, chapter: 0, badges: [] }, team: [], mons: [] };
-      const dataSaved = state.data;
-      let repro, richPlan;
-      state.data = reproData;
-      try {
-        repro = planCandies(reproData, reproSave, { uid: 'candy-repro', id: 25, level: 35, xp: 2066, rank: 1 });
-        // rarity: with plenty of common candies the big and rare ones are saved
-        richPlan = planCandies(reproData, { items: { 'exp-candy-s': 300, 'exp-candy-m': 80, 'exp-candy-xl': 30, 'exp-candy-big': 6, 'rare-candy': 8 },
-          adv: { unlocked: 0, chapter: 0, badges: [] }, team: [], mons: [] }, { uid: 'candy-rich', id: 25, level: 85, xp: 0, rank: 0 });
-      } finally { state.data = dataSaved; }
-      const richUsed = Object.fromEntries(richPlan.steps.map(st => [st.id, st.count]));
-      check('candy planner saves the rarer candies when common ones are enough',
-        richPlan.reachable && richPlan.wasteXp === 0 && !richUsed['exp-candy-big'] && (richUsed['rare-candy'] || 0) <= 1
-        && (richUsed['exp-candy-s'] || 0) + (richUsed['exp-candy-m'] || 0) > 0,
-        { steps: richPlan.steps, waste: richPlan.wasteXp });
-      const reproCounts = {};
-      for (const st of repro.steps) reproCounts[st.id] = (reproCounts[st.id] || 0) + st.count;
-      check('candy plan never counts a binary chunk twice',
-        repro.reachable && repro.to.level === 100 && repro.wasteXp === 304 && repro.trace.length === 87
-        && Object.entries(reproCounts).every(([id, n]) => n <= reproSave.items[id])
-        && repro.trace.length === repro.steps.reduce((n, st) => n + st.count, 0),
-        { steps: repro.steps, waste: repro.wasteXp, trace: repro.trace.length });
-
-      // the exact search runs on the UI thread (优化糖果 button → runCandyPlan → planCandies is synchronous),
-      // and a low level leaves an XP gap so wide that the per-candy bound stops clipping the combinations:
-      // without the budgets these two bags run to the node limit for seconds and the search is thrown
-      // away; the plan handed back on the way out still has to be legal, reachable and reproducible.
-      const slowBags = [
-        { 'exp-candy-s': 5000, 'exp-candy-m': 1000, 'exp-candy-xl': 300, 'exp-candy-big': 60, 'rare-candy': 100 },
-        { 'exp-candy-s': 500000, 'exp-candy-m': 100000, 'exp-candy-xl': 20000, 'exp-candy-big': 3000, 'rare-candy': 5000 },
-      ];
-      const slowSteps = [];
-      for (const [bi, items] of slowBags.entries()) {
-        const bigSave = { items, adv: { unlocked: 0, chapter: 0, badges: [] }, team: [], mons: [] };
-        const bigMon = { uid: 'candy-slow', id: 25, level: 2, xp: 0, rank: 0 };
-        const t0 = perfNow();
-        const bigPlan = planCandies(reproData, bigSave, bigMon);
-        const ms = Math.round(perfNow() - t0);
-        const again = planCandies(reproData, bigSave, bigMon);
-        const used = Object.fromEntries(bigPlan.steps.map(st => [st.id, st.count]));
-        slowSteps.push([`仓${bi} 预算内出解(${ms}ms)`,
-          ms < 1500 && bigPlan.reachable && bigPlan.to.level === 100
-          && bigPlan.trace.length === bigPlan.steps.reduce((n, st) => n + st.count, 0)
-          && Object.entries(used).every(([id, n]) => n <= items[id])
-          && bigPlan.trace.every(tr => (items[tr.id] || 0) > 0)]);
-        slowSteps.push([`仓${bi} 两次同解`,
-          JSON.stringify(bigPlan.steps) === JSON.stringify(again.steps) && bigPlan.wasteXp === again.wasteXp]);
-      }
-      check('candy planner stops the exact search inside its budget',
-        slowSteps.length === 4 && slowSteps.every(s => s[1]),
-        slowSteps.filter(s => !s[1]).map(s => s[0]).join(' / ') || '两个大仓均在预算内出解，合法且可复现');
-
-      // the candy row's goal switch. Same bag, same mon, same set of legal plans - only the order
-      // the search ranks them by changes, so each goal has to win at its own game and neither may go illegal.
-      const legalPlan = (p, items) => p.reachable && p.to.level === 100
-        && p.trace.length === p.steps.reduce((n, st) => n + st.count, 0)
-        && p.steps.every(st => (items[st.id] || 0) >= st.count)
-        && p.trace.every(tr => (items[tr.id] || 0) > 0);
-      const modeRows = [];
-      for (const [bi, items] of slowBags.entries()) {
-        const mSave = { items, adv: { unlocked: 0, chapter: 0, badges: [] }, team: [], mons: [] };
-        const mMon = { uid: 'candy-mode', id: 25, level: 2, xp: 0, rank: 0 };
-        const byWaste = planCandies(reproData, mSave, mMon, 'waste');
-        const byClicks = planCandies(reproData, mSave, mMon, 'clicks');
-        modeRows.push([`仓${bi} 两档均合法`, legalPlan(byWaste, items) && legalPlan(byClicks, items)]);
-        modeRows.push([`仓${bi} 省点击不更多`, byClicks.clicks <= byWaste.clicks
-          && byClicks.clicks === byClicks.steps.reduce((n, st) => n + st.count, 0)
-          && byWaste.wasteXp <= byClicks.wasteXp]);
-      }
-      // the row default and the remembered setting: an unknown stored value must fall back, never crash
-      const modeSaved = state.candyMode;
-      const modeBag = { items: slowBags[0], adv: { unlocked: 0, chapter: 0, badges: [] }, team: [], mons: [] };
-      const modeMon = { uid: 'candy-mode', id: 25, level: 2, xp: 0, rank: 0 };
-      let modeState = false;
-      state.candyMode = 'clicks';
-      try {
-        const fromState = planCandies(reproData, modeBag, modeMon);
-        state.candyMode = 'nonsense';
-        const fromFallback = planCandies(reproData, modeBag, modeMon);
-        state.candyMode = 'waste';
-        const backToWaste = planCandies(reproData, modeBag, modeMon);
-        modeState = fromState.mode === 'clicks' && fromFallback.mode === 'waste'
-          && backToWaste.mode === 'waste' && fromState.clicks <= backToWaste.clicks
-          && JSON.stringify(planCandies(reproData, modeBag, modeMon, 'clicks').steps) === JSON.stringify(fromState.steps);
-      } finally { state.candyMode = modeSaved; }
-      check('the candy goal switch trades clicks against wasted XP',
-        modeRows.length === 4 && modeRows.every(r => r[1]) && modeState,
-        modeRows.filter(r => !r[1]).map(r => r[0]).concat(modeState ? [] : ['面板默认值']).join(' / ')
-        || '两档都可复现：省点击不更费点击，省浪费不更费经验，默认省浪费');
-
-      // the game writes the regions the player visited to save.travel.to (top level): candy values and caps follow it
-      const r2 = data.regions[1];
-      const r2First = r2 ? firstChapterOf(data, r2.key) : -1;
-      if (r2 && r2First > 0) {
-        const adv2 = { unlocked: r2First, chapter: r2First, badges: [] };
-        const visited = { items: {}, travel: { to: [r2.key] }, adv: adv2, team: [], mons: [] };
-        const notYet = { items: {}, adv: adv2, team: [], mons: [] };
-        check('candy region follows save.travel.to',
-          currentRegion(data, visited).key === r2.key && openRegionKeys(visited).has(r2.key) && !openRegionKeys(notYet).has(r2.key),
-          { visited: currentRegion(data, visited).key, region: r2.key });
-      }
-
-      // the popup: one block above the candy row, disabled at the cap
-      const candySaved = state.candy, gateSaved = state.candyGate;
-      const pop = document.createElement('div');
-      pop.className = 'dexcard-modal';
-      pop.innerHTML = '<div class="dc-sec dc-xp"><div class="xpbar big"></div><div class="dc-candies"><button class="dc-candy"></button></div></div>';
-      document.body.appendChild(pop);
-      const capSave = { ...candyPlanSave({ 'exp-candy-s': 1 }), mons: [{ uid: 'candy-test', id: 25, level: 10, xp: 0 }] };
-      // a tile click is what opens the popup: it leaves the plan token
-      state.candyGate = null;
-      state.candyClick = { uid: 'candy-test', at: Date.now() };
-      mountCandyOptimizer(pop, { save: capSave, data: candyData, uid: 'candy-test' });
-      const candyBlock = pop.querySelector('[data-pcopt="candy"]');
-      const candyPlaced = !!candyBlock && candyBlock.parentElement?.classList.contains('dc-xp')
-        && candyBlock.nextElementSibling === pop.querySelector('.dc-candies');
-      const candyBtn = candyBlock?.querySelector('[data-act="plan"]');
-      const candyOff = candyBtn?.disabled === true && /等级上限/.test(candyBtn.title);
-      mountCandyOptimizer(pop, { save: capSave, data: candyData, uid: 'candy-test' });
-      const candyOnce = pop.querySelectorAll('[data-pcopt="candy"]').length === 1;
-      // no tile click (the game's own capture/gift/egg popup): nothing to plan
-      state.candyGate = null;
-      state.candyClick = null;
-      state.candy = null;
-      pop.innerHTML = '<div class="dc-sec dc-xp"><div class="dc-candies"></div></div>';
-      mountCandyOptimizer(pop, { save: capSave, data: candyData, uid: 'candy-test' });
-      const autoBlock = pop.querySelector('[data-pcopt="candy"]');
-      const autoBtn = autoBlock?.querySelector('[data-act="plan"]');
-      const candyAuto = autoBtn?.disabled === true && /从队伍或电脑中打开/.test(autoBtn.title)
-        && !autoBlock.querySelector('[data-act="apply"]');
-      pop.remove();
-      state.candy = candySaved; state.candyGate = gateSaved; state.candyClick = null;
-      check('the mon popup gets one candy button, disabled at the cap',
-        candyPlaced && candyOff && candyOnce, { candyPlaced, candyOff, candyOnce });
-      check('the popup without a tile click offers no plan', candyAuto, { candyAuto, title: autoBtn?.title });
-
-      /* ── Mega 光环、翻转进化、稀有度、遭遇池（对齐游戏 v0.6 逻辑，无兼容开关）──
-       * 每条都对着 bundle 里的原函数（It / La / ce+C / ae / DAYTIME / tt+ft），用例全部走合成数据，
-       * 所以游戏换地区数据或换存档都不会误报。 */
-      const G = data.cfg;
-      check('v0.6 旋钮全部解析（翻转 687 / 阶段 70,25,5 / 时段权重 / 条件遭遇 DROP+OFF）',
-        G.FLIP_EVOLUTIONS?.[687] === true && (G.STAGE_ODDS || []).join(',') === '70,25,5'
-        && Object.keys(G.TIME_WEIGHTS || {}).length >= 20 && (G.CONDITIONAL_WILD?.RULES || []).length > 0
-        && G.CONDITIONAL_WILD.DROP === .2 && G.CONDITIONAL_WILD.OFF === 0,
-        { flip: G.FLIP_EVOLUTIONS?.[687], stage: (G.STAGE_ODDS || []).join(','), timeRows: Object.keys(G.TIME_WEIGHTS || {}).length, rules: (G.CONDITIONAL_WILD?.RULES || []).length });
-      const gemDry = megaStoneSources(data, {}).filter(r => !r.legend
-        && !(r.wild || r.spot || r.raid || r.rank || r.egg || r.tower || r.hatch || r.mine || r.push)).map(r => r.key);
-      check('every Mega stone the game lists has at least one source channel',
-        !!data.megaStones && !gemDry.length
-        && megaStoneSources(data, {}).length === (data.megaGems || []).length + Object.keys(data.megaStones.legendStones || {}).length,
-        { dry: gemDry.join(','), gems: (data.megaGems || []).length,
-          legendary: Object.keys(data.megaStones?.legendStones || {}).length,
-          wild: (data.megaStones?.wild || []).length, spots: (data.megaStones?.spots || []).length,
-          raids: (data.megaRaids || []).length, cave: (data.megaStones?.cave?.KEYS || []).length,
-          push: (data.megaStones?.push?.key || '?') + ':' + (data.megaStones?.push?.every || '?') });
-      check('the legendary Mega forms are the only stones without a farmable source',
-        (() => {
-          const rows = megaStoneSources(data, {});
-          const legend = rows.filter(r => r.legend);
-          return legend.length === Object.keys(data.megaStones?.legendStones || {}).length
-            && legend.every(r => r.mega != null && data.species[r.mega]?.mega && baseOfSim(data, r.mega) < 10000)
-            && rows.filter(r => !r.legend).every(r => r.mega != null && (data.megaGems || []).some(g => g.key === r.key && g.mega === r.mega));
-        })(),
-        { legendary: megaStoneSources(data, {}).filter(r => r.legend).map(r => r.key).join(',') });
-      check('Mega chapter raids all resolve to a chapter the game actually runs',
-        megaStoneSources(data, {}).filter(r => r.raid).length === (data.megaRaids || []).length
-        && megaStoneSources(data, {}).filter(r => r.raid).every(r => r.raid.ch != null
-          && data.chapters[r.raid.ch].name === r.raid.chapter && (data.chapters[r.raid.ch].reg || 'kanto') === r.raid.reg),
-        { rows: (data.megaRaids || []).length,
-          unresolved: megaStoneSources(data, {}).filter(r => r.raid && r.raid.ch == null).map(r => r.key + ':' + r.raid.chapter).join(',') });
-      const gemConds = new Set();
-      const addCond = c => (Array.isArray(c) ? c : c ? [c] : []).forEach(w => gemConds.add(w));
-      (data.megaStones?.wild || []).forEach(w => addCond(w.when));
-      (data.megaStones?.spots || []).forEach(w => addCond(w.when));
-      (data.megaRaids || []).forEach(w => addCond(w.when));
-      check('every condition token the Mega tables carry has a Chinese label',
-        [...gemConds].every(t => ZH_COND[t]),
-        { tokens: gemConds.size, missing: [...gemConds].filter(t => !ZH_COND[t]).join(',') });
-      check('megaStoneSources reads the save: inventory, tag counter, spot gap, hatch tally, push counter, pending grant',
-        (() => {
-          const save = { stats: { battles: 1000 }, casino: { push: { mc: 1200 } }, mega: {
-            g: { venusaurite: [1, 2] }, s: { venusaurite: [0, 1] }, n: { charizardite: 7 },
-            qb: { gengarite: 990 }, au: [3, 0], wait: { gengarite: 1 } } };
-          const rows = megaStoneSources(data, save);
-          const v = rows.find(r => r.key === 'venusaurite');
-          const c = rows.find(r => r.key === 'charizardite-x');
-          const g = rows.find(r => r.key === 'gengarite');
-          const a = rows.find(r => r.key === 'audinite');
-          const k = rows.find(r => r.key === 'alakazite');
-          return !!v && v.ready === 1 && v.used === 2 && v.sUsed === 1 && v.sReady === 0
-            && !!c && c.wild?.tag === 'charizardite' && c.tries === 7
-            && !!g && g.spot?.every === 15 && g.cool === 5 && g.pending === true
-            && !!a && a.hatch?.need > 0 && (a.hatch.n || []).join(',') === '3,0'
-            && !!k && k.push?.mc === 1200 && k.push.mc < k.push.every;
-        })(),
-        { knobs: { spotRate: data.megaStones?.spotRate, spotEvery: data.megaStones?.spotEvery,
-          shiny: data.megaStones?.shiny, rankMax: data.megaStones?.rankMax, hatchNeed: data.megaStones?.hatchNeed,
-          egg: data.megaStones?.eggSpecies, tower: data.megaStones?.tower?.floor,
-          push: data.megaStones?.push?.key + ':' + data.megaStones?.push?.every } });
-      // the Mega chapter bosses are fought with the team the run is standing with; a fresh save may have none
-      const threatSave = adventureTeam(save).length ? save : { ...save, team: save.mons.slice(0, 6).map(m => m.uid) };
-      check('adventureTeam follows the game: the road list wins, then the planned team, then a link stash',
-        (() => {
-          const uid = save.mons[0]?.uid, alt = save.mons[1]?.uid, third = save.mons[2]?.uid;
-          return adventureTeam({ team: [uid], road: [alt] })[0] === alt
-            && adventureTeam({ team: [uid], road: [] })[0] === uid
-            && adventureTeam({ team: [], road: [], link: { stash: { team: [third] } } })[0] === third
-            && adventureTeam({})[0] === undefined && adventureTeam(save).length > 0;
-        })(),
-        { road: (save.road || []).length, team: (save.team || []).length,
-          same: JSON.stringify(adventureTeam(save)) === JSON.stringify(save.road || save.team || []) });
-      check('megaRaidZone carries the game knobs: the Mega species, the roaming level, row or MEGA_CHAPTER knobs',
-        (data.megaRaids || []).every(rd => {
-          const z = megaRaidZone(rd, threatSave, data), MC = data.cfg.MEGA_CHAPTER || {};
-          return z.id === rd.mega && z.level === roamLevel(threatSave, data) && z.hp === (rd.hp ?? MC.HP)
-            && z.power === (rd.power ?? MC.POWER) && z.dmgMult === (data.cfg.ENEMY_DAMAGE?.wild ?? 1);
-        }) && roamLevel(threatSave, data) === Math.min(cap, Math.max(data.cfg.ROAMING?.MIN_LEVEL ?? 100,
-          ...save.mons.map(m => m.level).filter(Number.isFinite)))
-        && roamerBoss(243, save, data)?.level === roamLevel(save, data),
-        { rows: (data.megaRaids || []).length, level: roamLevel(threatSave, data),
-          MC: JSON.stringify(data.cfg.MEGA_CHAPTER || {}),
-          knobs: (data.megaRaids || []).map(r => r.key + ':' + (r.power ?? '-') + '/' + (r.hp ?? '-')).join(',') });
-      const threatTeam = megaRaidTeam(data, threatSave);
-      const threatRd = (data.megaRaids || [])[0];
-      const threatBoss = threatRd ? legendBoss(megaRaidZone(threatRd, threatSave, data), null, threatTeam, eng, data) : null;
-      check('the Mega chapter boss is built like a legend zone: life × aura, attack × aura²',
-        (() => {
-          if (!threatRd || !threatBoss || threatTeam.length < 2) return false;
-          const cfg = data.cfg, MC = cfg.MEGA_CHAPTER || {}, lz = cfg.LEGEND_ZONE || {};
-          const aura = Math.pow(threatTeam.reduce((a, c) => a + (c.proj.shiny ? 1 : Math.max(1,
-            Math.min(c.proj.level, cfg.MAX_LEVEL) / cfg.MAX_LEVEL
-            * Math.pow(cfg.RANK_STAT ?? 1, Math.min(cfg.UNDERGROUND?.RANK_MAX ?? 5, Math.floor(c.proj.rank || 0))))), 0)
-            / threatTeam.length, lz.AURA || 1);
-          const hp = Math.floor(threatBoss.maxHp * (1 + (cfg.ENEMY_HP_PER_ALLY ?? .7) * (cfg.TEAM_SIZE - 1))
-            * ((threatRd.hp ?? MC.HP) * aura));
-          return Math.abs(threatBoss.hp - hp) <= 1 && Math.abs(threatBoss.aura - aura) < 1e-9
-            && Math.abs(threatBoss.powerKnob - (threatRd.power ?? MC.POWER) * aura * aura) < 1e-9
-            && threatBoss.resist === 1 && threatBoss.mon.level === roamLevel(threatSave, data)
-            && threatBoss.zone.dmgMult === (cfg.ENEMY_DAMAGE?.wild ?? 1);
-        })(),
-        { boss: threatBoss && { key: threatRd.key, hp: threatBoss.hp, aura: +threatBoss.aura.toFixed(3),
-          power: +threatBoss.powerKnob.toFixed(3), level: threatBoss.level } });
-      check('megaRaidTeam keeps the adventure team as it stands: own level, remaining HP, one row per member',
-        (() => {
-          const uids = adventureTeam(threatSave).filter(u => monByUid(threatSave, u));
-          return !!uids.length && threatTeam.length === uids.length
-            && threatTeam.every(c => c.proj.level === c.mon.level && uids.includes(c.mon.uid) && c.hpCur <= c.hp);
-        })(),
-        { team: adventureTeam(threatSave).map(u => { const m = monByUid(threatSave, u); return m ? m.id + '@' + m.level : '?'; }).join(','),
-          rows: threatTeam.length, hp: threatTeam.map(c => Math.round(c.hpCur) + '/' + c.hp).join(',') });
-      check('megaThreats rates every Mega chapter boss for the current team and caches it until the team moves',
-        (() => {
-          const a = megaThreats(data, threatSave), b = megaThreats(data, threatSave);
-          const empty = megaThreats(data, { ...threatSave, road: [], team: [], link: null });
-          const back = megaThreats(data, threatSave);
-          return a === b && a.size === (data.megaRaids || []).length
-            && empty !== a && [...empty.values()].every(t => t.win === null && t.level >= 1)
-            && back !== empty && [...back.values()].every(t => t.win == null || (t.win >= 0 && t.win <= 1 && t.rounds >= 0));
-        })(),
-        { odds: [...megaThreats(data, threatSave).values()].map(t => t.win == null ? '-' : Math.round(t.win * 100) + '%').join('/') });
-      check('MEGA_GEMS 42 行全部落回本体（宝石→Mega 物种→图鉴号）',
-        (data.megaGems || []).length === 42 && (data.megaGems || []).every(g => g.key && g.mega
-          && data.species[g.mega]?.mega && baseOfSim(data, g.mega) < 10000),
-        { rows: (data.megaGems || []).length, bad: (data.megaGems || []).filter(g => !data.species[g.mega]?.mega || baseOfSim(data, g.mega) >= 10000).map(g => g.key).join(',') });
-
-      // DAYTIME.indexAt / index：三段边界与「强制白昼章节」
-      const dt = { daytime: data.daytime, chapters: [{ day: true }, {}], cfg: G };
-      const hour = h => hourPhaseIndex(dt, new Date(2026, 0, 5, h, 30).getTime());
-      check('时段边界按游戏 PHASES（7 夜 / 8 晨 / 9 晨 / 10 昼 / 19 昼 / 20 夜）',
-        [7, 8, 9, 10, 19, 20].map(hour).join(',') === '2,0,0,1,1,2',
-        data.daytime.map(p => `${p.key}:${p.from}`).join(' ') + ' → ' + [7, 8, 9, 10, 19, 20].map(hour).join(','));
-      const at22 = new Date(2026, 0, 5, 22).getTime();
-      check('强制白昼章节只在自己完全解锁前生效',
-        daytimeIndex(dt, { adv: { chapter: 0, unlocked: 0 } }, at22) === 1
-        && daytimeIndex(dt, { adv: { chapter: 0, unlocked: 1 } }, at22) === 2
-        && daytimeIndex(dt, { adv: { chapter: 1, unlocked: 1 } }, at22) === 2
-        && daytimeMatches(dt, { adv: { chapter: 0, unlocked: 0 } }, 'night', at22) === false
-        && daytimeMatches(dt, { adv: { chapter: 1, unlocked: 1 } }, 'night', at22) === true,
-        [daytimeIndex(dt, { adv: { chapter: 0, unlocked: 0 } }, at22),
-         daytimeIndex(dt, { adv: { chapter: 0, unlocked: 1 } }, at22)]);
-      check('indoorNode：治疗/pokecenter 背景/gift/道馆背景/全室内区域为真，显式 indoor 覆盖其余判断',
-        indoorNode(data, { type: 'heal' }) && indoorNode(data, { kind: 'gift' })
-        && indoorNode(data, { type: 'battle', bg: 'gym-kanto-1' })
-        && indoorNode(data, { type: 'wild', areas: ['cerulean-cave-1f', 'mt-moon-1f'] })
-        && indoorNode(data, { type: 'wild', areas: ['rock-tunnel-1f'] })
-        && !indoorNode(data, { type: 'wild', bg: 'town', areas: ['route-1'] })
-        && indoorNode(data, { type: 'wild', bg: 'pokecenter', indoor: false })
-        && !indoorNode(data, { type: 'wild', bg: 'gym-kanto-1', indoor: false }),
-        [indoorNode(data, { type: 'wild', bg: 'gym-kanto-1' }), indoorNode(data, { type: 'wild', bg: 'pokecenter', indoor: false })]);
-      check('diurnalSpecies 只认夜间劣势种（会睡着），夜间增益种与无规则种为假',
-        diurnalSpecies(data, 10) === true && diurnalSpecies(data, 16) === true
-        && diurnalSpecies(data, 19) === false && diurnalSpecies(data, 43) === false
-        && diurnalSpecies(data, 165) === true && diurnalSpecies(data, 9999) === false,
-        { w10: (G.TIME_WEIGHTS?.[10] || []).join('/'), w19: (G.TIME_WEIGHTS?.[19] || []).join('/'), w43: (G.TIME_WEIGHTS?.[43] || []).join('/'), ledyba: 'CONDITIONAL_WILD 早晨添加' });
-      check('spawnRowWeight：室内取原值，节点自带三段列优先，否则按 TIME_WEIGHTS 缩放',
-        Math.abs(spawnRowWeight({ cfg: G }, { id: 10, pct: 20 }, 2, false) - 6) < 1e-9
-        && spawnRowWeight({ cfg: G }, { id: 10, pct: 20 }, 2, true) === 20
-        && spawnRowWeight({ cfg: G }, { id: 10, pct: 20, phases: [1, 2, 4] }, 1, false) === 2
-        && spawnRowWeight({ cfg: G }, { id: 10, pct: 20, phases: [1, 2, 4] }, 0, true) === 4
-        && spawnRowWeight({ cfg: G }, [999, 0, 0, 30, 'walk'], 2, false) === 30,
-        [spawnRowWeight({ cfg: G }, { id: 10, pct: 20 }, 2, false), spawnRowWeight({ cfg: G }, { id: 10, pct: 20 }, 2, true)]);
-
-      // 遭遇池：合成一张小表，把 bundle 的过滤顺序逐条钉住
-      const fakeSpecies = { 16: {}, 19: {}, 26: {}, 60: {}, 129: {}, 190: {}, 133: {}, 150: { legendary: true }, 172: { baby: true }, 25: {}, 22: {}, 21: {} };
-      const fakeEvo = { 25: [{ to: 26, level: 22 }], 21: [{ to: 22, level: 18 }], 172: [{ to: 25, level: 15 }] };
-      const fakeEnc = {
-        'cave-a': [
-          [16, 2, 3, 40, 'walk'], [19, 2, 3, 40, 'walk'], [26, 5, 6, 8, 'surf'], [60, 10, 10, 50, 'good-rod'],
-          [190, 5, 100, 50, 'walk'], [150, 5, 5, 1, 'walk'], [172, 5, 5, 4, 'walk'], [133, 25, 25, 100, 'gift'],
-        ],
-      };
-      const newFake = extra => ({
-        cfg: Object.assign({ TIME_WEIGHTS: {}, CONDITIONAL_WILD: null, WEATHER: null, MAX_LEVEL: 100 }, extra || {}),
-        species: fakeSpecies, evo: fakeEvo, enc: fakeEnc, daytime: data.daytime,
-        chapters: [{ reg: 'kanto', steps: [] }], regions: data.regions,
-      });
-      const frows = spawnRows(newFake(), ['cave-a'], null, 0);
-      const fmap = new Map(frows.map(r => [r.id, r]));
-      check('遭遇池过滤顺序：等级上限哨兵在 max 上、传说/宝宝/特殊方式不入池、钓竿×.15',
-        !fmap.has(190) && !fmap.has(150) && !fmap.has(172) && !fmap.has(133)
-        && fmap.get(16).w === 40 && fmap.get(19).w === 40 && fmap.get(60).w === 7.5
-        && fmap.get(16).min === 2 && fmap.get(16).max === 3,
-        frows.map(r => `${r.id}:${r.w}@${r.min}-${r.max}`).join(' '));
-      check('遭遇池 C()：冲浪×.5，单独成行的血统一行减半并补最老前置进化（宝宝线不补）',
-        frows.length === 5 && fmap.get(26).w === 2 && fmap.get(25).w === 2 && fmap.get(25).min === 5
-        && frows.filter(r => r.id === 16).length === 1 && !fmap.has(172) && !fmap.has(21) && !fmap.has(22),
-        frows.map(r => `${r.id}:${r.w}`).join(' '));
-      // CONDITIONAL_WILD 的四路：drop / add / only / OFF(0)
-      const alwaysNight = [{ key: 'morning', from: 0 }, { key: 'day', from: 25 }, { key: 'night', from: 0 }];
-      const cwData = newFake({ CONDITIONAL_WILD: { OFF: 0, DROP: .2, RULES: [
-        { bg: 'cave-a', when: ['night'], add: [[16, .5]], drop: [19] },
-        { bg: 'forest', when: ['day'], add: [[16, .5]] },
-        { area: 'room-x', when: ['night'], add: [[16, 9]] },
-        { bg: 'cave-a', when: ['morning'], add: [[16, 9]] },
-      ] } });
-      cwData.daytime = alwaysNight;
-      cwData.chapters = [{ reg: 'kanto', steps: [{ kind: 'route', bg: 'cave-a', areas: ['cave-a'] }] }];
-      const cwNode = { bg: 'cave-a', areas: ['cave-a'], ch: 0, indoor: false, weather: null };
-      const cwOut = conditionalWild(cwData, [{ id: 16, min: 2, max: 3, w: 10 }, { id: 19, min: 2, max: 3, w: 10 }],
-        cwNode, 0, { adv: { chapter: 0, unlocked: 0, nodes: [] } });
-      check('CONDITIONAL_WILD：命中规则把 drop 降到 ×.2、按初始总权加 add，bg/area 不符与未命中（OFF=0）都不加行',
-        cwOut.length === 3 && cwOut.find(r => r.id === 19).w === 2 && cwOut.filter(r => r.id === 16).length === 2
-        && cwOut.reduce((a, r) => a + r.w, 0) === 22 && cwOut.filter(r => r.id === 16)[1].w === 10,
-        cwOut.map(r => `${r.id}:${r.w}`).join(' '));
-      const evData = newFake({ CONDITIONAL_WILD: { OFF: 0, DROP: .2, RULES: [
-        { bg: 'cave-a', when: ['night'], evolve: true, only: true, add: [[21, 1]] },
-      ] } });
-      evData.daytime = alwaysNight;
-      const evOut = conditionalWild(evData, [{ id: 21, min: 18, max: 20, w: 10 }],
-        { bg: 'cave-a', areas: ['cave-a'], ch: 0, indoor: false, weather: null }, 0, { adv: { chapter: 0, unlocked: 0, nodes: [] } });
-      check('CONDITIONAL_WILD 的 evolve+only：加的是等级允许的最高形态，且不受历史池限制',
-        evOut.length === 2 && evOut.some(r => r.id === 22 && r.w === 10 && r.min === 18 && r.max === 20),
-        evOut.map(r => `${r.id}:${r.w}@${r.min}-${r.max}`).join(' '));
-      const wd = { cfg: { WEATHER: { TYPES: { blizzard: { encounters: { ice: 2.6, water: 1.1, fire: .25 } } } } },
-        species: { 1: { types: ['ice'] }, 2: { types: ['fire'] }, 3: { types: ['ice', 'water'] }, 4: { types: ['normal'] } } };
-      check('WEATHER.encounterMult 按属性连乘，未知属性与无天气回到 ×1',
-        Math.abs(weatherEncounterMult(wd, 'blizzard', 1) - 2.6) < 1e-9
-        && Math.abs(weatherEncounterMult(wd, 'blizzard', 3) - 2.86) < 1e-9
-        && Math.abs(weatherEncounterMult(wd, 'blizzard', 2) - .25) < 1e-9
-        && weatherEncounterMult(wd, 'blizzard', 4) === 1 && weatherEncounterMult(wd, null, 1) === 1
-        && weatherEncounterMult(data, null, 16) === 1,
-        [weatherEncounterMult(wd, 'blizzard', 1), weatherEncounterMult(wd, 'blizzard', 3), weatherEncounterMult(wd, 'blizzard', 2)]);
-
-      // It / Wn 的站位规则：static 全员、gym.double 2v2、冠军塔不带地区
-      check('foeSlots：static 按队伍上限全员上场、gym.double 固定 2v2、单人必为 1v1',
-        foeSlots(data, 'static', 1, 'kanto', false) === (G.TEAM_SIZE ?? 6)
-        && foeSlots(data, 'gym', 2, 'kanto', true) === 2 && foeSlots(data, 'gym', 1, 'kanto', true) === 1
-        && foeSlots(data, 'wild', 3, 'kanto', false) === 1 && foeSlots(data, 'trainer', 1, 'unova', false) === 1,
-        [foeSlots(data, 'static', 1, 'kanto', false), foeSlots(data, 'gym', 2, 'kanto', true)]);
-      const trip = k => { let n = 0; for (let i = 0; i < 400; i++) if (foeSlots(data, 'trainer', 3, k, false) === 3) n++; return n; };
-      const tripUnova = trip('unova'), tripKanto = trip('kanto'), tripTower = trip(null);
-      check('TRIPLE 只在 TRIPLE.REGIONS（合众）触发，塔战（region=null）永不三连',
-        tripKanto === 0 && tripTower === 0 && tripUnova > 0
-        && tripUnova < 400 && Math.abs(tripUnova / 400 - (G.TRIPLE?.CHANCE ?? .15)) < .1,
-        { 合众: tripUnova, 关都: tripKanto, 塔: tripTower, 概率: G.TRIPLE?.CHANCE, 地区: (G.TRIPLE?.REGIONS || []).join(',') });
-      check('联盟席位按地区加经验（关都 2.4 / 卡洛斯 2，v0.6.2 起），精英席再 ×1.5',
-        Math.abs(leagueXpMult(G, { league: true }, 'kanto') - 2.4) < 1e-9
-        && Math.abs(leagueXpMult(G, { league: true }, 'kalos') - 2) < 1e-9
-        && Math.abs(leagueXpMult(G, { league: true, leagueElite: 'IV' }, 'kanto') - 3.6) < 1e-9
-        && leagueXpMult(G, {}, 'kanto') === 1,
-        { 关都: G.LEAGUE_TRAINERS?.xp?.kanto, 卡洛斯: G.LEAGUE_TRAINERS?.xp?.kalos, 精英: G.LEAGUE_TRAINERS?.xp?.kanto * 1.5 });
-      check('roamerBoss 按野怪口径吃伤害（ENEMY_DAMAGE.wild × ROAM_POWER）',
-        Math.abs(roamerBoss(150, { mons: [] }, data).damageMult
-          - (G.ENEMY_DAMAGE?.wild ?? .85) * (G.LEGEND_ZONE?.ROAM_POWER ?? .6)) < 1e-12,
-        { wild: G.ENEMY_DAMAGE?.wild, roam: G.LEGEND_ZONE?.ROAM_POWER });
-
-      // 候选排序口径（解析分 → 真实等级 → 投影 HP），三条同分的行必须按等级拉开
-      const rr = (k, lv, dmg, rounds, hp) => ({ key: k, mon: { level: lv }, avgDmg: dmg, avgRounds: rounds, hp });
-      const ranked = rankCandidates([rr('a', 15, 10, 10, 40), rr('b', 15, 10, 10, 50), rr('c', 20, 100, 100, 10),
-        rr('d', 9, 40, 2.5, 60), rr('e', 13, 10, 10, 70)], 'balanced');
-      check('rankCandidates：解析分优先，同分取当前等级，再取上限投影 HP',
-        ranked.map(x => x.key).join('') === 'cbaed',
-        ranked.map(x => `${x.key}(Lv.${x.mon.level}·${Math.round(scoreFor(x, 'balanced'))}·HP${x.hp})`).join(' '));
-      // 逐场条件胜率 / 分段小计 / 期望重开的采集口径（合成三步计划，不读真存档战斗）
-      const btCands = [{ mon: { uid: 'bt-a', id: 94, level: 5, xp: 0, shiny: false, reg: 'kanto' } }];
-      const btPlan = [
-        { kind: 'battle', type: 'trainer', name: 'SampleRoute', index: 0, fixed: [{ id: 10, level: 1 }] },
-        { kind: 'heal' },
-        { kind: 'battle', type: 'trainer', name: 'SampleBoss', index: 2, fixed: [{ id: 143, level: 100 }] },
-      ];
-      const btSim = simulateChapter(btCands, btPlan, 5, 8);
-      check('逐场样本：一行一场战斗、首场到达数 = 总局数、后场到达数 = 前场胜数（截尾如实记录）',
-        btSim.perBattle.length === 2 && btSim.perBattle[0].index === 0 && btSim.perBattle[1].index === 2
-        && btSim.perBattle[0].reached === btSim.runs
-        && btSim.perBattle[1].reached === btSim.perBattle[0].wins
-        && btSim.perBattle.every(r => r.wins <= r.reached && (r.rate == null || Math.abs(r.rate - r.wins / r.reached) < 1e-9)),
-        btSim.perBattle.map(r => `#${r.index}:${r.wins}/${r.reached}`).join(' '));
-      check('分段小计按宝可梦中心切分，heal 不算战斗，段过率 = 该段全赢的局数占比',
-        btSim.segments.length === 2 && btSim.segments.every(s => s.battles === 1)
-        && Math.abs(btSim.segments[0].cleared * btSim.runs - btSim.perBattle[0].wins) < 1e-9
-        && Math.abs(btSim.segments[1].cleared * btSim.runs - btSim.perBattle[1].wins) < 1e-9,
-        btSim.segments.map(s => `${s.no}:${Math.round(s.cleared * 100)}%`).join(' '));
-      check('期望重开 = 1/一把过率（0 胜时为 null，不显示 ∞），期望场次 = 场均场次 × 重开次数',
-        (btSim.rate > 0
-          ? Math.abs(btSim.attempts * btSim.rate - 1) < 1e-9 && Math.abs(btSim.expBattles - btSim.avgBattles / btSim.rate) < 1e-9
-          : btSim.attempts === null && btSim.expBattles === null)
-        && Math.abs(btSim.avgBattles - btSim.perBattle.reduce((a, r) => a + r.reached, 0) / btSim.runs) < 1e-9,
-        { 胜率: btSim.rate, 重开: btSim.attempts, 场均: btSim.avgBattles, 通关局: btSim.wins });
-      // 双口径可测 —— 同一支队伍、同一条路线，只把开局等级换成章节上限再算一遍。
-      // 真机存档一般都已经练满，两个口径同值、看不出区别，所以这里用一支刻意低等级的合成队把差距做实。
-      const lowCands = [{ mon: { uid: 'bt-low', id: 94, level: 1, xp: 0, shiny: false, reg: 'kanto' } }];
-      const gymPlan = [{ kind: 'battle', type: 'gym', name: 'SampleGym', index: 0, fixed: [{ id: 143, level: 20 }] }];
-      const lowSim = simulateChapter(lowCands, gymPlan, 30, 12);
-      const capSim = simulateChapterAtCap(lowCands, gymPlan, 30, 12);
-      check('双口径：simulateChapter 带开局等级；同一队同一路线，Lv.1 的当前口径与 Lv.30 的满级口径必须分得开，且不改入参',
-        lowSim.levels[0] === 1 && capSim.levels[0] === 30 && lowCands[0].mon.level === 1
-        && lowSim.rate === 0 && capSim.rate > lowSim.rate,
-        { 当前: lowSim.rate, 满级: capSim.rate, 当前开局: lowSim.levels, 满级开局: capSim.levels });
-
-      // La 的稀有度档位。游戏里 unique 只打在 a.SPECIALS 两行（90025/90225），静态 DEX 不含这层，
-      // 所以临时注入一行验证规则本身（SPECIALS 未解析是已知数据层缺口，见差距文档）。
-      const gemMegaId = (data.megaGems || [])[0]?.mega;
-      const megaIds = (data.megaGems || []).map(g => g.mega).filter(id => data.species[id]);
-      // 至尊（5）如今只剩「神兽/幻之宝可梦的 Mega」与本体已从图鉴消失的 Mega
-      const supremeMegas = megaIds.filter(id => tradeTier(data, id) === 5);
-      const legendMegaId = megaIds.find(id => legendSp(data.species[megaBaseOf(data, id)]));
-      data.species.__uniq__ = { id: '__uniq__', name: '测试·独有', unique: true, captureRate: 255 };
-      const uniqTier = tradeTier(data, '__uniq__');
-      delete data.species.__uniq__;
-      const legendId = Object.keys(data.species).find(id => legendSp(data.species[id]) && !data.species[id].unique);
-      const tierFormId = Object.keys(data.species).find(id => {
-        const b = baseOfSim(data, +id);
-        return b !== +id && !data.species[id]?.mega && !data.species[b]?.unique && !legendSp(data.species[b]);
-      });
-      check('tradeTier：特殊=4 / 传说=3 / dex-only 形态跟本体价；Mega 跟本体，只有神兽 Mega 才是至尊 5',
-        tradeTier(data, gemMegaId) === Math.max(
-          bstOf(data, gemMegaId) >= 600 ? 2 : 1,
-          Math.min(3, tradeTier(data, megaBaseOf(data, gemMegaId))))
-        && uniqTier === 4 && tradeTier(data, +legendId) === 3
-        && (!tierFormId || tradeTier(data, +tierFormId) === tradeTier(data, baseOfSim(data, +tierFormId)))
-        && (!legendMegaId || tradeTier(data, legendMegaId) === 5)
-        && supremeMegas.every(id => legendSp(data.species[megaBaseOf(data, id)])),
-        { mega: `${data.species[gemMegaId]?.name}=${tradeTier(data, gemMegaId)}`,
-          本体: `${data.species[megaBaseOf(data, gemMegaId)]?.name}=${tradeTier(data, megaBaseOf(data, gemMegaId))}`,
-          神兽Mega: legendMegaId ? `${data.species[legendMegaId]?.name}=${tradeTier(data, legendMegaId)}` : '无',
-          至尊: supremeMegas.map(id => data.species[id]?.name).join(',') || '无',
-          unique: `测试·独有=${uniqTier}`, legend: `${data.species[legendId]?.name}=${tradeTier(data, +legendId)}`,
-          form: tierFormId ? `${data.species[tierFormId]?.name}=${tradeTier(data, +tierFormId)}` : '无' });
-      // kt @1089541: the Mega floors its own species (BST ≥600 → 稀有, otherwise 少见)
-      check('v0.6.2 物种地板：普通 Mega 把本体稀有度顶到最少 少见/稀有',
-        megaIds.every(id => {
-          const b = megaBaseOf(data, id), bs = b != null ? data.species[b] : null;
-          return !bs || legendSp(bs) || tradeTier(data, b) >= (bstOf(data, id) >= 600 ? 2 : 1);
-        }),
-        { 样本: megaIds.slice(0, 4).map(id => `${data.species[megaBaseOf(data, id)]?.name}=${tradeTier(data, megaBaseOf(data, id))}`).join(' ') });
-      check('buffMult：Baie Grena 生效内 ×2，过期与 from 侧对 to 侧都归一',
-        (G.BUFF_BERRIES?.['pomeg-berry']?.family === 'horde' ? G.BUFF_BERRIES['pomeg-berry'].mult === 2 : false)
-        && buffMult(data, { buffs: { horde: { key: 'pomeg-berry', until: Date.now() + 6e5, side: 'to' } } }, 'horde', Date.now()) === 2
-        && buffMult(data, { buffs: { horde: { key: 'pomeg-berry', until: Date.now() - 6e5, side: 'to' } } }, 'horde', Date.now()) === 1
-        && buffMult(data, { link: { side: 'to' }, buffs: { horde: { key: 'pomeg-berry', until: Date.now() + 6e5, side: 'from' } } }, 'horde', Date.now()) === 1
-        && buffMult(data, null, 'horde', Date.now()) === 1,
-        { mult: G.BUFF_BERRIES?.['pomeg-berry']?.mult, family: G.BUFF_BERRIES?.['pomeg-berry']?.family });
-
-      // tt / ft：翻转进化只吃 ↻ 手势，不吃等级；Mega 走 save.mega，不进等级通道
-      const flipSave = { adv: { chapter: 0, unlocked: 999, node: 0, nodes: [] }, team: [], mons: [], items: {}, money: 0, mega: {} };
-      const flipBranches = evolvedBranches(data, flipSave, { id: 686, uid: 'flip-a', shiny: false }, 99);
-      const ctrlBranches = evolvedBranches(data, flipSave, { id: 688, uid: 'flip-b', shiny: false }, 99);
-      check('翻转进化不走等级通道：686→687 需要 ↻，对照的 688→689 正常列入',
-        !flipBranches.includes(687) && flipBranches.length > 0 && ctrlBranches.includes(689),
-        { 粉丁香: flipBranches.join(','), 绵绵泡芙: ctrlBranches.join(',') });
-      const megaSave = { ...flipSave, mega: { g: { venusaurite: [1, 0], charizardite: [0, 1] } } };
-      const megaBranches = evolvedBranches(data, megaSave, { id: 3, uid: 'mega-a', shiny: false }, 99);
-      check('Mega 光环进候选：只列入这颗宝石对应的 Mega',
-        megaBranches.includes(gemMegaId)
-        && megaBranches.filter(id => data.species[id]?.mega).join(',') === String(gemMegaId),
-        { 妙蛙花: megaBranches.join(','), 宝石: (data.megaGems || []).length });
-      // v0.6.2: the rank blocker is gone — «Un Pokémon ranké ne peut pas méga-évoluer» no longer exists
-      // in a.Mega.Qe, the Mega keeps its rank, and the away list now covers a market listing row.
-      const blockedBranches = evolvedBranches(data, megaSave, { id: 3, uid: 'mega-b', shiny: false, rank: 1 }, 99);
-      const noStoneBranches = evolvedBranches(data, megaSave, { id: 9, uid: 'mega-c', shiny: false }, 99);
-      check('Mega 门槛：排名宝可梦也能超级进化（保留排名），没有宝石的物种仍不列入',
-        blockedBranches.includes(gemMegaId) && !noStoneBranches.some(id => data.species[id]?.mega),
-        { ranked: blockedBranches.join(','), nogem: noStoneBranches.join(',') });
-      const listedAway = { ...megaSave, mons: [{ uid: 'mega-a', id: 3, reg: 'kanto' }], mktOut: [{ mon: { uid: 'mega-a' }, price: 900 }] };
-      check('megaTargets 的「不在手上」判定吃挂单行（Qe 用 mktOut.map(g=>g.mon)），排名不再是门槛',
-        megaTargets(data, listedAway, { uid: 'mega-a', id: 3, shiny: false }).length === 0
-        && megaTargets(data, { ...listedAway, mktOut: [] }, { uid: 'mega-a', id: 3, shiny: false }).length > 0
-        && megaTargets(data, { ...megaSave, mons: [] }, { uid: 'mega-a', id: 3, shiny: false, rank: 2 }).length > 0,
-        { 挂单: listedAway.mktOut.length });
-      check('megaTargets 只认「已备妥」的宝石：used 槽位与闪光石都不给',
-        megaTargets(data, megaSave, { uid: 'mega-a', id: 3, shiny: false }).includes(gemMegaId)
-        && megaTargets(data, megaSave, { uid: 'mega-a', id: 3, shiny: true }).length === 0
-        && megaTargets(data, { ...megaSave, mega: { g: { venusaurite: [0, 1] } } }, { uid: 'mega-a', id: 3, shiny: false }).length === 0
-        && megaTargets(data, { ...megaSave, mons: [{ uid: 'owned', id: gemMegaId, shiny: false }] }, { uid: 'mega-a', id: 3, shiny: false }).length === 0,
-        { 备妥: megaTargets(data, megaSave, { uid: 'mega-a', id: 3, shiny: false }).join(','), 闪光: '闪光石在非闪光身上不可用' });
-
-      check('连接进化的道具门槛吃商店线缆：包里没有但钱包够商店价也算能进化',
-        (() => {
-          const price = data.cfg.LINK_CABLE_PRICE ?? 5e5;
-          const poor = evolvedBranches(data, { ...flipSave, items: {}, money: price - 1 }, { id: 64, uid: 'lc-a', shiny: false }, 99);
-          const rich = evolvedBranches(data, { ...flipSave, items: {}, money: price }, { id: 64, uid: 'lc-b', shiny: false }, 99);
-          const owned = evolvedBranches(data, { ...flipSave, items: { 'link-cable': 1 }, money: 0 }, { id: 64, uid: 'lc-c', shiny: false }, 99);
-          return !poor.includes(65) && rich.includes(65) && owned.includes(65);
-        })(),
-        { 价格: data.cfg.LINK_CABLE_PRICE, 分档: (data.cfg.TRADE_TIERS || []).join('/') });
-
-      // A4：道馆/联盟节点元数据要落到模拟步上
-      const metaSave = {
-        adv: { chapter: 0, unlocked: 999, node: 0, nodes: [
-          { type: 'trainer', name: 'L1', league: true, leagueElite: 'IV', team: [[1, 50, 'a']] },
-          { type: 'trainer', name: 'G1', gymTrainer: true },
-          { type: 'gym', name: 'GYM', bg: 'gym-kanto-1', gym: { leader: 'X', double: true, team: [[1, 40]], power: 1 } },
-          { type: 'static', name: 'EV', id: 150, level: 70, zone: 3, elite: 'II', event: true, weather: null },
-          { type: 'wild', name: 'T', tower: true, way: true, special: true, phenom: 'sun', areas: ['cave-a'] },
-        ] },
-        team: [], mons: [], items: {}, money: 0,
-      };
-      const metaPlan = chapterPlan(data, metaSave);
-      check('chapterPlan 把道馆 double / 联盟席位 / gymTrainer 伤害 / 塔与馆主 elite 带进模拟',
-        metaPlan.length === 5 && metaPlan[0].league && metaPlan[0].leagueElite === 'IV' && metaPlan[0].power === null
-        && metaPlan[1].gymTrainer && metaPlan[1].power === (G.GYM_TRAINERS?.damage ?? .8)
-        && metaPlan[2].type === 'gym' && metaPlan[2].double === true && metaPlan[2].fixed.length === 1
-        && metaPlan[3].elite === 'II' && metaPlan[3].zone === true && metaPlan[3].event === true
-        && metaPlan[3].fixed[0].elite === 'II'
-        && metaPlan[4].tower === true && metaPlan[4].zone === false
-        // v0.6.2: the three node flags the horde gate reads come straight from the save's nodes
-        && metaPlan[4].way === true && metaPlan[4].special === true && metaPlan[4].phenom === 'sun'
-        && metaPlan[0].special === false && metaPlan[0].phenom === null,
-        metaPlan.map(s => `${s.type}${s.double ? '/2v2' : ''}${s.league ? '/联盟' : ''}${s.elite ? '/✦' + s.elite : ''}${s.tower ? '/塔' : ''}${s.special ? '/特殊' : ''}${s.way ? '/通道' : ''}${s.phenom ? '/异象' + s.phenom : ''}`).join(' '));
-      check('每个模拟步都带上自己的天气/夜晚/室内条件（伤害与进化闸门共用）',
-        metaPlan.every(s => s.conds && typeof s.conds.night === 'boolean' && 'weather' in s.conds
-          && typeof s.conds.indoor === 'boolean')
-        && metaPlan[2].conds.indoor === true
-        && metaPlan.find(s => s.type === 'static').conds.weather === null,
-        metaPlan.map(s => `${s.type}:${s.conds.weather || '-'}/${s.conds.night ? '夜' : '昼'}${s.conds.indoor ? '/内' : ''}`).join(' '));
-
-      // 区域闸门（zh.2）：地下通道问的是 can(mon,'region','sinnoh')，即 Er() 的「与神奥同侧」，
-      // 不是主线 ur() 的「只带连接目标地区的宝可梦」。两条规则在连接到别的地区时正好互补。
-      const gateMons = () => [
-        { uid: 'g-kanto', id: 1, reg: 'kanto' },
-        { uid: 'g-sinnoh', id: 387, reg: 'sinnoh' },
-        { uid: 'g-unova', id: 494, reg: 'unova' },
-        { uid: 'g-kalos', id: 650, reg: 'kalos' },
-      ];
-      const gateSave = link => ({ adv: flipSave.adv, team: [], mons: gateMons(), items: {}, money: 0, link });
-      const regsIn = list => [...new Set(list.map(c => c.mon.reg))].sort().join(',');
-      const ugPoolOf = save => projectCandidates(eng, data, save, cap,
-        { branches: false, region: UNDERGROUND_REGION, linkStash: false }).map(c => c.mon.uid);
-      const toUnova = gateSave({ from: 'sinnoh', to: 'unova', side: 'to' });
-      check('地下通道取「与神奥同侧」的候选：连接合众在本侧时，主线只有合众、地下通道恰好相反',
-        regsIn(projectCandidates(eng, data, toUnova, cap, { branches: false, region: UNDERGROUND_REGION, linkStash: false })) === 'kalos,kanto,sinnoh'
-        && regsIn(projectCandidates(eng, data, toUnova, cap, { branches: false })) === 'unova',
-        { 地下通道: regsIn(projectCandidates(eng, data, toUnova, cap, { branches: false, region: UNDERGROUND_REGION, linkStash: false })), 主线: regsIn(projectCandidates(eng, data, toUnova, cap, { branches: false })) });
-      const toSinnoh = gateSave({ from: 'kalos', to: 'sinnoh', side: 'to' });
-      check('连接目标本身就是神奥时，同侧规则与主线规则重合（两池一致）',
-        regsIn(projectCandidates(eng, data, toSinnoh, cap, { branches: false, region: UNDERGROUND_REGION, linkStash: false })) === 'sinnoh'
-        && regsIn(projectCandidates(eng, data, toSinnoh, cap, { branches: false })) === 'sinnoh');
-      const noLink = gateSave(null);
-      check('没有连接时两条规则都全开（四个地区的候选都在池里）',
-        regsIn(projectCandidates(eng, data, noLink, cap, { branches: false, region: UNDERGROUND_REGION, linkStash: false })) === 'kalos,kanto,sinnoh,unova'
-        && regsIn(projectCandidates(eng, data, noLink, cap, { branches: false })) === 'kalos,kanto,sinnoh,unova');
-      check('regAlias 只镜像 zo() 的 kanto2 别名，缺 reg 视作关都（与 Er 的等值判断等价）',
-        regAlias('kanto2') === 'johto' && regAlias('sinnoh') === 'sinnoh' && regAlias(undefined) === 'kanto'
-        && canUseForRegion(toUnova, { reg: 'kanto2' }, 'sinnoh') === true
-        && canUseForRegion({ link: { to: 'johto', side: 'from' } }, { reg: 'kanto2' }, 'sinnoh') === false,
-        '连接城都时 kanto2 与城都本体同侧，所以神奥活动不收它');
-      // awayUids 的 linkStash：Go() 只把队伍「名单」搬进 link.stash，宝可梦仍在 $.mons
-      // （mktOut 行在游戏里是 {mon,…}：_n() @1121926、Qe() @1143250、Se() @1144250 都是 map(g=>g.mon)，
-      // 脚本按这个形状读，挂单中的精灵算「不在电脑里」。）
-      const stashSave = {
-        mons: [{ uid: 'g-stash', id: 1, reg: 'kanto' }], team: ['g-stash'],
-        pension: { mons: [{ mon: { uid: 'g-pen', id: 4 } }], eggs: [] },
-        under: { slots: [{ mons: [{ uid: 'g-under' }] }] },
-        tradeOut: { mon: { uid: 'g-trade' } }, tradeIn: { mon: { uid: 'g-in' } },
-        mktOut: [{ mon: { uid: 'g-mkt' }, price: 500 }],
-        link: { to: 'kanto', side: 'to', stash: { team: ['g-stash'] } },
-      };
-      check('link.stash.team 只在主线里排除；培育屋寄存、已派出的地下队伍、挂单都两边排除',
-        awayUids(stashSave).has('g-stash') === true
-        && awayUids(stashSave, { linkStash: false }).has('g-stash') === false
-        && ['g-pen', 'g-under', 'g-trade', 'g-in', 'g-mkt'].every(u => awayUids(stashSave, { linkStash: false }).has(u)),
-        { 含名单: [...awayUids(stashSave)].join(','), 不含: [...awayUids(stashSave, { linkStash: false })].join(',') });
-      // E() 的另两条锁：糖果工厂 run 里的 src，以及 xe() 当日 under.used
-      const blockedAt = Date.parse('2026-12-09T12:00:00Z');
-      const parisDay = ts => {
-        const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(ts).map(x => [x.type, x.value]));
-        return `${p.year}-${p.month}-${p.day}`;
-      };
-      const usedSave = { under: { day: parisDay(blockedAt), used: { 'g-sinnoh': 1, 'g-kalos': 0 } }, candy: { run: { mons: [{ src: 'g-unova' }] } } };
-      const staleSave = { under: { day: parisDay(blockedAt - 5 * 864e5), used: { 'g-sinnoh': 1 } }, candy: {} };
-      check('under.used 只在巴黎当日生效、糖果工厂的 src 恒排除、used:0 不算已派',
-        [...undergroundBlocked(usedSave, blockedAt)].sort().join(',') === 'g-sinnoh,g-unova'
-        && undergroundBlocked(staleSave, blockedAt).size === 0
-        && undergroundBlocked(null, blockedAt).size === 0,
-        { 当天: [...undergroundBlocked(usedSave, blockedAt)].join(','), 跨日: [...undergroundBlocked(staleSave, blockedAt)].join(',') || '空' });
-      const busySave = gateSave({ from: 'sinnoh', to: 'unova', side: 'to' });
-      busySave.under = { day: parisDay(Date.now()), used: { 'g-kanto': 1 } };
-      busySave.candy = { run: { mons: [{ src: 'g-sinnoh' }] } };
-      const busyPool = projectCandidates(eng, data, busySave, cap,
-        { branches: false, region: UNDERGROUND_REGION, linkStash: false })
-        .filter(c => !undergroundBlocked(busySave).has(c.mon.uid));
-      check('优化器实际那条管线：同侧 + 今天未派 + 不在糖果工厂，四只只剩 1 只',
-        ugPoolOf(busySave).join(',') === 'g-kanto,g-sinnoh,g-kalos' && busyPool.length === 1 && regsIn(busyPool) === 'kalos',
-        { 同侧: ugPoolOf(busySave).join(','), 被锁: [...undergroundBlocked(busySave)].join(','), 结果: busyPool.map(c => c.mon.uid).join(',') });
-      // 选宠界面的「不可参加」状态：游戏的团队编辑器用 lock（糖厂 / 队 n / ⏱）+ evt-lock 置灰 + lockToast
-      // 三重反馈（bundle @2848500），插件的评分覆盖网格必须原样保留，而不是让这些精灵凭空消失。
-      const lockAt = blockedAt;
-      const lockSave = {
-        adv: flipSave.adv, team: [], items: {}, money: 0, link: null,
-        mons: [
-          { uid: 'k-candy', id: 1, reg: 'kanto', level: 50 },
-          { uid: 'k-far', id: 1, reg: 'kanto', level: 99 },
-          { uid: 'k-bay', id: 387, reg: 'sinnoh', level: 60 },
-          { uid: 'k-used', id: 650, reg: 'kalos', level: 70 },
-          { uid: 'k-free', id: 494, reg: 'sinnoh', level: 80 },
-          { uid: 'k-both', id: 494, reg: 'sinnoh', level: 30 },
-          { uid: 'k-pen', id: 455, reg: 'sinnoh', level: 90 },
-          { uid: 'k-done', id: 447, reg: 'sinnoh', level: 20 },
-        ],
-        pension: { mons: [{ mon: { uid: 'k-pen' } }], eggs: [] },
-        candy: { run: { mons: [{ src: 'k-candy' }, { src: 'k-far' }] } },
-        under: {
-          day: parisDay(lockAt), sent: 2,
-          used: { 'k-used': 1, 'k-done': 1, 'k-far': 1, 'k-free': 0 },
-          slots: [{ mons: [{ uid: 'k-bay' }, { uid: 'k-both' }] }, { mons: [{ uid: 'k-used' }] }],
-        },
-      };
-      check('地下通道选宠的三条锁按游戏优先级：糖厂 > 别的远征队 > 今日已派，正在编辑的那队不算锁',
-        undergroundLock(lockSave, 'k-candy', 1, lockAt).tag === '糖厂'
-        && undergroundLock(lockSave, 'k-far', 1, lockAt).tag === '糖厂'
-        && undergroundLock(lockSave, 'k-bay', 0, lockAt) === null
-        && undergroundLock(lockSave, 'k-bay', 1, lockAt).tag === '队 1'
-        && String(undergroundLock(lockSave, 'k-used', 1, lockAt).tag).startsWith('⏱')
-        && String(undergroundLock(lockSave, 'k-done', 1, lockAt).tag).startsWith('⏱')
-        && undergroundLock(lockSave, 'k-free', 1, lockAt) === null,
-        { 编辑中: 'bay 0 的 k-bay 不锁', 锁: [undergroundLock(lockSave, 'k-bay', 1, lockAt).tag, undergroundLock(lockSave, 'k-used', 1, lockAt).tag].join(' / ') });
-      const lockedRows = undergroundLockedRows(lockSave, data, 1, lockAt);
-      check('灰格清单只收同侧、在电脑里、且真被锁住的精灵：一个种类一条、取最强的那只，培育屋的不上榜',
-        lockedRows.map(r => r.species.id).join(',') === '1,650,387,494,447'
-        && lockedRows.find(r => r.species.id === 1).mon.uid === 'k-far'
-        && lockedRows.find(r => r.species.id === 494).mon.uid === 'k-both'
-        && !lockedRows.some(r => ['k-free', 'k-pen', 'k-candy'].includes(r.mon.uid))
-        && lockedRows.every(r => r.lock.tag && r.lock.why),
-        { 上榜: lockedRows.map(r => r.mon.uid + '(' + r.lock.tag + ')').join(' ') });
-      check('连接换边时锁跟着消失：人在关都侧、目标神奥时只有神奥侧的精灵上榜，其余是 allow() 整个移出列表',
-        (() => {
-          const rows = undergroundLockedRows({ ...lockSave, link: { from: 'kanto', to: 'sinnoh', side: 'from' } }, data, 1, lockAt);
-          return rows.map(r => r.species.id).join(',') === '387,494,447'
-            && !rows.some(r => ['k-candy', 'k-far', 'k-used'].includes(r.mon.uid));
-        })());
-      check('⏱ 徽标按巴黎日切计时：日切落在下一天的零点',
-        parisDayEnds(lockAt) > lockAt && parisDayIndex(parisDayEnds(lockAt)) === parisDayIndex(lockAt) + 1,
-        { 现在: new Date(lockAt).toISOString(), 日切: new Date(parisDayEnds(lockAt)).toISOString() });
-      // 覆盖网格的那一步（renderScoreGrid 调用处）：主题不符、已在评分行、已在队伍里的都不该重复出现
-      const lockSc = { key: 'under:flooded', at: 1, map: new Map() };
-      const lockCtx = { theme: { key: 'flooded' }, bay: 1 };
-      const gridLocked = lockedScoreRows(lockSc, [{ id: 1 }, { id: 494 }], new Set(['k-used']), lockCtx, lockSave, lockAt);
-      check('灰格并入覆盖网格时再过三道筛：主题对上、种类没被评分行占掉、不在当前队伍里',
-        gridLocked.map(r => r.mon.uid).join(',') === 'k-bay,k-done'
-        && lockedScoreRows({ ...lockSc, key: 'under:crystal' }, [], new Set(), lockCtx, lockSave).length === 0
-        && lockedScoreRows(lockSc, [], new Set(), null, lockSave).length === 0
-        && lockedScoreRows(lockSc, [], new Set(), lockCtx, null).length === 0,
-        { 上榜: gridLocked.map(r => r.mon.uid + '(' + r.lock.tag + ')').join(' ') });
-      // P3：章节数据的回退路径以前完全跳过 kind:'static'，剧情静态站一条评分都没有
-      const dcfg = data.cfg;
-      const staticInfos = data.chapters.map((c, i) => ({ index: i, steps: c.steps || [], ace: aceOf(data, i) }));
-      const staticPairs = [];
-      staticInfos.forEach(info => {
-        const foes = enemiesFromChapter(data, info).filter(e => e.kind === 'static');
-        info.steps.filter(s => s.kind === 'static' && s.id != null).forEach((s, k) => staticPairs.push({ info, s, e: foes[k] }));
-      });
-      check('剧情静态站进了回退路径：每条 static 步骤一条，血量/伤害沿用整队口径，首领权重 4、普通 3',
-        staticPairs.length >= 10 && staticPairs.every(({ info, s, e }) => !!e && e.id === s.id && e.source === s.name
-          && e.weight === (s.chapterBoss ? 4 : 3)
-          && e.power === (s.power ?? 1)
-          && e.hpMult === (1 + (dcfg.ENEMY_HP_PER_ALLY ?? .7) * ((dcfg.TEAM_SIZE ?? 6) - 1)) * (s.power ?? 1)
-          && e.damageMult === (dcfg.ENEMY_DAMAGE.static ?? 1) * (s.power ?? 1)),
-        { 条数: staticPairs.length, 首条: staticPairs[0] && `${staticPairs[0].e.source} Lv.${staticPairs[0].e.level} ×${staticPairs[0].e.hpMult.toFixed(2)}` });
-      check('storyStaticLevel 与游戏同式：步骤自带 level 走 levelAt，否则取前面最后一条道路的带上限 +2，再退到 ace、Lv.50',
-        staticPairs.every(({ info, s, e }) => e && e.level === storyStaticLevel(data, info, s) && e.level >= 1
-          && (s.level == null || e.level === levelAt(data, info.index, s.level))),
-        { 样例: staticPairs.slice(0, 6).map(p => `${p.e.source}${p.s.level != null ? '(定级)' : ''} Lv.${p.e.level}`).join(' ') });
-      // Mega 宝石同一套规则：区域取该 Mega 所在道馆的 region（当前 8 团体战都是 kalos）
-      const stone = (data.megaGems || []).find(g => baseOfSim(data, g.mega) === 3) || { key: 'venusaurite', mega: gemMegaId };
-      const megaSaveLink = link => ({ adv: flipSave.adv, team: [], mons: [], items: {}, money: 0, link, mega: { g: { [stone.key]: [1, 0] } } });
-      const mgToUnova = megaSaveLink({ from: 'kanto', to: 'unova', side: 'to' });
-      const mgPlain = megaSaveLink(null);
-      check('megaTargets 也走同侧规则：卡洛斯的宝石在连接合众时不给合众侧的宝可梦，但主线闸门允许它上阵',
-        megaTargets(data, mgToUnova, { uid: 'mg-a', id: 3, shiny: false, reg: 'kanto' }).includes(stone.mega)
-        && megaTargets(data, mgToUnova, { uid: 'mg-b', id: 3, shiny: false, reg: 'unova' }).length === 0
-        && canJoinTeam(mgToUnova, { reg: 'unova' }) === true
-        && megaTargets(data, mgPlain, { uid: 'mg-b', id: 3, shiny: false, reg: 'unova' }).includes(stone.mega),
-        { 宝石: stone.key, 区域: ((data.megas || []).find(z => z.id === stone.mega) || {}).region || 'kalos' });
-
-      // another copy (released userscript) may hold an older #pcopt-style; this one must still mount its own
-      check('this copy stylesheet is mounted', !!document.getElementById('pcopt-style-' + VERSION));
-
-    } catch (e) {
-      check('selftest crashed', false, e.message);
-      logError('selftest', e);
-    }
-    const ms = Date.now() - started;
-    const ok = results.every(r => r.pass);
-    log(ok ? 'info' : 'warn', 'selftest: ' + (ok ? 'all green' : 'FAILED'), { checks: results.length, ms });
-    return { ok, ms, results };
-  }
 
   function boot() {
-    hub.busyRoute=()=>!!(state.farmBusy||state.hunt?.running||state.poke?.running||state.loop?.running);
-    hub.stopAll=()=>{hub.stopTradeRetry?.();hub.stopDex?.();if(state.poke)state.poke.resume=null;for(const x of [state.poke,state.loop,state.hunt])if(x?.running)x.stop('已手动停止')};
-    hub.render=renderHub;
-    renderHub();
-    setInterval(()=>{if(hub.home?.closest('[role=tabpanel]')?.hidden===false)renderHub()},900);
+    hub.busyRoute=()=>!!(hub.retryActive?.()||hub.badgeActive?.()||state.farmBusy||state.hunt?.running||state.poke?.running||state.loop?.running);
+    hub.cancelFarm=()=>{if(state.farmBusy){state.farmGen++;state.farmBusy=false;state.farmStatus="已停止，请核对游戏地图"}}
+    hub.farming=()=>state.farmBusy
+
+    hub.routeState=()=>[["hunt","游走追踪"],["loop","区域循环"],["poke","定点猎捕"]].map(([k,title])=>({k,title,since:state[k]?.since,on:!!state[k]?.running,msg:String(state[k]?.status||state[k]?.message||"").slice(0,90)}))
+    hub.endRoute=k=>{if(!["poke","hunt","loop"].includes(k))return;if(k==="poke"&&state.poke)state.poke.resume=null;if(state[k]?.running)state[k].stop("已手动停止")}
+    hub.stopAll=()=>{hub.stopTradeRetry?.();hub.stopDex?.();for(const k of ["poke","hunt","loop"])hub.endRoute(k);hub.stopBadge?.();hub.cancelFarm?.()}
+    hub.render?.()
     log('info', 'boot', { version: VERSION, bundle: bundleUrl()?.split('/').pop() || null });
     // a prepared segment plan survives a reload (the templates live in the save)
     state.segments = store.get('segments', null);
@@ -28751,13 +24374,25 @@ return makeEngine;
         pending = false;
         if(document.hidden)return;
         lastRefresh=performance.now();
-        try { refreshUi(); } catch (e) { logError('ui: observer', e); }
+        try { hub.measure("界面",refreshUi); } catch (e) { logError('ui: observer', e); }
       });
-      const delay=160-(performance.now()-lastRefresh);
+      const delay=(hub.eco?.()?520:160)-(performance.now()-lastRefresh);
       if(delay>0)setTimeout(frame,delay);else frame();
     }
     document.addEventListener('visibilitychange',scheduleUi);
-    new MutationObserver(scheduleUi).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(changes=>{
+      if(!changes.every(m=>m.target.closest?.("#fr-catch,#fr-side-stats,#fr-side-shiny,#fr-side-trade,#pkc-tb-env,[data-fr-income]")))scheduleUi()
+    }).observe(document.body, { childList: true, subtree: true });
+    const activeScreens=new MutationObserver(scheduleUi)
+    for(const node of document.querySelectorAll('#screen-map,#screen-team,#screen-adventure'))activeScreens.observe(node,{attributes:true,attributeFilter:['class']})
+    document.addEventListener('click',e=>{if(e.target.closest?.('#tabs [data-screen]'))scheduleUi()},true)
+    hub.gotoMap=key=>{
+      if(hub.retryActive?.()||hub.badgeActive?.())return
+      state.dashTab=key
+      hub.close?.()
+      if(!document.querySelector('#screen-map.active'))document.querySelector('#tabs [data-screen="map"]')?.click()
+      requestAnimationFrame(()=>{refreshUi();document.querySelector('#screen-map.active [data-dtab="'+key+'"]')?.scrollIntoView({block:"center"})})
+    }
     // a template picked in the game's own bar is the player's choice: the auto-switch leaves that segment alone
     document.addEventListener('click', e => {
       const b = e.target.closest?.('#team-sets button[data-set]');
@@ -28790,14 +24425,14 @@ return makeEngine;
     setInterval(() => { if (state.segments?.list?.length) switchSegment().catch(e => logError('segments: switch', e)); }, 700);
     // the game keeps playing in the background: keep the panel in sync
     setInterval(() => {
-      if (state.busy) return;
+      if (state.busy||document.hidden) return;
       try { refreshChapter(); refreshUi(); } catch (e) { logError('ui: refresh', e); }
     }, 5000);
   }
 
     function frTick(){
       try{
-        const save=readSave();frIncome.sample(save,Date.now());
+
         const html=frIncome.text();
         for(const el of document.querySelectorAll('[data-fr-income]')) if(el.textContent!==html)el.textContent=html;
       }catch{}
@@ -28808,14 +24443,12 @@ return makeEngine;
 
   // exposed for tests / manual checks
   window.__pcopt = {
-    recommend,parseGuide,effRankOf,renderHub, state, ensureData, runOptimizer, parsePokemonDbChart, buildLearnAll, makeEngine,
+    effRankOf,state,ensureData,parsePokemonDbChart,buildLearnAll,makeEngine,
     chapterEnemies, chapterInfo, readSave, scoreCandidates, scoreFor,
     applyTeam, bundleUrl, httpGet, canJoinTeam, showMovesPanel, pokeApiSpecies, compareWithPokeApi,
-    parseLegends, legendBoss, simulateLegend, pickLegendTeam, evaluateLegendTeam, runLegendOptimizer,
-    legendFightOnce, legendOdds, legendParts, legendTeamScore, legendCandidates, refineLegendTeam, logs,
-    eliteChronology, carryFor, eliteTierChips, eliteNeeds, itemGateZone, cellsHtml,
+    logs,itemGateZone,cellsHtml,
     projectCandidates, evolvedBranches, refreshChapter,
-    chapterPlan, segmentPlans, prepareSegments, switchSegment, freeTemplates, switchTemplate, simulateChapter, simulateChapterAtCap, searchChapterTeam, rollBattleFoes, simBattle, simAct, simOhko, simGeneric, simRiposte, autoScore, ensureEnglish,
+    chapterPlan,switchSegment,freeTemplates,switchTemplate,simulateChapter,
     stageDepth, wildLevelBump, canEvolveMore, hordeOpen, statusResistOf, countStatusing, xpLowFactor,
     spawnPool, spawnRows, conditionalWild, poolHistory, weatherEncounterMult, weightedPool, spawnRowWeight,
     zoneKeyOf, zoneMatches, parisDayIndex, safariDayTypeOf, safariDay, safariFilterHabitat, safariFilterPool,
@@ -28823,13 +24456,13 @@ return makeEngine;
     daytimeMatches, gameNight, gameStepWeather, legendSp, legendSpecies, poolOfNode,
     tradeTier, encShare, candyFamily, megaTargets, megaStoneSources, megaRaidZone, megaRaidTeam, megaThreats, roamLevel, adventureTeam, rollStage, stageChain, dexFixup, dexEligible, foeSlots, leagueXpMult, buffMult,
     topStageAt, parentEdge,
-    raidDps, raidBoss, raidPicks, raidRankScore, annotateRaidSuggestions, huntDecision, huntPlacement, roamList, huntPacing,
+    huntDecision,huntPlacement,roamList,huntPacing,
     farmTargets, loopPlan, loopDecision, startZoneLoop, ZoneLooper,
     wHash, weatherAt, nextWindow, specialSpawns, pokeDecision, startPokemonHunt, PokemonHunter,
-    undergroundContext, undergroundFoes, pickVsFoes, roamerBoss, selftest, zoneCounterMove, mountHeaderButton, setScores, banContext, banEval, optimizeBans, gameAttackValue,
+    undergroundContext,banContext,banEval,optimizeBans,gameAttackValue,
     // 区域闸门（控制台抽查：canUseForRegion({link:{to:'unova',side:'to'}},{reg:'sinnoh'},'sinnoh') 应为 true，canJoinTeam 同参应为 false）
     awayUids, regAlias, canUseForRegion, undergroundBlocked, UNDERGROUND_REGION,
-    undergroundLock, undergroundLockedRows, lockedScoreRows, parisDayEnds, storyStaticLevel,
+    undergroundLock, undergroundLockedRows,  parisDayEnds, storyStaticLevel,
     // 远征口径（控制台抽查：underFloor(cfg.UNDERGROUND.FOE_RANKS.FROM + 25).band 应为 {low:0,high:1,p:.5}，underProgress 读 save.under.slots[0] 应为当前层）
     underDay, underQuota, underFloor, underLevelCap, underWallMs, underFloorMs, underMult, underBand,
     underExpect, underTaken, underProgress, underUiSig, underExpHtml, zhUgTheme,
