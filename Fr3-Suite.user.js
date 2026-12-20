@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.0.1
+// @version      2.0.2
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.0.1';
+hub.version='2.0.2';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -10935,7 +10935,7 @@ document.addEventListener('error',hub.fallback,true);
             if(![1,3,5,10,Infinity].includes(max))return
             if(hub.busyRoute?.()||hub.dexBusy?.())return show("请先停止其他任务，再重挂")
             const cap=Number.isFinite(max)?'最多重挂 '+max+' 次，最多另付 '+(max*x.paid).toLocaleString()+' ₽':'不限次数，可能耗尽游戏币'
-            if(!window.confirm('预计成交就停，不保证一定换到。\n自动撤回并重挂闪光 '+monName(x.mon.id)+' → '+monName(x.want)+'？每次另付 '+x.paid.toLocaleString()+' ₽。'+cap+'。预计成交即停。中途停止可能已撤单或扣费。主动撤单不退费。请保持前台，点顶部停止或切后台会中断。'))return
+            if(!window.confirm('预计成交就停，不保证一定换到。\n自动撤回并重挂闪光 '+monName(x.mon.id)+' → '+monName(x.want)+'？每次另付 '+x.paid.toLocaleString()+' ₽。'+cap+'。预计成交即停。中途停止可能已撤单或扣费。主动撤单不退费。保持前台，点击页面、按键或切后台会中断。'))return
             const job=active={max,user:s.trainer.id,count:0,rounds:gameAsset()?.pathname.endsWith('/app.3e8639af06.js')}
             hub.retrySince=Date.now()
             note.hidden=true
@@ -10953,6 +10953,7 @@ document.addEventListener('error',hub.fallback,true);
           return (s,o)=>{
             if(!o.shiny)return '<small>仅闪光世界挂单可重挂</small>'
             if(o.kind==='yes')return '<small>预计成交，无需重挂</small>'
+            if(o.kind==='cap')return '<small>本档额度已用完，重挂无法恢复额度，保留原单</small>'
             if(o.kind!=='expire')return '<small>未确认会退回，保留原单</small>'
             if(!supported())return '<small>当前游戏版本未核对，暂不自动重挂</small>'
             const x=s.worldOuts?.find(v=>v?.id===o.key)
@@ -11002,10 +11003,11 @@ document.addEventListener('error',hub.fallback,true);
           <label class="tr-tools">自动重挂上限<select data-limit><option selected value="1">1 次</option><option value="3">3 次</option><option value="5">5 次</option><option value="10">10 次</option><option value="Infinity">不限次数 · 直到预计成交</option></select></label>
           </div>
           <div data-boardstats></div>
+          <small data-retryhint></small>
           <small data-audit></small>
           <details><summary>如何重挂 · 主动撤回不退费</summary>
           <small>先在游戏里从盒子挂一笔指定目标的闪光单，再点预计退回订单上的「自动重挂这单」。只处理选中的一笔。</small>
-          <small>主动撤回不退费。确认后请保持前台，预计成交即停。点顶部「停止」可中断。</small>
+          <small>主动撤回不退费。确认后请保持前台，点击页面、按键或切到后台都会中断。预计成交即停。点顶部「停止」可中断。</small>
           </details>
           <small data-retryinfo role="status"></small>
           <div class="tr-grid" data-orders></div>
@@ -11039,7 +11041,7 @@ document.addEventListener('error',hub.fallback,true);
             if(!isOpen||prefs.activeTab!=="tab-trade"||document.hidden)return
             const s=getLatestParsedSave(),now=Date.now()
             field("audit").textContent=hub.reviewText?.()||""
-            if(!s?.trainer||!s.adv||!s.dex){put('boardstats','');put('rates','等待训练家存档');put('orders','');put('picks','');put('preview','');return}
+            if(!s?.trainer||!s.adv||!s.dex){put('boardstats','');put('retryhint','');put('rates','等待训练家存档');put('orders','');put('picks','');put('preview','');return}
             const snap=tradeSnapshot(s,now)
 
             put('rule',snap.rounds?'v0.6.29 · 市场'+snap.market.name+'。闪光按需求分轮判定，高需求最迟 30 分钟。自然到期退费，主动撤回不退。':snap.modern?'市场'+snap.market.name+' · 成交按预定判定时段计算，最高 95%。自然到期退费，主动撤回不退。':snap.legacy?'v0.6.27 · 可用次数已扣除挂单占用。':'v0.6.272 · 按挂单日计，可用次数已扣除当天挂单占用。未成交到期退回不扣次数。')
@@ -11075,15 +11077,27 @@ document.addEventListener('error',hub.fallback,true);
             const status='<p>'+summary+'<br>'+advice+'</p>'
             put('orders',snap.orders.map(o=>{
               const name=id=>o.shiny?label(id):hub.icon(id)+esc(monName(id))
-              const left=Math.max(0,Math.ceil((o.at-now)/1000))
+
               return `<article data-kind="${o.kind}"><div class="tr-pair">${name(o.id)} → ${o.want?name(o.want):'神秘闪光'}</div>
                 <b>${o.shiny?'✨ ':''}${o.label}</b>
-                ${o.at?'<small>'+(o.kind==='expire'?'到期 ':'结算 ')+clock(o.at)+' · '+(left?Math.floor(left/60)+' 分 '+left%60+' 秒':'等待游戏处理')+'</small>':''}
+                ${o.at?'<small>'+(o.kind==='expire'?'到期 ':'结算 ')+clock(o.at)+' · <span data-countdown></span></small>':''}
                 ${/^world-\d+$/.test(o.key)?'<small>订单 #'+o.key.slice(6)+(o.reason?' · '+o.reason:'')+'</small>':''}
                 ${retryButton(s,o)}
                 ${o.paid>0?'<small>已付 '+o.paid.toLocaleString('zh-CN')+' ₽</small>':''}
                 ${o.expires>0&&o.expires!==o.at?'<small>到期 '+clock(o.expires)+'</small>':''}</article>`
             }).join('')||'<small>还没有挂单。先去游戏交易页，选闪光，点送出一侧的加号并指定目标。</small>')
+            // Keep the button mounted between pointerdown and click while seconds change.
+            const orders=field('orders')
+            orders.querySelectorAll('article[data-kind]').forEach((card,i)=>{
+              const timer=card.querySelector('[data-countdown]')
+              if(!timer)return
+              const left=Math.max(0,Math.ceil((snap.orders[i].at-now)/1000))
+              timer.textContent=left?Math.floor(left/60)+' 分 '+left%60+' 秒':'等待游戏处理'
+            })
+            const eligible=orders.querySelectorAll('button[data-retry]').length
+            put('retryhint',hub.retryActive()?'自动重挂进行中，请保持前台，勿点击或按键。':eligible?
+              '尚未启动 · '+eligible+' 笔可重挂。选次数后，点「自动重挂这单」并确认费用。主动撤回不退费。':
+              back?'暂无可重挂订单，原因见下方订单。':'')
             const list=board()
             if(!list||!document.querySelector('#screen-trade.active [data-ot-tab="1"].on'))return put('advice',status),put('picks','<small>请先打开游戏的交易 → 闪光页，再查看这里。</small>')
             const ids=new Set()
@@ -14092,7 +14106,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.0.1</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.0.2</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -14529,7 +14543,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.0.1';
+  const VERSION = '2.0.2';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
