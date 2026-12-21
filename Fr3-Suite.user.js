@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.1.9
+// @version      2.1.10
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.1.9';
+hub.version='2.1.10';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -14560,7 +14560,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.1.9</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.1.10</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -14998,7 +14998,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.1.9';
+  const VERSION = '2.1.10';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -19626,6 +19626,33 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
   }
 
   /** 700 ms poll: decide, then drive the map screen. One hunt at a time, never persisted. */
+  // Count wild nodes in the generated pass, not chapter steps or map markers.
+  function grassPosition(adv,id) {
+    if(!Array.isArray(adv.nodes)||!Number.isInteger(adv.node)||adv.node<0)return null;
+    let grass=0;
+    for(const [i,node] of adv.nodes.entries()){
+      if(node?.type!=='wild')continue;
+      grass++;
+      if(+node.roamer===id)return {grass,index:i,keep:grass<=3&&i>=adv.node};
+    }
+    return {grass:0,keep:false};
+  }
+  function grassTargets(save,now){
+    const a=save.adv;
+    return roamList(save,now).filter(r=>Number.isSafeInteger(r.id)&&r.id>0&&Number.isSafeInteger(r.ch)&&r.ch>=0&&
+      r.ch<=Math.max(a.chapter,a.unlocked??0)&&r.until>now&&!save.roam?.caught?.includes(r.id))
+      .sort((x,y)=>Number(y.ch===a.chapter)-Number(x.ch===a.chapter)||x.until-y.until||x.id-y.id);
+  }
+  const roamOwner=s=>s?.trainer?.id!=null&&s.trainer.since!=null?JSON.stringify([s.trainer.id,s.trainer.since]):null;
+  function roamCardButton(id){
+    const modal=document.querySelector('#modal-root.open > .modal.dexcard-modal');
+    if(!modal||document.querySelectorAll('.modal').length!==1||modal.querySelector('form,input,textarea,select,.dc-x,.dc-nav'))return false;
+    const head=modal.querySelector(':scope > .modal-body > .dexcard.v2 > .dc-head');
+    const n=head?.querySelector('.dc-sum > span > b')?.textContent.trim().match(/^(\d{1,4})(?:-.*)?$/);
+    const btn=modal.querySelector(':scope > .modal-actions.solo > button.btn.gold:only-child:not([disabled])');
+    if(!n||+n[1]!==id||!head.querySelector('.dc-new')||!btn?.getClientRects().length)return false;
+    return btn;
+  }
   class RoamerHunt extends LoopRunner {
     constructor() {
       super();
@@ -19644,12 +19671,139 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       this.working = false;
       this.timer = null;
     }
+    startGrass(auto,id){
+      if(this.running)return;
+      const s=readSave(),owner=roamOwner(s);
+      const refuse=msg=>{this.last=msg;refreshUi()};
+      if(hub.busyRoute?.()||hub.dexBusy?.()||activeFarmPicks(s||{}).length)return refuse('请先停止其他任务');
+      if(!owner||!s.adv||!s.roam)return refuse('请先进入冒险并解锁游走');
+      if(!auto&&!grassTargets(s,Date.now()).some(r=>r.id===id))return refuse('请先选择仍在停留的游走神兽');
+      const gen=++this.gen;
+      Object.assign(this,{fast:true,auto,owner,id:auto?null:id,ch:null,attempts:0,rerolls:0,got:0,
+        running:true,since:Date.now(),status:'waiting',last:'正在查找游走神兽',next:0,verifySave:null,
+        returnOnce:true,cardSync:null,justCaught:null,misses:0,openedAt:0,seenBattle:false,emptyRolls:0});
+      const run=()=>{
+        if(!this.running||this.gen!==gen)return;
+        try{this.grassTick()}catch(e){logError('roam grass',e);this.stop('读取异常，已停止')};
+      };
+      this.timer=setInterval(run,350);run();
+    }
+    grassNote(msg,status='waiting'){
+      if(this.last===msg&&this.status===status)return;
+      this.last=msg;this.status=status;refreshUi();
+    }
+    grassTick(){
+      const s=readSave(),a=s?.adv,t=Date.now();
+      if(!a||roamOwner(s)!==this.owner||!s.roam||s.fmt!=null&&s.fmt!==2)return this.stop('存档或训练家已变化');
+      if(a.event||a.zone||a.tower||a.league||s.link)return this.stop('已进入特殊场景或联动');
+      if(this.id!=null&&s.roam.caught?.includes(this.id)){
+        this.justCaught=this.id;this.got++;this.id=null;this.seenBattle=false;
+      }
+      if(document.querySelector('.modal')){
+        const id=this.justCaught??this.id;
+        const btn=id&&roamCardButton(id);
+        if(btn&&this.justCaught===id){
+          this.justCaught=null;btn.click();
+          return this.grassNote('已确认目标捕获卡');
+        }
+        // A new dex card may arrive before the save. Refresh only a matching
+        // roamer fight and wait for roam.caught before dismissing the card.
+        if(btn&&+a.battle?.roam===id&&this.cardSync!==btn&&!a.paused&&!a.pending){
+          const speed=document.querySelector('#speed-btns button.on[data-speed]:not([disabled])');
+          if(speed&&+speed.dataset.speed===a.speed&&a.speed>0&&speed.getClientRects().length){
+            this.cardSync=btn;speed.click();
+          }
+        }
+        return this.grassNote('等待游戏弹窗关闭');
+      }
+      if(!this.auto&&this.id==null)return this.stop('已捕获！','caught');
+      if(a.paused||a.pending||document.hidden||state.busy){
+        this.openedAt=0;
+        return this.grassNote('等待冒险继续或事件结算');
+      }
+      if(a.battle){
+        this.openedAt=0;
+        if(a.battle.roam&&+a.battle.roam===this.id){
+          if(!this.seenBattle)this.attempts++;
+          this.seenBattle=true;
+          return this.grassNote('游走神兽战斗中，等待捕获结果','fighting');
+        }
+        return this.grassNote('等待当前战斗结算');
+      }
+      const targets=grassTargets(s,t);
+      let target=targets.find(r=>r.id===this.id);
+      if(!target&&this.auto)target=targets[0];
+      if(!target){
+        if(!this.auto)return this.stop('该神兽已离开或停留结束');
+        this.id=null;this.ch=null;
+        return this.grassNote('暂无可追目标，等待下一次游走');
+      }
+      if(this.id!==target.id||this.ch!==target.ch){
+        this.id=target.id;this.ch=target.ch;state.huntSel=this.id;
+        this.seenBattle=false;this.emptyRolls=0;this.openedAt=0;this.verifySave=null;
+      }
+      const id=this.id,ch=this.ch,tag=displayName(id)+' · 第 '+ch+' 章';
+      if(this.verifySave){
+        if(s===this.verifySave){
+          if(t-this.clickedAt>6000)return this.stop('未确认重开，已停止以防重复点击');
+          return;
+        }
+        this.verifySave=null;
+        if(a.chapter!==ch)return this.stop('切换章节未确认，已停止');
+      }
+      const pos=a.chapter===ch?grassPosition(a,id):null;
+      if(a.chapter===ch&&!pos)return this.stop('路段数据不完整，已停止');
+      if(pos?.keep){
+        this.emptyRolls=0;this.openedAt=0;this.seenBattle=false;
+        if(this.returnOnce&&document.querySelector('#screen-map.active'))document.querySelector('#tabs [data-screen="adventure"]')?.click();
+        this.returnOnce=false;
+        return this.grassNote(tag+' · 命中第 '+pos.grass+' 格草，保留本轮');
+      }
+      this.seenBattle=false;
+      if(t<this.next)return;
+      if(this.emptyRolls>=4&&!pos?.grass)return this.stop('连续未找到游走标记，请检查时段或路线');
+      if(!this.openedAt)this.openedAt=t;
+      if(t-this.openedAt>12000)return this.stop('地图按钮未就绪，请检查游戏界面');
+      const valid=()=>this.running&&this.fast&&this.id===id&&this.ch===ch&&readSave()===s&&
+        target.until>Date.now()&&!document.querySelector('.modal')&&!document.hidden;
+      let map=document.querySelector('#screen-map.active');
+      if(!map&&valid()){
+        document.querySelector('#tabs [data-screen="map"],.side-nav [data-screen="map"],#chapter-btn')?.click();
+        map=document.querySelector('#screen-map.active');
+      }
+      if(!map||!valid())return;
+      const rowAt=()=>map.querySelector('.mp-row[data-ch="'+ch+'"]');
+      let row=rowAt();
+      if(!row){
+        const reg=state.data?.chapters?.[ch]?.reg;
+        const tabs=[...map.querySelectorAll('.rg.open[data-rg]')];
+        const tab=tabs.find(b=>b.dataset.rg===reg)||tabs[this.misses++%tabs.length];
+        if(tab&&!tab.classList.contains('active'))tab.click();
+        if(!valid()||!(row=rowAt()))return;
+      }
+      const button=()=>map.querySelector('.mp-restart[data-restart="'+ch+'"]:not([disabled])')||
+        (ch!==a.chapter&&map.querySelector('.mp-go[data-go="'+ch+'"]:not([disabled])'));
+      if(!button()&&valid()&&(!this.rowAt||t-this.rowAt>1200)){this.rowAt=t;row.click()}
+      const btn=button();
+      if(!valid()||!btn?.isConnected||!btn.getClientRects().length)return;
+      const pace=huntPacing.state(t);
+      if(pace.resting||pace.restartsLastHour>=HUNT_RESTARTS_PER_HOUR){
+        this.openedAt=0;
+        return this.grassNote('已达重开上限，等待恢复');
+      }
+      huntPacing.restarts.push(t);
+      this.returnOnce=true;this.clickedAt=t;this.next=t+1000;this.verifySave=s;this.openedAt=0;this.rowAt=0;
+      this.emptyRolls=pos&&!pos.grass?this.emptyRolls+1:0;
+      if(pos)this.rerolls++;
+      btn.click();
+      this.grassNote(tag+(pos?.grass?' · 第 '+pos.grass+' 格草，已重开':pos?' · 未标记，已重开':' · 前往目标章节'),'restarting');
+    }
     start(id, ch) {
       if(hub.dexBusy?.()||hub.retryActive?.()||hub.badgeActive?.())return alert("请先停止洛托姆图鉴刷取");
       if (this.running) return;
       const gen = ++this.gen;
       Object.assign(this, {
-        id: +id, ch: +ch, running: true, attempts: 0, sawFight: false, graceAt: 0,
+        fast:false, id: +id, ch: +ch, running: true, attempts: 0, sawFight: false, graceAt: 0,
         loopOn: null, lastRuns: 0, lastNode: 0,
         status: 'restarting', last: '启动中', working: true
       });
@@ -19670,9 +19824,10 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       this.working = false;
       if (this.timer) clearInterval(this.timer);
       this.timer = null;
+      this.verifySave=null;this.cardSync=null;
       this.status = status;
       this.last = why;
-      const owned = this.ownedLoops();
+      const owned = this.fast ? new Set() : this.ownedLoops();
       this.loopOn = null;
       log('info', 'hunt: stopped', { why, id: this.id, attempts: this.attempts });
       refreshUi();
@@ -20013,6 +20168,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       this.working = false;
       if (this.timer) clearInterval(this.timer);
       this.timer = null;
+      this.verifySave=null;this.cardSync=null;
       this.status = status;
       this.last = why;
       const owned = this.ownedLoops();
@@ -20508,6 +20664,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       this.resume = null;
       if (this.timer) clearInterval(this.timer);
       this.timer = null;
+      this.verifySave=null;this.cardSync=null;
       this.status = status;
       this.last = why;
       const owned = this.ownedLoops();
@@ -22552,7 +22709,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           return `<button class="rp-pk${r.id === state.huntSel ? ' in' : ''}" data-roam="${r.id}" title="${esc(title)}"><span class="dc-hero fr-mon" style="--m:${m}">${sprOf(r.id, m - 2)}</span><small>第 ${r.ch} 章${chapterRegionTag(state.data, r.ch)} · ${left}</small><span class="mine">${esc(chName)}</span></button>`;
         }).join('')}</div>`
       : '<div class="pcopt-mut">当前没有游走神兽</div>';
-    const huntLine = hunt?.running
+    const huntLine = hunt?.fast ? (hunt.auto?'自动追游走':'单只追踪')+' · 重开 '+hunt.rerolls+' 次 · 遭遇 '+hunt.attempts+' 场 · 捕获 '+hunt.got+' 只｜'+esc(hunt.last) : hunt?.running
       ? `${esc(zhStatus(hunt.status))} · 第 ${hunt.attempts} 次尝试${hunt.last ? ' · ' + esc(hunt.last) : ''}`
       : esc(hunt?.last || '先选择游走神兽，再点捕捉');
     const loop = state.loop;
@@ -22615,8 +22772,14 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       ${errLine()}`;
     const roamerBody = `${lockNote}
       ${roamCards}
+      <div class="pcopt-mut">前 3 格草命中就保留，否则重开。自动模式跟随换区，捕获后追下一只。每小时最多重开 120 次。</div>
+      <div style="color:#ffd483;font-size:12px">有大师球时，游戏会优先消耗大师球。请确认背包余量。</div>
+      ${hunt?.running?'':`<div class="pcopt-row" style="flex-wrap:wrap;gap:6px;margin-top:6px">
+        <button type="button" class="btn small" data-roam-run="auto" ${lockOff?'disabled':''}>自动追游走 · 前 3 草</button>
+        <button type="button" class="btn small ghost" data-roam-run="single" ${lockOff||!state.huntSel?'disabled':''}>只追选中 · 前 3 草</button>
+      </div>`}
       <div class="pcopt-row" style="margin-top:6px">
-        <button class="btn small ${hunt?.running ? '' : 'ghost'}" data-act="hunt" ${!hunt?.running && lockOff ? 'disabled' : ''}>${hunt?.running ? '停止' : '捕捉'}</button>
+        <button class="btn small ${hunt?.running ? '' : 'ghost'}" data-act="hunt" ${!hunt?.running && lockOff ? 'disabled' : ''}>${hunt?.running ? '停止' : '普通捕捉（不限位置）'}</button>
       </div>
       <div class="pcopt-mut">${huntLine}${adv?.paused ? ' · 冒险已暂停' : ''}</div>`;
     const itemsBody = `${lockNote}
@@ -22658,7 +22821,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     const sig = JSON.stringify([state.dashTab, adv?.chapter, adv?.node, !!state.data,
       state.eligible, state.chartSource, state.errors, state.leagueInfo, state.waiting, adv?.paused,
       state.roamer && state.roamer.id,
-      hunt?.running, hunt?.id, hunt?.ch, hunt?.attempts, hunt?.status, hunt?.last, state.huntSel,
+      hunt?.running, hunt?.id, hunt?.ch, hunt?.fast,hunt?.auto,hunt?.got,hunt?.rerolls,hunt?.attempts, hunt?.status, hunt?.last, state.huntSel,
       roam.map(r => r.id + ':' + r.ch).join(','),
       loop?.running, loop?.target && farmKey(loop.target), loop?.attempts, loop?.status, loop?.last, state.loopSel,
       farm.map(t => farmKey(t) + (t.done ? 'd' : '') + (t.blocked ? 'b' : '')).join(','),
@@ -22687,6 +22850,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       el.querySelectorAll('img.pcopt-gem').forEach(img => img.onerror = () => { img.style.display = 'none'; });
       const gemAll = el.querySelector('[data-gem-all]'); if (gemAll) gemAll.onclick = () => { state.gemAll = !state.gemAll; refreshUi(); };
       el.querySelectorAll('[data-spawn]').forEach(b => b.onclick = () => { state.pokeSel = b.dataset.spawn; refreshUi(); });
+      el.querySelectorAll('[data-roam-run]').forEach(b=>b.onclick=()=>state.hunt.startGrass(b.dataset.roamRun==='auto',state.huntSel));
       const huntBtn = el.querySelector('[data-act="hunt"]'); if (huntBtn) huntBtn.onclick = () => {
         if (state.hunt?.running) { state.hunt.stop('已手动停止'); return; }
         startRoamerHunt(state.huntSel);
@@ -24853,7 +25017,7 @@ return makeEngine;
     hub.cancelFarm=()=>{if(state.farmBusy){state.farmGen++;state.farmBusy=false;state.farmStatus="已停止，请核对游戏地图"}}
     hub.farming=()=>state.farmBusy
 
-    hub.routeState=()=>[["hunt","游走追踪"],["loop","区域循环"],["poke","定点猎捕"]].map(([k,title])=>({k,title,since:state[k]?.since,on:!!state[k]?.running,msg:String(state[k]?.status||state[k]?.message||"").slice(0,90)}))
+    hub.routeState=()=>[["hunt","游走追踪"],["loop","区域循环"],["poke","定点猎捕"]].map(([k,title])=>({k,title,since:state[k]?.since,on:!!state[k]?.running,msg:String(k==="hunt"&&state.hunt?.fast?state.hunt.last:state[k]?.status||state[k]?.message||"").slice(0,90)}))
     hub.endRoute=k=>{if(!["poke","hunt","loop"].includes(k))return;if(k==="poke"&&state.poke)state.poke.resume=null;if(state[k]?.running)state[k].stop("已手动停止")}
     hub.stopAll=()=>{hub.stopTradeRetry?.();hub.stopDex?.();for(const k of ["poke","hunt","loop"])hub.endRoute(k);hub.stopBadge?.();hub.cancelFarm?.()}
     hub.render?.()
