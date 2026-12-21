@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.1.10
+// @version      2.1.11
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.1.10';
+hub.version='2.1.11';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -14560,7 +14560,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.1.10</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.1.11</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -14998,7 +14998,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.1.10';
+  const VERSION = '2.1.11';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -19680,7 +19680,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       if(!auto&&!grassTargets(s,Date.now()).some(r=>r.id===id))return refuse('请先选择仍在停留的游走神兽');
       const gen=++this.gen;
       Object.assign(this,{fast:true,auto,owner,id:auto?null:id,ch:null,attempts:0,rerolls:0,got:0,
-        running:true,since:Date.now(),status:'waiting',last:'正在查找游走神兽',next:0,verifySave:null,
+        running:true,since:Date.now(),status:'waiting',last:'正在查找游走神兽',next:this.next||0,verifySave:null,
         returnOnce:true,cardSync:null,justCaught:null,misses:0,openedAt:0,seenBattle:false,emptyRolls:0});
       const run=()=>{
         if(!this.running||this.gen!==gen)return;
@@ -19730,6 +19730,22 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
         }
         return this.grassNote('等待当前战斗结算');
       }
+      if(this.verifySave){
+        const before=this.verifySave.adv;
+        // A background save alone does not confirm a restart. Identical layouts
+        // are possible, so also accept a return to adventure at the first node.
+        const confirmed=s!==this.verifySave&&a.chapter===this.ch&&a.nodes?.length&&
+          Number.isInteger(a.node)&&a.node>=0&&a.node<a.nodes.length&&(
+            before.chapter!==a.chapter||a.runs>before.runs||a.node<before.node||
+            JSON.stringify(a.nodes)!==JSON.stringify(before.nodes)||
+            (a.node===0&&document.querySelector('#screen-adventure.active')&&!document.querySelector('#screen-map.active')));
+        if(!confirmed){
+          if(t-this.clickedAt>=6000)return this.stop('6 秒内未确认地图重开，已停止，请检查游戏界面');
+          return;
+        }
+        if(before.chapter===a.chapter)this.rerolls++;
+        this.verifySave=null;
+      }
       const targets=grassTargets(s,t);
       let target=targets.find(r=>r.id===this.id);
       if(!target&&this.auto)target=targets[0];
@@ -19743,14 +19759,6 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
         this.seenBattle=false;this.emptyRolls=0;this.openedAt=0;this.verifySave=null;
       }
       const id=this.id,ch=this.ch,tag=displayName(id)+' · 第 '+ch+' 章';
-      if(this.verifySave){
-        if(s===this.verifySave){
-          if(t-this.clickedAt>6000)return this.stop('未确认重开，已停止以防重复点击');
-          return;
-        }
-        this.verifySave=null;
-        if(a.chapter!==ch)return this.stop('切换章节未确认，已停止');
-      }
       const pos=a.chapter===ch?grassPosition(a,id):null;
       if(a.chapter===ch&&!pos)return this.stop('路段数据不完整，已停止');
       if(pos?.keep){
@@ -19786,17 +19794,13 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       if(!button()&&valid()&&(!this.rowAt||t-this.rowAt>1200)){this.rowAt=t;row.click()}
       const btn=button();
       if(!valid()||!btn?.isConnected||!btn.getClientRects().length)return;
-      const pace=huntPacing.state(t);
-      if(pace.resting||pace.restartsLastHour>=HUNT_RESTARTS_PER_HOUR){
-        this.openedAt=0;
-        return this.grassNote('已达重开上限，等待恢复');
-      }
-      huntPacing.restarts.push(t);
-      this.returnOnce=true;this.clickedAt=t;this.next=t+1000;this.verifySave=s;this.openedAt=0;this.rowAt=0;
+      // The fast modes use their own click interval, independent of ordinary hunt pacing.
+      this.clickedAt=Date.now();
+      if(this.clickedAt<this.next||this.clickedAt>=target.until)return;
+      this.returnOnce=true;this.next=this.clickedAt+1000;this.verifySave=s;this.openedAt=0;this.rowAt=0;
       this.emptyRolls=pos&&!pos.grass?this.emptyRolls+1:0;
-      if(pos)this.rerolls++;
       btn.click();
-      this.grassNote(tag+(pos?.grass?' · 第 '+pos.grass+' 格草，已重开':pos?' · 未标记，已重开':' · 前往目标章节'),'restarting');
+      this.grassNote(tag+(pos?.grass?' · 第 '+pos.grass+' 格草，等待重开确认':pos?' · 未标记，等待重开确认':' · 前往目标章节'),'restarting');
     }
     start(id, ch) {
       if(hub.dexBusy?.()||hub.retryActive?.()||hub.badgeActive?.())return alert("请先停止洛托姆图鉴刷取");
@@ -22772,7 +22776,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       ${errLine()}`;
     const roamerBody = `${lockNote}
       ${roamCards}
-      <div class="pcopt-mut">前 3 格草命中就保留，否则重开。自动模式跟随换区，捕获后追下一只。每小时最多重开 120 次。</div>
+      <div class="pcopt-mut">前 3 格草命中就保留，否则重开。自动模式跟随换区，捕获后追下一只。前 3 草模式不限每小时次数，间隔至少 1 秒，确认重开后继续。</div>
       <div style="color:#ffd483;font-size:12px">有大师球时，游戏会优先消耗大师球。请确认背包余量。</div>
       ${hunt?.running?'':`<div class="pcopt-row" style="flex-wrap:wrap;gap:6px;margin-top:6px">
         <button type="button" class="btn small" data-roam-run="auto" ${lockOff?'disabled':''}>自动追游走 · 前 3 草</button>
