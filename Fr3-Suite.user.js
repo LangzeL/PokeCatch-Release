@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.1.14
+// @version      2.1.15
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.1.14';
+hub.version='2.1.15';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -9937,7 +9937,7 @@ document.addEventListener('error',hub.fallback,true);
     }
     // v0.6.29. The saved clock advances using the market speed at the start of each interval.
     const roundWeights=[0,2.087553138389535,3.190411400180234,4.825004895334304,1.217435019484271,1.9148007102568143,2.945483561703692,1.8287636041872664,2.8305067249522655,4.321473230276916,0.31044914559392817,0.39164353751849407,0.8804019359663706,0.4272235948540296,0.5389589965850835,1.2115622972014275,0.35133359160859157,0.5862091958791957,0.9386625758275756,0.34181539072039063,0.6695798720989155,0.23592041839991168,0.4776037783179892,0.3388290318612029,0.6324808594742454,0.8127904811341126,1.478262687562667,0.2556038601690775,0.46008694830433944,0.41159963466852023,0.655565963581134,1.0581852425841591,0.506071877755073,0.8119394961784686,1.3105964013657017,0.5444864465460056,0.9770413139878169,0.5258018883360708,1.0656720546209326,0.36806955864347163,0.7116011467107118,0.31013268367181407,0.6911528378971855,0.47267400965930784,0.7001483768078496,1.013294908207141,0.3090666666666667,0.5270400000000001,0.25486922899575165,0.45124388084493733,0.21288150068367456,0.4096964730138642,0.25631071421659735,0.46666226588401166,0.268070533729709,0.5026322507432043,0.33645369501446837,0.6023072704193433,0.7682597000146935,1.4618884577422449,0.596,0.9178400000000001,1.41848,0.781716799466342,1.2104002056253036,1.7651669665369012,0.4788920894453503,0.7630870671161974,1.1100875647143036,0.348384024564027,0.5434790783198822,0.7966381361697417,0.30988925142403395,0.5716762906867252,0.5221621714882583,0.8145729875216828,1.2061946161378767,0.44290965720386416,0.6481604739568744,0.7208028856767984,1.3454987199300237,0.795110579311666,1.365143702325876,0.510230189933916,0.3179294991342469,0.5784265726184363,0.3718069864663454,0.6520922531871289,0.859721959552404,1.587179002250592,0.5509519189548213,1.1380318325952044,0.6980419705093617,1.094349669895322,1.576223804375978,1.0296045760687587,0.2950337665285111,0.5213462532924543,0.24817556509679012,0.4352617603236011,0.2570644536557579,0.45804211742298684,1.0476616396103806,2.0501932393606217,0.30680516050899254,0.4136278520602789,5.148809700633082,5.148809700633082,0.6958460078685992,0.34371773136855027,0.5944294883667869,1.5471517210668124,2.1436850768711335,2.6645007036966604,0.5407000263718493,1.7574076817858744,0.6709187564659209,1.2008308590305294,0.3518540254407433,0.5937536679312542,0.47440225677642806,0.8706676712602678,0.7967433714816836,1.8728026136327423,1.5621329812980902,2.031942058860907,1.644711524857779,1.7626377540072866,0.6053830522900355,0.28481572990268633,0.9228029648847037,2.1900290619685094,0.24621291598939324,1.9008388915227468,3.6847030820287086,3.6847030820287086,3.6847030820287086,1.5203557088660145,1.6670026772401794,2.7892946205089197,1.9949376301398867,3.3380083163467402,4.757366218122516,8.02285934065904,4.464842081733106,4.464842081733106,4.464842081733106,1.6839224051798425,2.569224666652049,4.282041111086747,5.234642440652607,4.618802153517006,1.204040557456434,1.8401374557353045,2.7829239299700594,1.0506,1.6524,2.54184,1.1575205870019476,1.7915764499456897,2.7352875017689335,0.2594293738187718,0.6009108286592946,0.293384545024545,0.6073731955011953,0.3591768459501066,0.6343198637911317,0.3416560973974984,0.5745840273575155,0.9481199186538314,0.3777240474208651,0.6318293156858107,1.2038323757130038,1.7285097259178475,1.8105704441786663,3.7908818674990816,6.266559821784197,0.3115932771584945,0.5491831509918466,0.8963014159682369,1.3554336799711004,2.2095425741994648,1.013294908207141,0.3222747693134338,0.6497059349358826,0.9369188624501136,1.3906666666666667,0.37037638513634574,0.604454260542516,0.9540895681112264,0.8067513520286159,0.2642931705511892,0.748830649895036,0.5202652077323754,0.6389425764495584,1.5699731878474867,3.6847030820287086,3.6847030820287086,0.41879064525746046,1.3454987199300237,0.5732863100871443,0.5800439523576354,0.624765601760258,0.4133414307450565,0.5670736149220317,1.0911278521603232,0.9058457067538845,0.7874514736327771,1.6366701313092995,0.8726089616775661,1.5706961310196188,0.7572913065021305,2.2473631363592905,1.3039043932231638,2.962851479384157,0.811237965727096,0.4635938222194079,0.8428978585807417,0.7113926454433137,1.2761493349047273,0.5225442703688616,1.1286956239967412,0.8332319084944679,0.3374693148443847,0.6479410845012186,0.35508156503194765,1.0919029379940324,0.8866686453612007,1.1906599388574388,2.1648362524680707,1.7193714572482581,0.5351528828288229,0.9730052415069509,2.378683109061258,0.48483841431965763,0.3051733720969722,2.3763737079844995,5.148809700633082,2.0661441633399407,3.1038350471634284,2.5287941790505606,0.625236927892139,3.836881013323191,4.464842081733106,4.464842081733106,4.464842081733106,2.8488790778128856,3.2153481196465004,5.4896187408598776,5.234642440652607,5.234642440652607,4.618802153517006,1.6747210518416138,2.6255304232097556,4.008525872472507,1.488067212988167,2.3329053726201585,3.5617608775394185,1.7849058733144982,2.7982717884866006,4.312562900363094,0.26241996310691956,0.6011802791176702,0.27751276246928414,0.5827768011854967,0.31224191514181526,0.3939051852558284,0.8854860465303785,0.3939051852558284,0.8630686782637865,0.40259450333759783,0.746629806189727,1.2297432101948444,0.3938393731610031,0.7303930193167694,1.203000267109973,0.3504421207560529,0.68480963155815,0.3220608638130376,0.629807911456607,0.8843999999999999,1.4900799999999996,3.2392266666666654,0.4136075671885707,0.8376706416517969,0.6285696692419298,1.176171042106933,1.5620821659993858,2.945640655884556,5.232975256097943,0.5932659213639797,1.2204327525201872,0.6316274771815003,0.25414326668239706,0.4574578800283147,0.7264261706005182,0.36121808740242595,0.8669234097658222,1.330984820571817,0.43361369135825645,0.23287383327076958,0.4299209229614208,0.8066986219565933,1.247280177025194,1.2035159602874679,1.8818613197222227,2.7060874016160645,0.40555812480160297,0.712623562151388,0.8465944244245095,1.6357926166846455,0.4701908718807714,0.505019825353421,0.4641542206760902,0.4641542206760902,0.8641912388785813,0.2204871676005288,0.4091424129911799,0.9716659126028276,1.7585560123172483,0.42112137190665494,0.6316820578599825,0.6533721530417181,1.1824964868164864,0.40616670542105315,0.2828005657702969,0.4833318760437801,0.31548819312297566,0.42357211113732846,0.5959221425656206,1.0633120583033622,0.28368784253118784,0.45268192806870483,0.7871441112349453,1.493034636794025,0.6592393379969196,0.5147485241893756,0.5214866441242767,0.5214866441242767,0.35569263135465706,0.6936006311415813,0.35172507189354374,0.6413272739461499,0.2224491770351969,0.4448983540703939,1.4757072880486835,2.4692116312701917,1.8309701536900331,3.0636514684278304,1.678164782444512,5.437253895120219,2.0692233647756186,0.8042256399792287,0.5527498013180493,1.0230555644734063,0.5834581236134965,1.0798919847219288,0.5421874761180484,1.2671977664355547,2.493171667441561,1.3009626065739566,0.7455876557326793,1.4315282990067442,0.603590258370693,1.0240220935116584,1.5443585231415662,0.3023428517428517,0.5100392455488106,0.5100392455488106,2.0649699217744875,0.4330856207169604,2.923534846722371,4.911538542493584,8.185897570822638,4.64189616428459,5.384087316973973,8.973478861623288,4.464842081733106,4.464842081733106,4.464842081733106,4.618802153517006,4.618802153517006,5.157662404760656,5.157662404760656,5.234642440652607,4.618802153517006,4.618802153517006,1.0396015411044113,1.5888249967822132,2.402852618590384,0.8383466061242212,1.318564564972076,2.0283104295743293,1.3619617699752349,2.1080045229552997,3.218393736693071,0.24452769289508414,0.40721346408650744,0.6776910345949474,0.2160461199048155,0.4251787639726769,0.14403886101146968,0.34212941832002697,0.3681304167054166,0.6097247510147508,1.0248862779912777,3.534923248158348,1.3351754640674083,5.415545524998689,9.19095440528349,1.6704667788553171,2.8350207618287384,0.3760973308374449,0.8542782229021961,0.8542782229021961,0.23607715440717186,0.5503306779786858,0.48989472746703444,0.34664256326462084,0.6239566138763176,1.608882750141757,0.9683962825207457,0.3472912775775998,0.6090954714437905,1.296180505592643,0.7291008649379956,1.252042174962489,0.7247980868260253,1.192810565747973,0.7828323406707212,0.6266348914222741,0.4252314193471597,0.7440178124319335,1.8209627490240792,1.1485971531895556,2.006728400162178,0.357146095223416,0.7142921904468321,1.986854726371232,1.78978583448784,1.9137236922738792,0.4770643473019827,3.2630561632105977,2.6762453699165922,4.3890424066632105,7.493487035766457,5.794287301587084,4.409801356070361,8.123318287498034,0.2922103877674431,0.5578561948287551,0.6867165998899959,1.2485756361636289,0.5451025242142635,1.0684009474599567,0.7344711111111112,0.5191999999999999,0.8684799999999998,0.7767144610473016,0.8171290261233737,1.4502816966644787,1.15459915122089,1.8324240735521162,1.116968397046219,2.7587974614716133,0.7979986596108672,2.6871397023303425,2.1530769052683647,10.119333638140406,0.824420252252841,3.6847030820287086,3.6847030820287086,1.1207448880540918,1.5509113944547814,2.306321875322825,3.2392266666666654,0.7284710014818708,1.4537007486641351,1.4315282990067442,2.658831326228374,4.464842081733106,4.464842081733106,4.464842081733106,5.234642440652607,5.234642440652607,4.618802153517006,5.157662404760656,5.234642440652607,4.464842081733106,3.6950417228136048,4.618802153517006,4.618802153517006,4.618802153517006,5.542562584220407,4.618802153517006,1.4159080158890347,2.2783247164759923,3.3981792381336837,1.496017858716934,2.4363719413390066,3.590442860920641,1.572878077063185,2.5309038149107614,3.774907384951644,0.21105575882532399,0.41714549979593446,0.36484408136038565,0.5890573531782225,0.9286940252809817,0.21889427720384239,0.4169118048380656,0.8086732084227478,1.5293136371944116,0.7083927841529726,1.3396693918032165,0.7357305245808414,1.3913688654731355,0.43042419501501183,0.8614380122149757,0.42251896916163234,0.5671661662627553,0.9019737541683297,0.5078482491777165,0.875934624183211,0.712499043362961,1.1449592342087989,1.7639222390268035,0.2791315869170216,0.4407340846058236,4.696398029696092,8.728427557630297,4.466528887222399,1.1548239188002358,1.3016757516985555,1.8935900338495448,0.7952442654164003,0.6692110684655476,1.0348954153397336,0.5879866753227858,0.6093680089708869,0.6657170819388558,0.7310717000639759,1.1222591886947,0.3164619221140959,0.5258136552049595,0.8264524812133506,0.6617858308591427,1.3613879949102365,0.3933692001610289,0.8092166403312594,0.4512653090637972,0.44793121156873617,0.6461254325779167,1.114612391526862,0.7387832632105304,1.3509179670135414,1.880853216948017,0.4095431506678211,0.7333972728882211,0.9804973688507723,1.6499403999971618,0.5745729357106707,0.40585414522953933,0.7763467411717525,2.213560932073025,3.7038174469052874,3.6116723439426224,6.128134321243293,0.372414824266346,0.6438588207984728,1.0686311079132966,1.9818249637664775,0.27999999999999997,0.5264,0.3673333333333333,0.5928,0.868933333333333,0.4292,0.65712,1.0152799999999997,0.6589557481824392,1.2263058448142703,0.4788920894453503,0.7442454111380196,1.1760333606379254,0.4681355875064319,0.7965292085930332,0.8860073619516704,1.439144083005758,2.713814556525144,0.5152973821008603,0.9759101440604047,0.44977518709402897,0.7733447993019721,1.344581772600639,0.36449515059664694,0.6471788504637644,1.19544264837572,2.299953265793024,0.4419040803018608,0.777751181331275,1.0723539015325154,1.1476156853741903,2.0281499021522054,3.0088396696537862,0.2772693302215041,0.48170373190721005,0.6948502636459807,1.1218673347593289,1.8394581524882683,4.861414611132579,7.4744249646163405,11.485092018800716,0.3516032068048598,0.6985952240122787,0.9360360046215497,0.4732325792610586,0.9216398428887501,0.3898324015950102,0.6961359369537293,1.2172434097590923,0.8467003395282564,1.1988294914267679,2.2932065123133816,1.027766134578965,1.777430844507151,1.0150157858854747,0.6581596316391826,1.1508391273233705,0.5798072945392798,0.9590326061028087,0.5359717736764543,0.4934881147448858,3.816222681599641,5.735949790575227,9.55991631762538,5.570275397141509,10.2121715614261,4.464842081733106,4.464842081733106,4.464842081733106,4.464842081733106,4.464842081733106,5.234642440652607,5.234642440652607,4.618802153517006,5.080682368868706,4.464842081733106,4.618802153517006,4.618802153517006,1.6797666666666666,2.6082,3.9820666666666664,2.002615583405964,3.2015756623310985,4.876727720372308,1.908954729688476,2.954624199454137,4.510969456779773,0.3283125471034389,0.7031706705050869,0.48158447483715977,0.7940946880048707,1.2101975328102152,0.3097981632624446,0.3959220526494042,0.8912893157060531,0.6685896791851271,1.1023576173881608,0.9426666666666664,1.3850666666666664,2.4042666666666657,0.7361976981453134,1.3403004950234105,1.313284988232737,2.241641617845534,0.9832428849830754,1.1963273824009684,1.884468372503159,1.6480593182103211,2.7261436599072884,3.5496662238376153,1.5658308643057637,2.5457379213229188,1.700044938389115,2.8716301598596194,1.097826383650894,2.204801320498879,0.7157540722651735,1.403439357382693,0.8917899822516759,1.6520409421212296,0.7481966800247111,1.3603576000449296,0.33065402215967427,0.6603927390676954,3.5669469430893996,6.1603735602748415,2.7588105262957074,4.764663925525073,3.6847030820287086,0.9747891751398703,0.8998663848939892,2.3839935371525622,2.075919073567175,3.7532616850094525,5.812573405988089,1.8090308434608273,0.8071950366547107,1.4858658150459527,1.5293689150958765,2.7062981876681658,1.0023825525003252,2.0337814420467124,0.738308082568737,1.9346685265678742,5.234642440652607,5.234642440652607,4.618802153517006,4.618802153517006,4.618802153517006,4.618802153517006]
-    const roundClient=()=>!!document.querySelector('script[src*="app.3e8639af06.js"],script[src*="app.8dc73ae946.js"],script[src*="app.9c5cbb99cb.js"]')
+    const roundClient=()=>!!document.querySelector('script[src*="app.3e8639af06.js"],script[src*="app.8dc73ae946.js"],script[src*="app.9c5cbb99cb.js"],script[src*="app.6a18c941ea.js"]')
     const hasRounds=x=>x?.tx!=null||x?.tf!=null||x?.sure!=null
     function roundDraw(id,i){
         let h=2166136261
@@ -10131,7 +10131,42 @@ document.addEventListener('error',hub.fallback,true);
         return tier?.left>0&&!snapshot.shiny.has(id)?id:0
     }
 
-    function retryBlock(s,x,now=Date.now()){
+    // The game picker shows species and level, not UID. A tie is unsafe even
+    // when one copy is protected. Only count permanent, locally held copies.
+    function swapCopies(s){
+        const groups=new Map(),busy=new Set([...(s.team||[]),...(s.road||[]),
+            ...(s.worldOuts||[]).map(o=>o.mon?.uid),s.tradeOut?.mon?.uid,...(s.mktOut||[]).map(o=>o.mon?.uid)])
+        const held=[...s.mons,...(s.pension?.mons||[]).map(p=>p.mon),
+            ...(s.under?.slots||[]).flatMap(v=>v?.mons||[])]
+        for(const m of held){
+            if(!m?.uid||!m.shiny||m.lent||s.worldOuts?.some(o=>o.mon?.uid===m.uid))continue
+            if(!groups.has(m.id))groups.set(m.id,[])
+            groups.get(m.id).push(m)
+        }
+        return m=>{
+            const group=groups.get(m.id)||[]
+            return m.uid&&m.shiny&&!m.lent&&!m.fav&&!busy.has(m.uid)&&
+                Number.isInteger(m.level)&&m.level>0&&group.some(v=>v.uid!==m.uid)&&
+                group.filter(v=>v.level===m.level).length===1&&
+                !s.worldOuts?.some(v=>v.mon?.uid===m.uid)
+        }
+    }
+    function smartOffer(s,x,now=Date.now()){
+        if(!s?.trainer?.id||!Array.isArray(s.mons)||!x||x.dem!==0||x.tx!==0||x.no!==true||x.ready!==0||x.sure!==false||
+            x.id!=='world-'+x.at||!Number.isFinite(x.at)||x.at>now||x.expires!==x.at+10800000||
+            !s.worldOuts?.includes(x)||retryBlock(s,x,now,'swap'))return null
+        const snap=tradeSnapshot(s,now),tier=snap.tierOf(x.want),t=snap.tiers[tier]
+        if(snap.shiny.has(x.want)||snap.orders.some(o=>o.key!==x.id&&o.shiny&&o.want===x.want))return null
+        const spare=swapCopies(s),choices=[]
+        for(const m of s.mons){
+            if(!m?.shiny||m.id===x.mon.id||m.id===x.want||!t.ids.includes(m.id)||!spare(m))continue
+            const plan=tradeEstimate(m,x.want,t.rate,tier,now,true)
+            if(plan)choices.push({mon:m,demand:plan.demand,grade:['','低需求','中需求','高需求'].indexOf(plan.demand),wait:plan.wait})
+        }
+        return choices.sort((a,b)=>b.grade-a.grade||a.wait-b.wait||(a.mon.rank||0)-(b.mon.rank||0)||a.mon.level-b.mon.level)[0]||null
+    }
+
+    function retryBlock(s,x,now=Date.now(),mode=""){
         const m=x?.mon
         if(x?.friends)return '好友限定挂单，请手动处理'
         if(!x?.world||!m?.shiny||m.lent||!m.uid||!/^world-\d+$/.test(x.id)||x.sending||x.restUntil||s.link)
@@ -10140,9 +10175,9 @@ document.addEventListener('error',hub.fallback,true);
             return '请指定想换的精灵，神秘单或特殊形态需手动处理'
         if(m.fav||x.slot!==-1||s.team?.includes(m.uid))return '仅支持从盒子送出的非收藏精灵'
         if(!Number.isFinite(x.expires)||x.expires<=now+8000)return '即将到期，请等游戏退回'
-        if(x.dem===0)return '无需求，重挂同一组合无效，请等退款或换目标'
+        if(mode!=='swap'&&x.dem===0)return '无需求，重挂同一组合无效，请等退款或换目标'
         const rounds=hasRounds(x)||roundClient()
-        if(rounds){
+        if(rounds&&mode!=="swap"){
             if(x.dem===3||x.sure||x.ready>0||x.no===false)return '已有成交预期，请保留挂单'
             const d=x.dem
             if(![1,2].includes(d)||x.id!=='world-'+x.at||x.at>now||x.expires!==x.at+10800000||
@@ -10151,10 +10186,10 @@ document.addEventListener('error',hub.fallback,true);
                x.ready!==0||roundResult({...x,no:undefined})!==0)
                 return '分轮结果未确认，保留原单'
         }
-        if(!Number.isFinite(x.ready)||x.ready<0||worldResult(x,!!document.querySelector('script[src*="app.89a670ab8f.js"]'))!==false||!(x.dem>0))return '尚未确认退回，保留原单'
+        if(!Number.isFinite(x.ready)||x.ready<0||worldResult(x,!!document.querySelector('script[src*="app.89a670ab8f.js"]'))!==false||mode!=="swap"&&!(x.dem>0))return '尚未确认退回，保留原单'
         if(s.dex?.[x.want]?.n!==1)return '目标需要先收录普通形态'
         const duplicate=v=>v?.shiny&&!v.lent&&v.id===m.id
-        if(!Array.isArray(s.mons)||s.mons.some(duplicate)||s.pension?.mons?.some(v=>duplicate(v.mon))||s.under?.slots?.some(v=>v?.mons?.some(duplicate)))return '有同种闪光或无法核对个体，请手动处理'
+        if(!Array.isArray(s.mons)||mode!=="repeat"&&(s.mons.some(duplicate)||s.pension?.mons?.some(v=>duplicate(v.mon))||s.under?.slots?.some(v=>v?.mons?.some(duplicate))))return '有同种闪光或无法核对个体，请手动处理'
         const snap=tradeSnapshot(s,now),tier=snap.tierOf(m.id),t=snap.tiers[tier]
         if(snap.legacy||!t||!t.ids.includes(x.want)||!t.ids.includes(m.id)||x.paid!==[75000,300000,1125000][tier])return '档位、地区或手续费无法确认'
         if(t.used+t.pending>t.cap||(!t.left&&x.day&&x.day!==snap.day))return '该档今日额度不足'
@@ -10862,7 +10897,7 @@ document.addEventListener('error',hub.fallback,true);
         hub.openGuide=()=>{setOpen(true);selectTab("tab-guide");$("fr-guide").querySelector('[data-page="optimizer"]')?.click()}
         function setupRetry(field){
           let active=null
-          const supported=()=>['app.d9a7100d3f.js','app.89a670ab8f.js','app.3e8639af06.js','app.8dc73ae946.js','app.9c5cbb99cb.js'].includes(gameAsset()?.pathname.split('/').pop())
+          const supported=()=>['app.d9a7100d3f.js','app.89a670ab8f.js','app.3e8639af06.js','app.8dc73ae946.js','app.9c5cbb99cb.js','app.6a18c941ea.js'].includes(gameAsset()?.pathname.split('/').pop())
           const note=document.createElement('div')
           note.style.cssText='position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483647;max-width:92vw;width:max-content;white-space:normal;background:#16283e;color:#ecf6ff;border:1px solid #77c7bf;border-radius:12px;padding:10px;box-shadow:0 4px 24px #0007;font:14px/1.6 sans-serif;pointer-events:auto'
           note.innerHTML='<span></span>　<button type="button" style="color:white;background:#90443d;padding:5px 10px;border:0;border-radius:6px;cursor:pointer">停止</button>'
@@ -10884,10 +10919,13 @@ document.addEventListener('error',hub.fallback,true);
           const screen=()=>document.querySelector('#screen-trade.active')
           const sleep=ms=>new Promise(r=>setTimeout(r,ms))
           async function run(job,x){
-            const m=x.mon,w=x.want,price=x.paid
+            const original=x.mon,m=job.swap?.mon||original,w=x.want,price=x.paid
+            const first=()=>job.swap&&job.count===0
+            const source=()=>first()?original:m
+            const spare=s=>{const valid=swapCopies(s);return s.mons.some(v=>same(v)&&valid(v))}
             const check=()=>{
               if(job.abort||document.hidden||!supported())throw Error('已停止')
-              if(save()?.trainer?.id!==job.user||save()?.link)throw Error('存档或地区状态变化，已停止')
+              if(save()?.trainer?.since!==job.since||save()?.trainer?.id!==job.user||save()?.link)throw Error('存档或地区状态变化，已停止')
             }
             const wait=async(fn,why,ms=6500)=>{
               const until=Date.now()+ms
@@ -10908,13 +10946,27 @@ document.addEventListener('error',hub.fallback,true);
             const same=v=>v?.uid===m.uid&&v.id===m.id&&v.shiny&&!v.fav&&v.level===m.level&&(v.rank||0)===(m.rank||0)
             const available=()=>{
               const s=save(),list=s.mons?.filter(v=>v.shiny&&v.id===m.id)
-              return list?.length===1&&same(list[0])&&!s.team?.includes(m.uid)&&!s.worldOuts?.some(v=>v.mon?.uid===m.uid)
+              return job.swap ? spare(s)&&!s.dex?.[w]?.shiny&&!s.worldOuts?.some(v=>v.want===w&&v.mon?.shiny)&&
+                (!first()||s.mons.some(v=>v.uid===original.uid&&v.id===original.id&&v.shiny))
+                :list?.length===1&&same(list[0])&&!s.team?.includes(m.uid)&&!s.worldOuts?.some(v=>v.mon?.uid===m.uid)
             }
             const validate=()=>{
               const current=save()
               if(!Number.isFinite(current.money)||current.money<price)throw Error('余额不足，保留挂单')
               if(!Array.isArray(current.team)||current.team.length<6)throw Error('请先带满 6 只，保留挂单')
-              const v=retryOrder(current,x.id)
+              const row=current.worldOuts?.find(v=>v.id===x.id)
+              if(first()){
+                const choice=smartOffer(current,row)
+                if(!choice||!same(choice.mon)||choice.grade!==job.swap.grade||row.mon.uid!==original.uid||
+                   row.mon.id!==original.id||row.want!==w||row.paid!==price)throw Error('候选或原单变化，保留原单')
+                return
+              }
+              if(job.swap&&(!row||retryBlock(current,row,Date.now(),'repeat')||current.dex?.[w]?.shiny||
+                  current.worldOuts.some(v=>v!==row&&v.want===w&&v.mon?.shiny)||
+                  !current.mons.some(v=>v.shiny&&!v.lent&&v.id===m.id&&v.uid!==m.uid)||
+                  current.mons.some(v=>v.uid===m.uid||v.shiny&&v.id===m.id&&v.level===m.level)))
+                throw Error('重复闪光或订单状态变化，保留现状')
+              const v=job.swap?row:retryOrder(current,x.id)
               if(!v||!!hasRounds(v)!==job.rounds||!same(v.mon)||v.want!==w||v.paid!==price)throw Error('订单或额度已变，保留现状')
             }
             if(document.querySelector('.modal'))throw Error('请先关闭游戏弹窗')
@@ -10927,11 +10979,11 @@ document.addEventListener('error',hub.fallback,true);
               validate()
               if(row?.querySelector('.ot-fr'))throw Error('好友限定挂单，保留原单')
               if(job.rounds&&!one(row,'.ot-dem.d'+x.dem))throw Error('游戏需求档位与存档不符，保留原单')
-              if(!box(row,'give',m.id)||!box(row,'get',w)||document.querySelector('.modal'))throw Error('原订单无法核对')
+              if(!box(row,'give',source().id)||!box(row,'get',w)||document.querySelector('.modal'))throw Error('原订单无法核对')
               click(wd)
               const cancel=await wait(()=>one(modal(),'.modal-actions button.danger'),'无法核对撤单窗口')
               validate()
-              if(!box(modal(),'give',m.id)||!modal().querySelector('.ot-dlg-hero'))throw Error('撤单对象不符')
+              if(!box(modal(),'give',source().id)||!modal().querySelector('.ot-dlg-hero'))throw Error('撤单对象不符')
               click(cancel)
               await wait(()=>!document.querySelector('.modal')&&available(),'未确认原个体回到盒子')
               await tab('1')
@@ -10939,7 +10991,8 @@ document.addEventListener('error',hub.fallback,true);
               if(!available())throw Error('送出个体发生变化')
               click(add)
               const pick=await wait(()=>modal()?.querySelector('.ot-grid'),'未打开送出列表')
-              const cells=[...pick.querySelectorAll('button.ot-cell')].filter(c=>box(c,'give',m.id))
+              const cells=[...pick.querySelectorAll('button.ot-cell')].filter(c=>box(c,'give',m.id)&&
+                (!job.swap||Number(c.querySelector('.ot-cell-l')?.textContent.match(/(\d+)\s*$/)?.[1])===m.level))
               if(cells.length!==1||cells[0].matches('.ot-wait')||cells[0].querySelector('.ot-team')||!available())throw Error('送出个体不唯一或受限')
               click(cells[0])
               const target=await wait(()=>box(modal(), 'give',m.id)&&one(modal(),'.ot-grid .get img[data-id="'+w+'"]')?.closest('button.ot-cell'),'目标未找到')
@@ -10952,6 +11005,7 @@ document.addEventListener('error',hub.fallback,true);
               const s=save(),a=tradeSnapshot(s)
               if(job.rounds&&!one(d,'.ot-dem.d1,.ot-dem.d2,.ot-dem.d3'))throw Error('无法确认新挂单需求，已停止')
               if(!Number.isFinite(s.money)||s.money<price||!a.tiers[a.tierOf(m.id)]?.left||s.dex?.[w]?.n!==1)throw Error('可用次数或目标已变')
+              if(job.swap&&!one(d,'.ot-dem.d'+job.swap.grade))throw Error('实际需求与候选不符，未提交')
               const old=new Set(s.worldOuts?.map(v=>v.id))
               show('正在提交，请勿重复操作')
               click(post)
@@ -10969,16 +11023,20 @@ document.addEventListener('error',hub.fallback,true);
             }
           }
           field('orders').addEventListener('click',async e=>{
-            const key=e.target.closest('button[data-retry]')?.dataset.retry
+            const button=e.target.closest('button[data-retry]')
+            const key=button?.dataset.retry
             if(!key||active)return
-            const s=save(),x=retryOrder(s,key)
+            const s=save(),x=button.dataset.swap?s?.worldOuts?.find(v=>v.id===key):retryOrder(s,key)
+            const swap=button.dataset.swap&&smartOffer(s,x)
+            if(button.dataset.swap&&(!swap||swap.mon.id+':'+swap.mon.level!==button.dataset.swap))return show('候选已变化，请刷新查看')
             if(!supported()||!x||!s.trainer?.id||!Number.isFinite(s.money)||s.money<x.paid||!(s.team?.length>=6))return show('当前版本或订单不支持重挂，请刷新查看')
             const max=Number(field('limit').value)
             if(![1,3,5,10,Infinity].includes(max))return
             if(hub.busyRoute?.()||hub.dexBusy?.())return show("请先停止其他任务，再重挂")
             const cap=Number.isFinite(max)?'最多重挂 '+max+' 次，最多另付 '+(max*x.paid).toLocaleString()+' ₽':'不限次数，可能耗尽游戏币'
-            if(!window.confirm('预计成交就停，不保证一定换到。\n自动撤回并重挂闪光 '+monName(x.mon.id)+' → '+monName(x.want)+'？每次另付 '+x.paid.toLocaleString()+' ₽。'+cap+'。预计成交即停。中途停止可能已撤单或扣费。主动撤单不退费。保持前台，点击页面、按键或切后台会中断。'))return
-            const job=active={max,user:s.trainer.id,count:0,rounds:['app.3e8639af06.js','app.8dc73ae946.js','app.9c5cbb99cb.js'].includes(gameAsset()?.pathname.split('/').pop())}
+            const question=swap?'智能换单 · 撤回闪光 '+monName(x.mon.id)+'（原手续费不退），改用重复闪光 '+monName(swap.mon.id)+' Lv.'+swap.mon.level+' → '+monName(x.want)+'，预计'+swap.demand+'。每次另付 '+x.paid.toLocaleString()+' ₽。'+cap+'，含首次换单。后续只重挂此个体，预计成交即停。撤单后若游戏限制交易或核对失败，原单不会恢复。请保持前台。是否继续？': '预计成交就停，不保证一定换到。\n自动撤回并重挂闪光 '+monName(x.mon.id)+' → '+monName(x.want)+'？每次另付 '+x.paid.toLocaleString()+' ₽。'+cap+'。预计成交即停。中途停止可能已撤单或扣费。主动撤单不退费。保持前台，点击页面、按键或切后台会中断。'
+            if(!window.confirm(question))return
+            const job=active={max,swap,since:s.trainer.since,user:s.trainer.id,count:0,rounds:['app.3e8639af06.js','app.8dc73ae946.js','app.9c5cbb99cb.js','app.6a18c941ea.js'].includes(gameAsset()?.pathname.split('/').pop())}
             hub.retrySince=Date.now()
             note.hidden=true
             setOpen(false)
@@ -10999,6 +11057,13 @@ document.addEventListener('error',hub.fallback,true);
             if(o.kind!=='expire')return '<small>未确认会退回，保留原单</small>'
             if(!supported())return '<small>当前游戏版本未核对，暂不自动重挂</small>'
             const x=s.worldOuts?.find(v=>v?.id===o.key)
+            if(x?.dem===0&&['app.9c5cbb99cb.js','app.6a18c941ea.js'].includes(gameAsset()?.pathname.split('/').pop())){
+              const reason=retryBlock(s,x,Date.now(),'swap')
+              if(reason)return '<small>'+reason+'</small>'
+              const c=smartOffer(s,x)
+              if(!c)return '<small>无需求 · 没有可安全替换的同档重复闪光，保留原单等退款</small>'
+              return '<button class="dxbtn" type="button" data-retry="'+o.key+'" data-swap="'+c.mon.id+':'+c.mon.level+'">智能换单 · '+monName(c.mon.id)+' Lv.'+c.mon.level+' → '+monName(x.want)+'</button><small>预计'+c.demand+' · 原手续费不退，每次另付 '+x.paid.toLocaleString()+' ₽</small>'
+            }
             const why=retryBlock(s,x)
             if(why)return '<small>'+why+'</small>'
             if(!s.trainer?.id||!Number.isFinite(s.money)||s.money<x.paid||!(s.team?.length>=6))return '<small>请带满 6 只并确认余额足够</small>'
@@ -11048,6 +11113,7 @@ document.addEventListener('error',hub.fallback,true);
           <small data-retryhint></small>
           <small data-audit></small>
           <details><summary>如何重挂 · 主动撤回不退费</summary>
+          <small>无需求时可选智能换单，目标不变。同档重复闪光按高、中、低需求排序，保留至少一只。换单计入上限，倒计时结束不会自行启动。</small>
           <small>先在游戏里从盒子挂一笔指定目标的闪光单，再点预计退回订单上的「自动重挂这单」。只处理选中的一笔。</small>
           <small>主动撤回不退费。确认后请保持前台，点击页面、按键或切到后台都会中断。预计成交即停。点顶部「停止」可中断。</small>
           </details>
@@ -11138,7 +11204,7 @@ document.addEventListener('error',hub.fallback,true);
             })
             const eligible=orders.querySelectorAll('button[data-retry]').length
             put('retryhint',hub.retryActive()?'自动重挂进行中，请保持前台，勿点击或按键。':eligible?
-              '尚未启动 · '+eligible+' 笔可重挂。选次数后，点「自动重挂这单」并确认费用。主动撤回不退费。':
+              '尚未启动 · '+eligible+' 笔可重挂。选次数后，点订单上的按钮并确认费用。主动撤回不退费。':
               back?'暂无可重挂订单，原因见下方订单。':'')
             const list=board()
             if(!list||!document.querySelector('#screen-trade.active [data-ot-tab="1"].on'))return put('advice',status),put('picks','<small>请先打开游戏的交易 → 闪光页，再查看这里。</small>')
@@ -14565,7 +14631,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.1.14</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.1.15</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -15003,7 +15069,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.1.14';
+  const VERSION = '2.1.15';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
