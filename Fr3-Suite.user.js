@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.2.0
+// @version      2.2.1
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.2.0';
+hub.version='2.2.1';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -639,6 +639,7 @@ document.addEventListener('error',hub.fallback,true);
     const isPlainObj = (v) => !!v && typeof v === "object" && !Array.isArray(v)
     const parseUidTime = (uid) => (typeof uid === "string" && /^[0-9a-z]{8}/.test(uid) ? parseInt(uid.slice(0, 8), 36) : NaN)
 
+    const decodedV2 = new WeakSet()
     function unpackSaveWireV2(C) {
         if (!isPlainObj(C) || C.fmt !== 2 || !isPlainObj(C.mz)) return C
         const mz = C.mz
@@ -646,6 +647,7 @@ document.addEventListener('error',hub.fallback,true);
         const r = Array.isArray(mz.r) ? mz.r : []
         const w = Array.isArray(mz.w) ? mz.w : []
         delete out.mz
+        decodedV2.add(out)
         delete out.fmt
         out.mons = Array.isArray(mz.m)
             ? mz.m.map((row) => {
@@ -6971,6 +6973,8 @@ document.addEventListener('error',hub.fallback,true);
     // PokeCatch 0.6.312: base forms and first family member for daycare.
     const eggBases={"35101":351,"35102":351,"35103":351,"38601":386,"38602":386,"38603":386,"41201":412,"41202":412,"41301":413,"41302":413,"42201":422,"42301":423,"47901":479,"47902":479,"47903":479,"47904":479,"47905":479,"48701":487,"49201":492,"49301":493,"49302":493,"49303":493,"49304":493,"49305":493,"49306":493,"49307":493,"49308":493,"49309":493,"49310":493,"49311":493,"49312":493,"49313":493,"49314":493,"49315":493,"49316":493,"49317":493,"52101":521,"58501":585,"58502":585,"58503":585,"58601":586,"58602":586,"58603":586,"59201":592,"59301":593,"64101":641,"64201":642,"64501":645,"64601":646,"64602":646,"64801":648,"64901":649,"64902":649,"64903":649,"64904":649,"66801":668,"72001":720},eggFamilies={"2":1,"3":1,"5":4,"6":4,"8":7,"9":7,"11":10,"12":10,"14":13,"15":13,"17":16,"18":16,"20":19,"22":21,"24":23,"25":172,"26":172,"28":27,"30":29,"31":29,"33":32,"34":32,"35":173,"36":173,"38":37,"39":174,"40":174,"42":41,"44":43,"45":43,"47":46,"49":48,"51":50,"53":52,"55":54,"57":56,"59":58,"61":60,"62":60,"64":63,"65":63,"67":66,"68":66,"70":69,"71":69,"73":72,"75":74,"76":74,"78":77,"80":79,"82":81,"85":84,"87":86,"89":88,"91":90,"93":92,"94":92,"97":96,"99":98,"101":100,"103":102,"105":104,"106":236,"107":236,"110":109,"112":111,"113":440,"117":116,"119":118,"121":120,"122":439,"124":238,"125":239,"126":240,"130":129,"134":133,"135":133,"136":133,"139":138,"141":140,"143":446,"148":147,"149":147,"153":152,"154":152,"156":155,"157":155,"159":158,"160":158,"162":161,"164":163,"166":165,"168":167,"169":41,"171":170,"176":175,"178":177,"180":179,"181":179,"182":43,"183":298,"184":298,"185":438,"186":60,"188":187,"189":187,"192":191,"195":194,"196":133,"197":133,"199":79,"202":360,"205":204,"208":95,"210":209,"212":123,"217":216,"219":218,"221":220,"224":223,"226":458,"229":228,"230":116,"232":231,"233":137,"237":236,"242":440,"247":246,"248":246,"253":252,"254":252,"256":255,"257":255,"259":258,"260":258,"262":261,"264":263,"266":265,"267":265,"268":265,"269":265,"271":270,"272":270,"274":273,"275":273,"277":276,"279":278,"281":280,"282":280,"284":283,"286":285,"288":287,"289":287,"291":290,"292":290,"294":293,"295":293,"297":296,"301":300,"305":304,"306":304,"308":307,"310":309,"315":406,"317":316,"319":318,"321":320,"323":322,"326":325,"329":328,"330":328,"332":331,"334":333,"340":339,"342":341,"344":343,"346":345,"348":347,"350":349,"354":353,"356":355,"358":433,"362":361,"364":363,"365":363,"367":366,"368":366,"372":371,"373":371,"375":374,"376":374,"388":387,"389":387,"391":390,"392":390,"394":393,"395":393,"397":396,"398":396,"400":399,"402":401,"404":403,"405":403,"407":406,"409":408,"411":410,"413":412,"414":412,"416":415,"419":418,"421":420,"423":422,"424":190,"426":425,"428":427,"429":200,"430":198,"432":431,"435":434,"437":436,"444":443,"445":443,"448":447,"450":449,"452":451,"454":453,"457":456,"460":459,"461":215,"462":81,"463":108,"464":111,"465":114,"466":239,"467":240,"468":175,"469":193,"470":133,"471":133,"472":207,"473":220,"475":280,"476":299,"477":355,"478":361,"496":495,"497":495,"499":498,"500":498,"502":501,"503":501,"505":504,"507":506,"508":506,"510":509,"512":511,"514":513,"516":515,"518":517,"520":519,"521":519,"523":522,"525":524,"526":524,"528":527,"530":529,"533":532,"534":532,"536":535,"537":535,"541":540,"542":540,"544":543,"545":543,"547":546,"549":548,"552":551,"553":551,"555":554,"558":557,"560":559,"563":562,"565":564,"567":566,"569":568,"571":570,"573":572,"575":574,"576":574,"578":577,"579":577,"581":580,"583":582,"584":582,"586":585,"589":588,"591":590,"593":592,"596":595,"598":597,"600":599,"601":599,"603":602,"604":602,"606":605,"608":607,"609":607,"611":610,"612":610,"614":613,"617":616,"620":619,"623":622,"625":624,"628":627,"630":629,"634":633,"635":633,"637":636,"651":650,"652":650,"654":653,"655":653,"657":656,"658":656,"660":659,"662":661,"663":661,"665":664,"666":664,"668":667,"670":669,"671":669,"673":672,"675":674,"678":677,"680":679,"681":679,"683":682,"685":684,"687":686,"689":688,"691":690,"693":692,"695":694,"697":696,"699":698,"700":133,"705":704,"706":704,"709":708,"711":710,"713":712,"715":714,"35101":351,"35102":351,"35103":351,"38601":386,"38602":386,"38603":386,"41301":41201,"41302":41202,"42201":422,"42301":422,"48701":487,"49201":492,"49301":493,"49302":493,"49303":493,"49304":493,"49305":493,"49306":493,"49307":493,"49308":493,"49309":493,"49310":493,"49311":493,"49312":493,"49313":493,"49314":493,"49315":493,"49316":493,"49317":493,"52101":519,"58601":58501,"58602":58502,"58603":58503,"59201":592,"59301":592,"64101":641,"64201":642,"64501":645,"64601":646,"64602":646,"64801":648,"64901":649,"64902":649,"64903":649,"64904":649,"66801":667,"72001":720}
     const eggBuild='app.9c5cbb99cb.js'
+    const eggBuilds=new Set([eggBuild,'app.ed54d3cde5.js'])
+    const labSaveV2=s=>s?.fmt===2||decodedV2.has(s)
     function eggPool(s){
       const list=(s.pension?.mons||[]).map(v=>v?.mon).filter(Boolean)
       const gifts=s.adv?.gifts||{},rotom=['tv','heat','wash','frost','fan','mow']
@@ -7000,7 +7004,9 @@ document.addEventListener('error',hub.fallback,true);
     function eggInput(s,build){
       const p=s?.pension
       if(!p||s.trainer?.id==null||s.trainer?.since==null)return {error:'等待培育屋存档'}
-      if(build!==eggBuild||s.fmt!==2||p.eggs?.some(e=>Number.isInteger(e.so)))return {error:'版本未核对或发现服务器判定，已暂停预测'}
+      if(!eggBuilds.has(build))return {error:build?'尚未核对游戏包 '+build+'，已暂停预测':'未识别游戏包，已暂停预测'}
+      if(!labSaveV2(s))return {error:'无法确认存档格式，已暂停预测'}
+      if(p.eggs?.some(e=>Number.isInteger(e.so)))return {error:'发现服务器判定记录，仅显示已知结果'}
       const start=p.laid??((+s.stats?.hatched||0)+(p.eggs?.length||0))
       if(!Number.isSafeInteger(start)||start<0)return {error:'无法核对产蛋序号'}
       const pool=eggPool(s),bx=Math.max(0,+p.bx||0),seed=eggSeed(s)
@@ -10706,7 +10712,7 @@ document.addEventListener('error',hub.fallback,true);
             if(!a.error)live+=mut('本地判定 · 下个序号 '+a.start+' · 已喂树果覆盖 '+a.bx+' 颗 · 背包 '+(s.items?.['belue-berry']||0)+' 颗。赠蛋会占号，条件变化后重算。')
             live+='<h3>孵化槽</h3>'+(p?.eggs?.map(e=>{
               const v=eggStatus(s,e,!a.error)
-              return row((v===true?'✨ ':v===null?'待确认 · ':'普通 · ')+monName(e.id), (e.place?'赠蛋':e.pa?.id?'亲代 '+monName(e.pa.id):'培育屋')+' · '+(e.hatchAt?mins(e.hatchAt-Date.now()):'时间未知'))
+              return row((v===true?'✨ ':v===null?(a.error?'待确认 · ':'缺少产蛋序号 · '):'普通 · ')+monName(e.id), (e.place?'赠蛋':e.pa?.id?'亲代 '+monName(e.pa.id):'培育屋')+' · '+(e.hatchAt?mins(e.hatchAt-Date.now()):'时间未知'))
             }).join('')||mut('暂时没有蛋'))
             if(r)live+='<h3>不同条件下的最近闪光</h3><div class="grid">'+['普通 · 1/512','普通＋果 · 1/256','闪光亲代 · 1/16','闪光亲代＋果 · 1/8'].map((t,i)=>tile(t,dist(r.best[i]))).join('')+'</div>'+mut('每一档假定该条件持续有效；当前配置只计算实际排队的树果。')
             html($('egg-live'),live)
@@ -10861,7 +10867,7 @@ document.addEventListener('error',hub.fallback,true);
           function tick(){
             if(!enabled()||document.hidden)return
             const s=getLatestParsedSave(),a=s?.adv,now=Date.now()
-            if(!a||s.fmt!==2||owned(s)!==owner||build()!==eggBuild)return stop('存档或版本变化，已停止')
+            if(!a||!labSaveV2(s)||owned(s)!==owner||build()!==eggBuild)return stop('存档或版本变化，已停止')
             const blocked=isOpen||s.link||a.zone||a.tower||a.event||a.league||a.paused||hub.busyRoute?.()||hub.dexBusy?.()||document.querySelector('.modal')
             if(pending){
               const p=pending
@@ -14980,7 +14986,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.2.0</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.2.1</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -15419,7 +15425,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.2.0';
+  const VERSION = '2.2.1';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
