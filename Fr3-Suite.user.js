@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.1.15
+// @version      2.2.0
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.1.15';
+hub.version='2.2.0';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -6968,6 +6968,73 @@ document.addEventListener('error',hub.fallback,true);
         }
     }
 
+    // PokeCatch 0.6.312: base forms and first family member for daycare.
+    const eggBases={"35101":351,"35102":351,"35103":351,"38601":386,"38602":386,"38603":386,"41201":412,"41202":412,"41301":413,"41302":413,"42201":422,"42301":423,"47901":479,"47902":479,"47903":479,"47904":479,"47905":479,"48701":487,"49201":492,"49301":493,"49302":493,"49303":493,"49304":493,"49305":493,"49306":493,"49307":493,"49308":493,"49309":493,"49310":493,"49311":493,"49312":493,"49313":493,"49314":493,"49315":493,"49316":493,"49317":493,"52101":521,"58501":585,"58502":585,"58503":585,"58601":586,"58602":586,"58603":586,"59201":592,"59301":593,"64101":641,"64201":642,"64501":645,"64601":646,"64602":646,"64801":648,"64901":649,"64902":649,"64903":649,"64904":649,"66801":668,"72001":720},eggFamilies={"2":1,"3":1,"5":4,"6":4,"8":7,"9":7,"11":10,"12":10,"14":13,"15":13,"17":16,"18":16,"20":19,"22":21,"24":23,"25":172,"26":172,"28":27,"30":29,"31":29,"33":32,"34":32,"35":173,"36":173,"38":37,"39":174,"40":174,"42":41,"44":43,"45":43,"47":46,"49":48,"51":50,"53":52,"55":54,"57":56,"59":58,"61":60,"62":60,"64":63,"65":63,"67":66,"68":66,"70":69,"71":69,"73":72,"75":74,"76":74,"78":77,"80":79,"82":81,"85":84,"87":86,"89":88,"91":90,"93":92,"94":92,"97":96,"99":98,"101":100,"103":102,"105":104,"106":236,"107":236,"110":109,"112":111,"113":440,"117":116,"119":118,"121":120,"122":439,"124":238,"125":239,"126":240,"130":129,"134":133,"135":133,"136":133,"139":138,"141":140,"143":446,"148":147,"149":147,"153":152,"154":152,"156":155,"157":155,"159":158,"160":158,"162":161,"164":163,"166":165,"168":167,"169":41,"171":170,"176":175,"178":177,"180":179,"181":179,"182":43,"183":298,"184":298,"185":438,"186":60,"188":187,"189":187,"192":191,"195":194,"196":133,"197":133,"199":79,"202":360,"205":204,"208":95,"210":209,"212":123,"217":216,"219":218,"221":220,"224":223,"226":458,"229":228,"230":116,"232":231,"233":137,"237":236,"242":440,"247":246,"248":246,"253":252,"254":252,"256":255,"257":255,"259":258,"260":258,"262":261,"264":263,"266":265,"267":265,"268":265,"269":265,"271":270,"272":270,"274":273,"275":273,"277":276,"279":278,"281":280,"282":280,"284":283,"286":285,"288":287,"289":287,"291":290,"292":290,"294":293,"295":293,"297":296,"301":300,"305":304,"306":304,"308":307,"310":309,"315":406,"317":316,"319":318,"321":320,"323":322,"326":325,"329":328,"330":328,"332":331,"334":333,"340":339,"342":341,"344":343,"346":345,"348":347,"350":349,"354":353,"356":355,"358":433,"362":361,"364":363,"365":363,"367":366,"368":366,"372":371,"373":371,"375":374,"376":374,"388":387,"389":387,"391":390,"392":390,"394":393,"395":393,"397":396,"398":396,"400":399,"402":401,"404":403,"405":403,"407":406,"409":408,"411":410,"413":412,"414":412,"416":415,"419":418,"421":420,"423":422,"424":190,"426":425,"428":427,"429":200,"430":198,"432":431,"435":434,"437":436,"444":443,"445":443,"448":447,"450":449,"452":451,"454":453,"457":456,"460":459,"461":215,"462":81,"463":108,"464":111,"465":114,"466":239,"467":240,"468":175,"469":193,"470":133,"471":133,"472":207,"473":220,"475":280,"476":299,"477":355,"478":361,"496":495,"497":495,"499":498,"500":498,"502":501,"503":501,"505":504,"507":506,"508":506,"510":509,"512":511,"514":513,"516":515,"518":517,"520":519,"521":519,"523":522,"525":524,"526":524,"528":527,"530":529,"533":532,"534":532,"536":535,"537":535,"541":540,"542":540,"544":543,"545":543,"547":546,"549":548,"552":551,"553":551,"555":554,"558":557,"560":559,"563":562,"565":564,"567":566,"569":568,"571":570,"573":572,"575":574,"576":574,"578":577,"579":577,"581":580,"583":582,"584":582,"586":585,"589":588,"591":590,"593":592,"596":595,"598":597,"600":599,"601":599,"603":602,"604":602,"606":605,"608":607,"609":607,"611":610,"612":610,"614":613,"617":616,"620":619,"623":622,"625":624,"628":627,"630":629,"634":633,"635":633,"637":636,"651":650,"652":650,"654":653,"655":653,"657":656,"658":656,"660":659,"662":661,"663":661,"665":664,"666":664,"668":667,"670":669,"671":669,"673":672,"675":674,"678":677,"680":679,"681":679,"683":682,"685":684,"687":686,"689":688,"691":690,"693":692,"695":694,"697":696,"699":698,"700":133,"705":704,"706":704,"709":708,"711":710,"713":712,"715":714,"35101":351,"35102":351,"35103":351,"38601":386,"38602":386,"38603":386,"41301":41201,"41302":41202,"42201":422,"42301":422,"48701":487,"49201":492,"49301":493,"49302":493,"49303":493,"49304":493,"49305":493,"49306":493,"49307":493,"49308":493,"49309":493,"49310":493,"49311":493,"49312":493,"49313":493,"49314":493,"49315":493,"49316":493,"49317":493,"52101":519,"58601":58501,"58602":58502,"58603":58503,"59201":592,"59301":592,"64101":641,"64201":642,"64501":645,"64601":646,"64602":646,"64801":648,"64901":649,"64902":649,"64903":649,"64904":649,"66801":667,"72001":720}
+    const eggBuild='app.9c5cbb99cb.js'
+    function eggPool(s){
+      const list=(s.pension?.mons||[]).map(v=>v?.mon).filter(Boolean)
+      const gifts=s.adv?.gifts||{},rotom=['tv','heat','wash','frost','fan','mow']
+      return list.filter(m=>{
+        const id=eggBases[m.id]||m.id
+        if(m.noEgg||m.lent||[132,137,556,707].includes(id)||m.id===17201)return false
+        if(id===442&&!gifts.spiritomb)return false
+        if(id===479&&(!gifts['rotom-tv']||!gifts['rotom-'+rotom[m.id===479?0:m.id-47900]]))return false
+        if(id===531&&list.some(v=>v!==m&&v.id!==132)&&(s.adv?.unlocked>100||s.adv?.badges?.includes('Maître Kalos'))&&
+           !s.mega?.[m.shiny?'s':'g']?.audinite?.some(Boolean))return false
+        return id===490||DEX_TIER_MAP.get(id)<3
+      })
+    }
+    const eggRate=(sp,berry)=>(sp?(+sp===2?1/16:.1):1/512)*(berry?2:1)
+    const eggSeed=s=>s.trainer.since+':'+s.trainer.id
+    function eggStatus(s,e,verified){
+      if(Number.isInteger(e.so))return e.so===1
+      if('shiny' in e)return !!e.shiny
+      if(!verified||!Number.isInteger(e.k))return null
+      return casinoFixedRoll(eggSeed(s),'egg',e.k)<eggRate(e.sp,e.bx)
+    }
+    function eggChild(id,seed,k){
+      if(id===490)return 489
+      if((id===25||id===26)&&casinoFixedRoll(seed,'egg',k,2)<.01)return 17201
+      return eggFamilies[id]||id
+    }
+    function eggInput(s,build){
+      const p=s?.pension
+      if(!p||s.trainer?.id==null||s.trainer?.since==null)return {error:'等待培育屋存档'}
+      if(build!==eggBuild||s.fmt!==2||p.eggs?.some(e=>Number.isInteger(e.so)))return {error:'版本未核对或发现服务器判定，已暂停预测'}
+      const start=p.laid??((+s.stats?.hatched||0)+(p.eggs?.length||0))
+      if(!Number.isSafeInteger(start)||start<0)return {error:'无法核对产蛋序号'}
+      const pool=eggPool(s),bx=Math.max(0,+p.bx||0),seed=eggSeed(s)
+      let pause=''
+      if(!p.mons?.some(v=>v.mon?.id===132))pause='缺少百变怪'
+      else if(!pool.length)pause='没有可产蛋亲代'
+      else if(p.wait?.length)pause='有排队中的赠蛋，入槽后重新计算'
+      else if((p.eggs?.length||0)>=Math.min(4,p.open?.eggs||1))pause='蛋槽已满，先孵化'
+      return {pool,bx,seed,start,pause}
+    }
+    function scanEggs(input,limit,target){
+      const {pool,bx,seed,start}=input
+      const hits=[],shinies=[],preview=[],best=[null,null,null,null]
+      let next=null,plan=null
+      for(let i=0;i<limit;i++){
+        const k=start+i,roll=casinoFixedRoll(seed,'egg',k)
+        if(i>=4&&roll>=1/8)continue
+        const slot=Math.floor(casinoFixedRoll(seed,'egg',k,1)*pool.length),m=pool[slot]
+        const row={k,n:i+1,slot:slot+1,id:m.id,child:eggChild(m.id,seed,k),fed:i<bx,
+          shiny:roll<eggRate(m.shiny?2:0,i<bx),parent:!!m.shiny}
+        if(i<4)preview.push(row)
+        if(row.shiny&&shinies.length<100){next??=row;shinies.push(row)}
+        if(roll>=1/8)continue
+        const tier=roll<1/512?0:roll<1/256?1:roll<1/16?2:3
+        for(let j=tier;j<4;j++)best[j]??=row.n
+        row.tier=tier
+        if(target&&!plan&&roll<eggRate(target.shiny?2:0,true)){
+          plan={...row,child:eggChild(target.id,seed,k),add:!row.fed&&roll>=eggRate(target.shiny?2:0,false)}
+        }
+        if(hits.length<100)hits.push(row)
+      }
+      return {hits,shinies,preview,next,plan,best}
+    }
+    // End daycare math
     function loadPrefs() {
         const def = {
             activeTab: "tab-fr3",
@@ -10329,6 +10396,8 @@ document.addEventListener('error',hub.fallback,true);
         let shinyUpdate=()=>{}
         const TABS = [
             { id:"tab-fr3",label:"我的仪表盘" },
+            { id:"tab-eggs",label:"孵蛋观星" },
+            { id:"tab-daily",label:"日常助手" },
             { id:"tab-guide",label:"攻略工作台" },
             { id:"tab-trade",label:"交易助手" },
             { id: "tab-team", label: "变化技能监测", caption: "变化技能监测", headers: ["名称", "变化技能状态"] },
@@ -10413,7 +10482,7 @@ document.addEventListener('error',hub.fallback,true);
         <div class="panels-wrap">
           ${TABS.map((t) => {
               const sel = t.id === prefs.activeTab
-              const inner = t.id==="tab-guide"?'<div id="fr-guide"></div>':t.id==="tab-trade"?'<div id="fr-trade"></div>':t.id==="tab-fr3"?'<div id="fr3-home"></div>':t.id==="tab-dexhunt"?dexShell():t.id==="tab-stats" ?'<div id="fr-ledger">等待训练家存档</div>':t.id==="tab-hunter"?hunterShell():t.id==="tab-shiny" ? shinyShell() :
+              const inner = t.id==="tab-eggs"?'<div id="egglab" class="lab"></div>':t.id==="tab-daily"?'<div id="daylab" class="lab"></div>':t.id==="tab-guide"?'<div id="fr-guide"></div>':t.id==="tab-trade"?'<div id="fr-trade"></div>':t.id==="tab-fr3"?'<div id="fr3-home"></div>':t.id==="tab-dexhunt"?dexShell():t.id==="tab-stats" ?'<div id="fr-ledger">等待训练家存档</div>':t.id==="tab-hunter"?hunterShell():t.id==="tab-shiny" ? shinyShell() :
                   t.id === "tab-forms"
                       ? `<div class="pkc-subtabs" id="form-subtabs" role="tablist" aria-label="多形态分类">${MULTI_FORM_TABS.map((ft) => `<button type="button" class="pkc-subtab${ft.id === prefs.formSubTab ? " is-on" : ""}" role="tab" aria-selected="${ft.id === prefs.formSubTab}" data-form-subtab="${ft.id}"><span>${esc(ft.label)}</span><span class="pkc-subtab-cnt" data-form-cnt="${ft.id}"></span></button>`).join("")}</div><div class="pkc-form-grid" id="grid-tab-forms"></div>`
                       : t.id === "tab-riddles"
@@ -10562,6 +10631,7 @@ document.addEventListener('error',hub.fallback,true);
             try{review=JSON.parse(win.localStorage.getItem(k))}catch{}
             if(!Array.isArray(review?.pending)||!Number.isInteger(review.total)||!Number.isInteger(review.ok))review={pending:[],ok:0,total:0}
           }
+          hub.trackStars?.(s,now)
           const shiny=s.adv?.battle?.enemies?.find(m=>m.shiny)
           const tag=shiny?String(shiny.uid??s.wildN):""
           const pre=JSON.stringify(review)
@@ -10571,6 +10641,280 @@ document.addEventListener('error',hub.fallback,true);
           if(oldCaught!=null&&(s.stats?.caught>oldCaught||tag&&tag!==oldShiny||s.tradeLog?.some(x=>x.step==="world-done"&&prior.some(y=>y.key===x.tid))))hub.beep()
           oldCaught=s.stats?.caught??0;oldShiny=tag
         }
+
+        // Read-only forecasts and session-only convenience controls.
+        ;(()=>{
+          const eggs=$('egglab'),day=$('daylab')
+          const style=document.createElement('style')
+          style.textContent=`
+            :is(#panel-tab-daily,#panel-tab-eggs) .panel-body{display:block;overflow:auto}
+            .lab{font-size:14px;line-height:1.65;color:#e2eaf8;max-width:1100px;margin:auto;padding:5px 3px 24px;overflow-wrap:anywhere}
+            .lab h3{font-size:16px;margin:15px 0 7px}.lab .mut{color:#abbdd5;font-size:12px}
+            .lab .lead,.lab .tile{border:1px solid #38506b;background:#18263b;border-radius:12px;padding:12px;margin:6px 0}
+            .lab .lead{background:linear-gradient(110deg,#153835,#182840);border-color:#367568}
+            .lab strong{color:#8ce7cd;font-size:16px}.lab .spark{color:#ffdf8b}
+            .lab .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:7px}
+            .lab .row{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:7px 2px;border-bottom:1px solid #33445d}
+            .lab .row span:last-child{margin-left:auto}.lab label{display:inline-flex;align-items:center;gap:6px;min-height:38px}
+            .lab :is(button,select){max-width:100%;font:inherit;border-radius:8px;color:inherit;background:#223550;border:1px solid #526782;padding:5px 9px;cursor:pointer}
+            .lab input{accent-color:#71daba}.lab button:hover{border-color:#7de1c6}.lab button:disabled{opacity:.55}
+          `
+          root.append(style)
+          eggs.innerHTML='<div class="row"><strong>孵蛋观星</strong><label>向后查看 <select id="egg-range">'+[1000,5000,10000,50000].map(n=>'<option value="'+n+'">'+n.toLocaleString()+' 颗</option>').join('')+'</select></label></div>'+
+            '<div id="egg-live"></div><h3>定向孵闪</h3><label>目标亲代 <select id="egg-parent"></select></label><div id="egg-plan"></div>'+
+            '<div class="row"><b>未来产蛋</b><label><input type="checkbox" id="egg-filter">只看当前会闪</label></div><div id="egg-rows"></div>'
+          const html=(el,v)=>{if(el._value!==v){el.innerHTML=v;el._value=v}}
+          const tile=(name,value)=>'<div class="tile"><div class="mut">'+esc(name)+'</div><strong>'+esc(String(value))+'</strong></div>'
+          const row=(left,right)=>'<div class="row"><b>'+esc(String(left))+'</b><span>'+esc(String(right))+'</span></div>'
+          const mut=text=>'<div class="mut">'+esc(text)+'</div>'
+          const lead=text=>'<div class="lead"><strong>'+esc(text)+'</strong></div>'
+          const mins=ms=>ms<=0?'可孵化':Math.ceil(ms/60000)+' 分钟'
+          const dist=n=>n?'第 '+n+' 颗':'范围内未见'
+          const build=()=>gameAsset()?.pathname.split('/').pop()
+          const owned=s=>s?.trainer?JSON.stringify([s.trainer.id,s.trainer.since]):''
+          const parent=$('egg-parent'),range=$('egg-range'),filter=$('egg-filter')
+          let cacheKey='',result,owner='',selected=0,preferredUid=null
+          function predict(s){
+            const input=eggInput(s,build())
+            if(input.error)return input
+            if(preferredUid!=null){
+              selected=input.pool.findIndex(m=>m.uid===preferredUid)
+              if(selected<0){selected=0;preferredUid=null}
+            }
+            const key=JSON.stringify([input.seed,input.pause,input.start,input.bx,input.pool.map(m=>[m.id,m.uid,!!m.shiny]),range.value,selected])
+            if(cacheKey!==key){
+              result=input.pool.length&&!input.pause?.includes('赠蛋')?scanEggs(input,+range.value,input.pool[selected]||input.pool[0]):null
+              cacheKey=key
+            }
+            return {...input,result}
+          }
+          hub.eggSide=s=>{
+            const a=predict(s),r=a.result?.next
+            if(a.error)return ['暂停',a.error]
+            return [r?dist(r.n):a.pause||'暂无命中', [r?monName(r.child)+' · 亲代位 '+r.slot:'扫描 '+range.value+' 颗',a.pause||'当前顺序，含已喂树果'].join(' · ')]
+          }
+          function paintEggs(s){
+            const a=predict(s),p=s?.pension,r=a.result
+            const name=m=>(m.shiny?'✨ ':'')+monName(m.id)
+            const options=(a.pool||[]).map((m,i)=>'<option value="'+i+'">'+(i+1)+' · '+esc(name(m))+'</option>').join('')
+            html(parent,options)
+            if(!a.pool?.[selected])selected=0
+            preferredUid??=a.pool?.[selected]?.uid??null
+            if(parent.value!==String(selected))parent.value=String(selected)
+            parent.disabled=!r
+            let live=a.error?lead(a.error):lead((a.pause?a.pause+' · ':'')+'当前配置 '+(r?.next?dist(r.next.n)+' 闪光 '+monName(r.next.child):r?'范围内未见闪光':'暂停排程'))
+            if(!a.error)live+=mut('本地判定 · 下个序号 '+a.start+' · 已喂树果覆盖 '+a.bx+' 颗 · 背包 '+(s.items?.['belue-berry']||0)+' 颗。赠蛋会占号，条件变化后重算。')
+            live+='<h3>孵化槽</h3>'+(p?.eggs?.map(e=>{
+              const v=eggStatus(s,e,!a.error)
+              return row((v===true?'✨ ':v===null?'待确认 · ':'普通 · ')+monName(e.id), (e.place?'赠蛋':e.pa?.id?'亲代 '+monName(e.pa.id):'培育屋')+' · '+(e.hatchAt?mins(e.hatchAt-Date.now()):'时间未知'))
+            }).join('')||mut('暂时没有蛋'))
+            if(r)live+='<h3>不同条件下的最近闪光</h3><div class="grid">'+['普通 · 1/512','普通＋果 · 1/256','闪光亲代 · 1/16','闪光亲代＋果 · 1/8'].map((t,i)=>tile(t,dist(r.best[i]))).join('')+'</div>'+mut('每一档假定该条件持续有效；当前配置只计算实际排队的树果。')
+            html($('egg-live'),live)
+            const plan=r?.plan
+            let suggestion=plan?lead(dist(plan.n)+' · '+monName(plan.child)+' · '+(plan.slot===selected+1?'保持当前位置':'将目标放在有效亲代第 '+plan.slot+' 位'))+
+              mut(plan.add?plan.n===1?'下一颗产出前喂 1 颗靛莓果。':'前 '+(plan.n-1)+' 颗产出后、目标蛋生成前喂 1 颗靛莓果。':plan.fed?'已排队的树果会覆盖此蛋。':'这颗无需额外喂果。')+
+              mut('仅建议，不会自动换位或消耗道具。位置排除百变怪和不可产蛋者，亲代总数须保持不变。形态可能在孵化时改变。'):mut(r?'该亲代在扫描范围内没有可用机会。':'等待有效亲代和序号。')
+            html($('egg-plan'),suggestion)
+            const list=r?(filter.checked?r.shinies:[...r.preview,...r.hits.filter(v=>v.n>4)]):[]
+            html($('egg-rows'),mut('默认显示前 4 颗和前 100 个潜在机会。筛选后显示前 100 颗符合当前条件的闪光蛋。')+list.map(v=>row('+'+v.n+' · 位 '+v.slot+' '+monName(v.id)+' → '+monName(v.child),v.shiny?'✨ 当前会闪':(['普通即可','普通须喂果','须闪光亲代','须闪光亲代＋果'][v.tier]||'普通蛋'))).join(''))
+          }
+          eggs.onchange=()=>{selected=+parent.value||0;preferredUid=null;hub.paintLab()}
+          const berries={xp:['经验','pinap-berry'],money:['金钱','lansat-berry'],capture:['捕获','golden-razz-berry','razz-berry'],shiny:['闪光','starf-berry'],dex:['补图','enigma-berry'],roam:['游走','rowap-berry'],horde:['群战','pomeg-berry']}
+          day.innerHTML='<div class="row"><strong>日常助手</strong><button id="lab-backup">导出本地存档</button></div><div id="lab-day"></div>'+
+            '<h3>挂机设置</h3>'+mut('仅本次页面生效。关闭插件面板、回到冒险前台后执行。其他猎捕、重挂、特殊场景及跨区时暂停。')+
+            '<div class="tile"><b>到期续果</b><div class="row">'+Object.entries(berries).map(([k,v])=>'<label><input type="checkbox" data-buff="'+k+'">'+v[0]+'<small data-stock="'+k+'"></small></label>').join('')+'</div>'+
+            mut('仅消耗勾选的背包树果，不购买、不覆盖有效加成。捕获先用金色蔓莓果，耗尽后改用普通蔓莓果。')+'</div>'+
+            '<div class="tile"><b>练级轮换</b> <select aria-label="轮换位置" id="lab-slot"><option value="">关闭</option>'+Array.from({length:6},(_,i)=>'<option value="'+i+'">第 '+(i+1)+' 位</option>').join('')+'</select><div id="lab-team"></div>'+
+            mut('满级后从当前电脑列表中选择低等级的普通精灵。跳过收藏、闪光、借宠和特殊精灵。仅在普通章节步数变化时检查，换人可能要到下个中心才生效。')+'</div>'+
+            '<div class="row"><b id="lab-state" role="status"></b><button id="lab-stop">停止续果和轮换</button></div>'+
+            '<h3>最近闪光</h3>'+mut('按战斗中的个体编号核对，最多保留 30 条。未确认入库不代表捕获失败。')+'<div id="lab-log"></div>'
+          const slot=$('lab-slot'),checks=[...day.querySelectorAll('[data-buff]')]
+          let logs=[],lastSeen='',message='自动操作已关闭',timer=0,pending=null,step='',due=0,activeSince=0,interacted=0
+          const enabled=()=>slot.value!==''||checks.some(c=>c.checked)
+          hub.labActive=enabled
+          function updateOwner(s){
+            const id=owned(s)
+            if(id===owner)return
+            if(owner)stop('存档变化，已停止')
+            owner=id;logs=[];lastSeen='';selected=0;preferredUid=null;cacheKey=''
+            try{const past=JSON.parse(win.localStorage.getItem('fr3.stars.'+owner));if(Array.isArray(past))logs=past.filter(v=>v?.uid&&Number.isInteger(v.id)).slice(0,30)}catch{}
+          }
+          hub.trackStars=(s,now)=>{
+            updateOwner(s)
+            const b=s.adv?.battle
+            const seen=(b?.enemies||[b?.enemy]).filter(m=>m?.shiny&&m.uid&&m.id)
+            const sig=JSON.stringify([seen.map(m=>m.uid),s.stats?.caught,s.mons?.length])
+            if(sig===lastSeen)return
+            lastSeen=sig
+            let changed=false
+            for(const m of seen)if(!logs.some(v=>v.uid===m.uid)){
+              logs.unshift({uid:m.uid,id:m.id,at:now,ch:s.adv.chapter});changed=true
+            }
+            logs.length=Math.min(logs.length,30)
+            const watch=logs.filter(x=>!x.caught&&now-x.at<3600000)
+            if(watch.length){
+              const wanted=new Map(watch.map(v=>[v.uid,v]))
+              for(const m of s.mons||[])if(m.shiny&&wanted.has(m.uid)){wanted.get(m.uid).caught=true;changed=true}
+            }
+            if(changed)try{win.localStorage.setItem('fr3.stars.'+owner,JSON.stringify(logs))}catch{}
+          }
+          function paintDay(s){
+            if(!s?.trainer){html($('lab-day'),mut('等待存档'));return}
+            hub.trackStars(s,Date.now())
+            const now=new Date(),today=tradeDay.format(now),mon=new Date(now)
+            mon.setUTCDate(mon.getUTCDate()-(mon.getUTCDay()+6)%7)
+            const week=mon.toISOString().slice(0,10),t=s.tower||{},r=s.raids||{}
+            const gifts=document.querySelector('.fr-gifts'),inbox=gifts?.querySelector('small')?.textContent
+            const regions={kanto:'关都',johto:'城都',hoenn:'丰缘',sinnoh:'神奥',unova:'合众',kalos:'卡洛斯'}
+            const raid=Object.entries(regions).filter(([k])=>r.pity?.[k]||r.pick?.[k]||r.done?.[k+'|'+today]||k==='kanto'||s.travel?.to?.includes(k)).map(([k,label])=>{
+              const p=r.pity?.[k],n=p?.date===today?p.n||0:0
+              return row(label,r.done?.[k+'|'+today]?'今日已完成':'保底进度 '+n+' / 150 · 最多还需 '+Math.max(1,150-n)+' 次')
+            }).join('')
+            const bonus=s.noel?.got&&today>='2026-12-06'&&today<='2026-12-31'?tile('圣诞礼物',Object.keys(s.noel.got).length+' / 20 已领'):''
+            html($('lab-day'),mut('巴黎日历 '+today+' · 对战塔按 UTC 周一重置')+'<div class="grid">'+
+              tile('好友群发',s.fgDay===today?'今日已送':gifts?.querySelector('[data-fr-send-all]')?'可以赠送':'暂无今日群发记录')+
+              tile('收到的礼物',inbox||'打开好友列表查看')+
+              tile('糖果工厂',s.candy?.run?'进行中':s.candy?.played===today?'今日已玩 '+(s.candy.runs||1)+' 次':'今日暂无记录')+
+              tile('对战塔 · 本周',t.run?.week===week?'挑战中 · '+t.run.floor+' 层':t.best?.week===week?'最高 '+t.best.floor+' 层':'暂无记录')+bonus+
+              '</div><h3>闪光团战</h3>'+raid)
+            html($('lab-log'),logs.map(v=>row('✨ '+monName(v.id)+' · '+(v.caught?'已入库':'未确认'),new Date(v.at).toLocaleString('zh-CN')+' · 第 '+v.ch+' 章')).join('')||mut('尚未观察到闪光遭遇'))
+            for(const c of checks){
+              const keys=berries[c.dataset.buff].slice(1),stock=keys.reduce((n,k)=>n+(+s.items?.[k]||0),0)
+              const left=s.buffs?.[c.dataset.buff]?.until-Date.now()
+              const label='×'+stock+(left>0?' · '+mins(left):'')
+              const small=c.parentNode.querySelector('small')
+              if(small.textContent!==label)small.textContent=label
+            }
+            const m=s.mons?.find(m=>m.uid===s.team?.[+slot.value]),cap=hub.trainingCap?.(s)
+            html($('lab-team'),mut(slot.value===''?'请选择允许轮换的位置':m?monName(m.id)+' · Lv.'+m.level+' / '+(cap||'等待读取上限'):'该位置为空'))
+            if($('lab-state').textContent!==message)$('lab-state').textContent=message
+          }
+          hub.paintLab=()=>{
+            if(!['tab-eggs','tab-daily'].includes(prefs.activeTab)||document.hidden)return
+            const s=getLatestParsedSave()
+            updateOwner(s)
+            if(prefs.activeTab==='tab-eggs')paintEggs(s);else paintDay(s)
+          }
+          $('lab-backup').onclick=()=>{
+            const raw=win.localStorage.getItem(SAVE_KEY)
+            try{
+              const s=JSON.parse(raw)
+              if(!s?.trainer||owned(s)!==owner)throw Error()
+              const url=URL.createObjectURL(new Blob([raw],{type:'application/json'}))
+              const link=document.createElement('a')
+              link.href=url;link.download='PokeCatch-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json'
+              link.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
+              message='已请求下载原始存档，请妥善保管'
+            }catch{message='当前存档不可用，未导出'}
+            paintDay(getLatestParsedSave())
+          }
+          function stop(reason){
+            clearTimeout(timer);pending=null;due=0;step='';slot.value=''
+            for(const c of checks)c.checked=false
+            message=reason;activeSince=0;$('lab-state').textContent=message
+          }
+          hub.stopLab=$('lab-stop').onclick=()=>stop('续果与轮换已关闭')
+          day.onchange=()=>{
+            if(!enabled())return hub.stopLab()
+            if(!owner||build()!==eggBuild)return stop('当前版本或存档未核对，自动操作已关闭')
+            activeSince||=Date.now()
+            message='已启用 · 回到冒险画面后执行'
+            due=0;step='';schedule(500);paintDay(getLatestParsedSave())
+          }
+          for(const type of ['pointerdown','keydown'])document.addEventListener(type,e=>{
+            if(e.isTrusted&&enabled())interacted=Date.now()
+          },true)
+          const tab=k=>document.querySelector('#tabs [data-screen="'+k+'"],.side-nav [data-screen="'+k+'"]')
+          function schedule(ms){
+            clearTimeout(timer)
+            if(enabled()&&!document.hidden)timer=setTimeout(()=>{try{tick()}catch{stop('界面或存档异常，已停止')}} ,ms)
+          }
+          document.addEventListener('visibilitychange',()=>schedule(700))
+          function rotate(s,job){
+            const board=document.querySelector('#screen-team.active')
+            const area=document.querySelector('#team-mini.show')||document.querySelector('#team-slots')
+            if(!board||!area)return false
+            const dest=area.querySelectorAll('.slot')[job.index]
+            if(!dest||!dest.getClientRects().length||(dest.dataset.uid||dest.dataset.teamUid)!==job.uid)return false
+            const mons=new Map(s.mons.map(m=>[String(m.uid),m]))
+            const active=s.team.map(uid=>mons.get(String(uid)))
+            const picks=[...board.querySelectorAll('#pc-grid .pc-cell[data-uid]:not(.ghost)')].map(el=>({el,m:mons.get(el.dataset.uid)}))
+              .filter(({el,m})=>m&&el.getClientRects().length&&eligible(m)&&m.level<job.cap&&
+                !active.some(v=>!v||baseIdOf(v.id)===baseIdOf(m.id))&&!s.team.includes(m.uid))
+              .sort((a,b)=>a.m.level-b.m.level)
+            if(!picks.length)return false
+            const {el,m}=picks[0],from=el.getBoundingClientRect(),to=dest.getBoundingClientRect()
+            if(getLatestParsedSave()!==s)return false
+            const fire=(node,type,r,buttons)=>node.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerId:721,pointerType:'mouse',button:0,buttons,clientX:r.left+r.width/2,clientY:r.top+r.height/2}))
+            fire(el,'pointerdown',from,1)
+            fire(document,'pointermove',to,1)
+            const match=dest.classList.contains('drop-over')
+            if(!match)fire(document,'pointermove',{left:-999,top:-999,width:0,height:0},1)
+            fire(document,'pointerup',to,0)
+            if(!match){job.cancelled=true;return false}
+            job.incoming=m.uid;job.name=monName(m.id)
+            return true
+          }
+          function eligible(m){
+            return m&&m.uid&&!m.fav&&!m.shiny&&!m.lent&&m.id<=721&&DEX_TIER_MAP.get(m.id)<3
+          }
+          function tick(){
+            if(!enabled()||document.hidden)return
+            const s=getLatestParsedSave(),a=s?.adv,now=Date.now()
+            if(!a||s.fmt!==2||owned(s)!==owner||build()!==eggBuild)return stop('存档或版本变化，已停止')
+            const blocked=isOpen||s.link||a.zone||a.tower||a.event||a.league||a.paused||hub.busyRoute?.()||hub.dexBusy?.()||document.querySelector('.modal')
+            if(pending){
+              const p=pending
+              if(p.key){
+                if(s.buffs?.[p.family]?.until>now&&s.buffs[p.family].key===p.key){
+                  pending=null;message=berries[p.family][0]+'树果已生效';return schedule(1200)
+                }
+              }else{
+                if(blocked||interacted>=p.time)return stop('已中断，请核对队伍')
+                if(p.incoming&&s.team?.[p.index]===p.incoming){
+                  pending=null;message='已换入 '+p.name+' · 等待冒险队伍同步'
+                  if(document.querySelector('#screen-team.active'))tab('adventure')?.click()
+                  return schedule(2500)
+                }
+                if(!p.cancelled&&!p.incoming&&s.team?.[p.index]===p.uid&&now-p.time<2500){
+                  if(rotate(s,p))return schedule(500)
+                }
+              }
+              if(p.cancelled||now-p.time>5000){
+                if(!p.key&&!blocked&&document.querySelector('#screen-team.active'))tab('adventure')?.click()
+                return stop(p.key?'未确认树果生效，已停止':'未确认轮换，请检查电脑筛选或队伍限制')
+              }
+              return schedule(500)
+            }
+            if(blocked||now-interacted<2400||!document.querySelector('#screen-adventure.active'))return schedule(3000)
+            let delay=60000
+            if(now>=due){
+              for(const c of checks.filter(c=>c.checked)){
+                const family=c.dataset.buff,[name,...keys]=berries[family],left=s.buffs?.[family]?.until-now
+                if(left>0){delay=Math.min(delay,left+350);continue}
+                const key=keys.find(k=>s.items?.[k]>0)
+                if(!key){message=name+'果库存不足';continue}
+                const b=document.querySelector('#bag-panel .bag-cell.berry[data-k="'+key+'"]:not(.empty):not(.on):not([disabled])')
+                if(!b){message='等待冒险背包加载';delay=Math.min(delay,5000);continue}
+                if(s!==getLatestParsedSave())return schedule(1000)
+                pending={family,key,time:now};b.click();return schedule(500)
+              }
+              due=now+delay
+            }
+            if(slot.value!==''){
+              const key=[a.chapter,a.runs,a.node].join('|'),index=+slot.value,uid=s.team?.[index],cap=hub.trainingCap?.(s)
+              if(!a.battle&&!a.pending&&step!==key&&cap&&(!s.road?.length||s.road.join()===s.team.join())){
+                step=key
+                const m=s.mons.find(v=>v.uid===uid)
+                if(eligible(m)&&m.level>=cap&&s.team.length===6&&tab('team')){
+                  pending={time:now,index,uid,cap};tab('team').click();return schedule(450)
+                }
+                message=eligible(m)?'等待满级或队伍满 6 只':'当前槽位受保护或为空'
+              }
+            }
+            schedule(Math.max(500,Math.min(slot.value!==''?1600:60000,due-now)))
+          }
+        })()
 
         const shell = $("hud-shell")
         const dragHandle = $("hud-drag-handle"),
@@ -11439,6 +11783,7 @@ document.addEventListener('error',hub.fallback,true);
         function selectTab(tabId, moveFocus = false) {
             if(tabId==="tab-guide")guideUI.local();else guideUI.close()
             prefs.activeTab = tabId
+            hub.paintLab?.()
             if(tabId==="tab-fr3")hub.render?.()
             if(tabId==="tab-trade")tradeUI()
             if(tabId==="tab-stats"){readSync(true);journal.paint()}
@@ -13768,7 +14113,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           card.innerHTML='<div class="zone-box"><div class="zone-head"><b>捕获预期</b><small data-head></small></div><div><div class="fr-row"><button type="button" data-list-toggle aria-controls="fr-catch-list" aria-expanded="false">展开列表</button></div><select data-route aria-label="查看路段"></select><small data-sub></small><div data-detail></div><div id="fr-catch-list" class="fr-list" data-list></div><small data-foot></small></div></div>';
           const el=k=>card.querySelector('[data-'+k+']');
           const folds=prefs.sideFold??={},hidden=prefs.frHidden??={};
-          const labels={shiny:'闪光预测',capture:'捕获预期',stats:'挂机速览',trade:'交易进度','level-eta':'距满级时间','route-drops':'本轮道具',bag:'背包道具',zone:'区域图鉴',side:'任务与缺图'}
+          const labels={shiny:'闪光预测',eggs:'孵蛋观星',capture:'捕获预期',stats:'挂机速览',trade:'交易进度','level-eta':'距满级时间','route-drops':'本轮道具',bag:'背包道具',zone:'区域图鉴',side:'任务与缺图'}
           const defaults=Object.keys(labels),optional=['stats','trade']
           const validOrder=list=>[...new Set([...(Array.isArray(list)?list:[]).filter(k=>defaults.includes(k)),...defaults])]
           let order=validOrder(prefs.frSideOrder)
@@ -13855,10 +14200,10 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             }
           }
           const widgets={capture:card}
-          for(const k of ['shiny','stats','trade']){
+          for(const k of ['shiny','eggs','stats','trade']){
             const section=widgets[k]=document.createElement('section')
             section.id='fr-side-'+k;section.className='fr-side-widget';section.dataset.frfold=k
-            section.innerHTML='<div class="zone-box"><div class="zone-head"><b>'+labels[k]+'</b><small></small></div><div><div class="fr-side-body"></div><button type="button">'+({shiny:'查看全部路线',stats:'查看挂机统计',trade:'打开交易助手'})[k]+' ↗</button></div></div>'
+            section.innerHTML='<div class="zone-box"><div class="zone-head"><b>'+labels[k]+'</b><small></small></div><div><div class="fr-side-body"></div><button type="button">'+({eggs:'查看产蛋计划',shiny:'查看全部路线',stats:'查看挂机统计',trade:'打开交易助手'})[k]+' ↗</button></div></div>'
             section.querySelector('button').onclick=()=>{selectTab('tab-'+k);if(!isOpen)setOpen(true)}
           }
           const selectors={bag:'#bag-panel',zone:'#zone-panel',side:'#pkc-side-panel','level-eta':'[data-pcopt="level-eta"]','route-drops':'[data-pcopt="route-drops"]'}
@@ -13876,7 +14221,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(document.hidden||!edit.closest('#screen-adventure.active'))return
             const a=s?.adv
             if(!a||s?.trainer?.since==null||s.trainer.id==null){
-              for(const k of ['shiny','stats','trade'])if(!hidden[k])renderWidget(k,'等待存档','')
+              for(const k of ['shiny','eggs','stats','trade'])if(!hidden[k])renderWidget(k,'等待存档','')
               predKey='';tradeSource=null;return
             }
             const recent=journal.sideRates(s,now)
@@ -13897,6 +14242,10 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
                   (first?hint('最早成交 · '+monName(first.id)+' → '+(first.want?monName(first.want):'神秘闪光')+' · '+(first.at>now?bossTime((first.at-now)/60000)+'后':'等待结算')):'')+
                   (orders.some(x=>x.kind==='na')?hint('部分订单暂无法判定'):''):hint('目前没有挂单'))
               }catch{renderWidget('trade','等待更新',hint('暂时无法读取挂单'))}
+            }
+            if(!hidden.eggs&&!folds.eggs&&hub.eggSide){
+              const [title,detail]=hub.eggSide(s)
+              renderWidget('eggs',title,hint(detail))
             }
             if(hidden.shiny||folds.shiny)return
             try{
@@ -14083,7 +14432,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           }
           function tick(){
             const s=getLatestParsedSave(),now=Date.now();
-            if(s?.trainer&&s.adv)observe(s,now);
+            if(s?.trainer&&s.adv){observe(s,now);hub.trackStars?.(s,now)}
             if(document.hidden||!document.querySelector("#screen-adventure.active"))return
             if(prefs.eco&&lastPaint===s&&now-lastUI<2500)return
             lastPaint=s;lastUI=now
@@ -14631,7 +14980,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.1.15</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.2.0</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -14661,11 +15010,11 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             actions.prepend(packageBtn)
             hub.mountUpdates(actions,shell);
             const find=$("fr-find"),fav=$("fr-fav"),grip=$("fr-grip"),dense=$("fr-density")
-            const groups=[['首页与攻略','fr3','guide','team'],['猎捕中心','shiny','hunter','dexhunt'],['图鉴与事件','cond','mega','forms','riddles'],['交易与记录','trade','stats']]
+            const groups=[['首页与攻略','fr3','daily','guide','team'],['猎捕中心','shiny','hunter','dexhunt','eggs'],['图鉴与事件','cond','mega','forms','riddles'],['交易与记录','trade','stats']]
             const rankPage=id=>{const n=prefs.frOrder?.indexOf(id)??-1;return n<0?999:n}
             hub.arrange=()=>arrange()
             const pins=new Set(Array.isArray(prefs.frPins)?prefs.frPins.filter(id=>tabBtns.some(b=>b.id===id)):[])
-            const aliases={guide:'攻略 模拟 图鉴 升阶 伤害 三池 宝石 口味 23Byz leibnizxu Ranni 配队 地区演进 Victor 评分 排名 Scorer Edison 攻略首页',trade:'交换 挂单 闪光 接受率 额度 报价',fr3:'首领 精英 阵容 攻略 副本 模拟 联盟',shiny:'异色 倒计时 树果',hunter:'异色 反查',dexhunt:'抓 捕获 缺图 自动',mega:'mega 石头 掉落',cond:'天气 事件',stats:'收益 金钱 时薪'}
+            const aliases={eggs:'孵蛋 培育屋 亲代 闪光蛋 喂果',daily:'任务 每周 好友 树果 练级 历史 备份',guide:'攻略 模拟 图鉴 升阶 伤害 三池 宝石 口味 23Byz leibnizxu Ranni 配队 地区演进 Victor 评分 排名 Scorer Edison 攻略首页',trade:'交换 挂单 闪光 接受率 额度 报价',fr3:'首领 精英 阵容 攻略 副本 模拟 联盟',shiny:'异色 倒计时 树果',hunter:'异色 反查',dexhunt:'抓 捕获 缺图 自动',mega:'mega 石头 掉落',cond:'天气 事件',stats:'收益 金钱 时薪'}
             let visible=[]
             function pinned(){
                 const on=pins.has(prefs.activeTab)
@@ -14912,8 +15261,8 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               say('hour',rates?.[8]>=60000?Math.round(rates[0]*3600000/rates[8]).toLocaleString()+' ₽':'采样中')
               say('battles',rates?rates[1].toLocaleString()+' 场':'采样中')
               say('support',(bundle||'未识别游戏包')+' · '+hub.support(bundle))
-              const jobs=[{k:'dex',title:d?.chase?'连续追闪':'图鉴猎人',since:d?.since,on:!!d},...(hub.routeState?.()||[]),{k:'retry',title:'自动重挂',since:hub.retrySince,on:hub.retryActive?.()},{k:'badge',title:'擦徽章',since:hub.badgeSince,on:hub.badgeActive?.()},{k:'farm',title:'道具循环设置',on:hub.farming?.()}]
-              const stops={dex:hub.stopDex,retry:hub.stopTradeRetry,badge:hub.stopBadge,farm:hub.cancelFarm}
+              const jobs=[{k:'lab',title:'续果与轮换',on:hub.labActive?.()},{k:'dex',title:d?.chase?'连续追闪':'图鉴猎人',since:d?.since,on:!!d},...(hub.routeState?.()||[]),{k:'retry',title:'自动重挂',since:hub.retrySince,on:hub.retryActive?.()},{k:'badge',title:'擦徽章',since:hub.badgeSince,on:hub.badgeActive?.()},{k:'farm',title:'道具循环设置',on:hub.farming?.()}]
+              const stops={lab:hub.stopLab,dex:hub.stopDex,retry:hub.stopTradeRetry,badge:hub.stopBadge,farm:hub.cancelFarm}
               for(const x of jobs){
                 let row=hk('task-'+x.k)
                 if(!row){
@@ -14963,6 +15312,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
 
             function sync(){
                 if(!isOpen)return
+                hub.paintLab?.()
                 if(prefs.activeTab==="tab-fr3")hub.render?.()
                 const text=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value}
                 text('fr-shiny',$('tab-shiny').textContent.replace('闪光预测 · ','下一闪 · '))
@@ -15069,7 +15419,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.1.15';
+  const VERSION = '2.2.0';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -25301,7 +25651,8 @@ return makeEngine;
 
     hub.routeState=()=>[["hunt","游走追踪"],["loop","区域循环"],["poke","定点猎捕"]].map(([k,title])=>({k,title,since:state[k]?.since,on:!!state[k]?.running,msg:String(k==="loop"&&state.loop?.sweep?state.loop.last:k==="hunt"&&state.hunt?.fast?state.hunt.last:state[k]?.status||state[k]?.message||"").slice(0,90)}))
     hub.endRoute=k=>{if(!["poke","hunt","loop"].includes(k))return;if(k==="poke"&&state.poke)state.poke.resume=null;if(state[k]?.running)state[k].stop("已手动停止")}
-    hub.stopAll=()=>{hub.stopTradeRetry?.();hub.stopDex?.();for(const k of ["poke","hunt","loop"])hub.endRoute(k);hub.stopBadge?.();hub.cancelFarm?.()}
+    hub.trainingCap=s=>state.data?levelCap(state.data,s):null
+    hub.stopAll=()=>{hub.stopLab?.();hub.stopTradeRetry?.();hub.stopDex?.();for(const k of ["poke","hunt","loop"])hub.endRoute(k);hub.stopBadge?.();hub.cancelFarm?.()}
     hub.render?.()
     log('info', 'boot', { version: VERSION, bundle: bundleUrl()?.split('/').pop() || null });
     // a prepared segment plan survives a reload (the templates live in the save)
