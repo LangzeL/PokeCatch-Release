@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.2.2
+// @version      2.2.3
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.2.2';
+hub.version='2.2.3';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -6978,8 +6978,7 @@ document.addEventListener('error',hub.fallback,true);
       // Local saves carry v. The compressed wire format additionally carries fmt and mz.
       if(!s||(s.v!=null&&s.v!==2)||(s.fmt!=null&&s.fmt!==2))return false
       if(s.fmt===2||decodedV2.has(s))return true
-      return s.v===2&&s.mz==null&&Array.isArray(s.mons)&&Array.isArray(s.team)&&
-        Array.isArray(s.pension?.eggs)&&Array.isArray(s.pension?.mons)
+      return s.v===2&&s.mz==null&&Array.isArray(s.mons)&&Array.isArray(s.team)
     }
     function eggPool(s){
       const list=(s.pension?.mons||[]).map(v=>v?.mon).filter(Boolean)
@@ -7011,7 +7010,7 @@ document.addEventListener('error',hub.fallback,true);
       const p=s?.pension
       if(!p||s.trainer?.id==null||s.trainer?.since==null)return {error:'等待培育屋存档'}
       if(!eggBuilds.has(build))return {error:build?'尚未核对游戏包 '+build+'，已暂停预测':'未识别游戏包，已暂停预测'}
-      if(!labSaveV2(s))return {error:'无法确认存档格式，已暂停预测'}
+      if(!labSaveV2(s)||!Array.isArray(p.eggs)||!Array.isArray(p.mons))return {error:'无法确认存档格式，已暂停预测'}
       if(p.eggs?.some(e=>Number.isInteger(e.so)))return {error:'发现服务器判定记录，仅显示已知结果'}
       const start=p.laid??((+s.stats?.hatched||0)+(p.eggs?.length||0))
       if(!Number.isSafeInteger(start)||start<0)return {error:'无法核对产蛋序号'}
@@ -10826,9 +10825,22 @@ document.addEventListener('error',hub.fallback,true);
             message=reason;activeSince=0;$('lab-state').textContent=message
           }
           hub.stopLab=$('lab-stop').onclick=()=>stop('续果与轮换已关闭')
+          // Daily actions depend on game controls, independently of egg prediction.
+          const dailyBuilds=new Set(['app.9c5cbb99cb.js','app.ed54d3cde5.js'])
+          function dailyGuard(s){
+            const name=build()
+            if(!name)return '未识别游戏包，请等游戏加载完成后重试'
+            if(!dailyBuilds.has(name))return '续果与轮换尚未适配 '+name+'，请检查插件更新'
+            if(!s?.trainer||s.trainer.id==null||s.trainer.since==null||!s.adv||!owner)return '未读到训练家或冒险进度，请进入冒险后重试'
+            if(owned(s)!==owner)return '训练家已切换，请重新选择'
+            if(!labSaveV2(s))return '存档格式未识别，已停止续果与轮换'
+            if(slot.value!==''&&(!Array.isArray(s.team)||!Array.isArray(s.mons)))return '未读到完整队伍，请检查存档'
+            return ''
+          }
           day.onchange=()=>{
             if(!enabled())return hub.stopLab()
-            if(!owner||build()!==eggBuild)return stop('当前版本或存档未核对，自动操作已关闭')
+            const reason=dailyGuard(getLatestParsedSave())
+            if(reason)return stop(reason)
             activeSince||=Date.now()
             message='已启用 · 回到冒险画面后执行'
             due=0;step='';schedule(500);paintDay(getLatestParsedSave())
@@ -10873,7 +10885,8 @@ document.addEventListener('error',hub.fallback,true);
           function tick(){
             if(!enabled()||document.hidden)return
             const s=getLatestParsedSave(),a=s?.adv,now=Date.now()
-            if(!a||!labSaveV2(s)||owned(s)!==owner||build()!==eggBuild)return stop('存档或版本变化，已停止')
+            const reason=dailyGuard(s)
+            if(reason)return stop(reason)
             const blocked=isOpen||s.link||a.zone||a.tower||a.event||a.league||a.paused||hub.busyRoute?.()||hub.dexBusy?.()||document.querySelector('.modal')
             if(pending){
               const p=pending
@@ -14992,7 +15005,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.2.2</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.2.3</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -15431,7 +15444,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.2.2';
+  const VERSION = '2.2.3';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
