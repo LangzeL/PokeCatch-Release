@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.2.7
+// @version      2.2.8
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.2.7';
+hub.version='2.2.8';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -12943,17 +12943,21 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
  }
  const cache=huntCache
  cache.last=start
- if(cache.until<start+50000){
-    for(let i=cache.until;i<start+50500;i++){
+ // Only the automatic chase uses the nearest frame. Extend a cold cache
+ // in stages and fall back to the full window if no route qualifies.
+ const nearest=plan.chase&&plan.nearest&&rank===-1
+ const horizon=nearest&&!plan.fullWindow?Math.min(50000,Math.max(4096,cache.until-start)):50000
+ if(cache.until<start+horizon){
+    for(let i=cache.until;i<start+horizon+500;i++){
        const u=fixedRoll("wild",i)
        if(u<1/512)cache.hits.push({i,u})
     }
-    cache.until=start+50500
+    cache.until=start+horizon+500
  }
  cache.hits=cache.hits.filter(v=>v.i>=start)
  const next=new Map()
  function targets(d){
-   if(!next.has(d))next.set(d,cache.hits.filter(h=>h.i<start+50000&&h.u<1/d).map(h=>h.i))
+   if(!next.has(d))next.set(d,cache.hits.filter(h=>h.i<start+horizon&&h.u<1/d).map(h=>h.i))
    return next.get(d)
  }
  const real=targets(liveDen)[0],realLeft=real==null?null:real-start+1
@@ -12977,13 +12981,16 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
  const rows=[]
  const remaining=plan.chase?(adv.nodes||[]).slice(adv.node).filter(v=>v?.type==="wild"):[]
  const chaseTests=new Map()
+ let best=Infinity
  for(const [ch,chapter] of r.CHAPTERS.entries()){
   if(chapter.league||(plan.side&&ch!==cur))continue
   n.S.adv.chapter=ch
   const reg=r.regionOf(ch),den=mode==="auto"?actualDen(reg):mode==="star"||mode==="off"?2048/(done.has(reg.key)?2:1)/(mode==="star"?2:1):+mode
   const idx=targets(den)[Math.max(0,rank)]??null
+  if(nearest&&(idx===null||idx>best||ch>Math.max(cur,adv.unlocked||0)))continue
   let route=0,offset=0
   for(const raw of chapter.steps){
+   if(nearest&&plan.grassOnly&&offset>0)break
    if(!raw.wild)continue
    route++
    const node={...raw,...(a.DAYTIME.phase().key==="night"?raw.atNight:null),type:"wild",ch}
@@ -13004,6 +13011,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     const myth=reg.mythical
     const search=rank===-1
     for(const pos of search?targets(den):[idx]){
+      if(nearest&&pos>best)break
       if(search&&pos-start+1<row.first&&!(plan.chase&&ch===cur&&remaining[pos-start]?.name===row.name))continue
       if(plan.chase){
         // Every ordinary species has the same 60% pre-buff ceiling.
@@ -13030,6 +13038,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       row.idx=pos;row.dist=pos-start+1;row.ids=options.map(x=>x.id)
       row.label=options.map(x=>monName(x.id)+(options.length>1?" "+(x.p*100).toFixed(1).replace(/\.0$/,"")+"%":"")).join(" / ")
       row.pass=all
+      if(nearest&&all)best=Math.min(best,pos)
       row.result=all?"预计通过":tests.some(v=>!v)?"未知":tests.some(v=>v.ok)?"部分形态通过":"预计失败"
       row.detail=tests.map((v,j)=>(options.length>1?monName(options[j].id)+" ":"")+(v?(100*v.prob).toFixed(1)+"% · "+v.tip:"未知")).join(" / ")
       break
@@ -13038,6 +13047,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    }catch(err){row.label="无法推算";row.error=String(err)}
   }
  }
+ if(nearest&&best===Infinity&&horizon<50000)return forecastMaps(save,mode,rank,now,{...plan,fullWindow:true})
  return {meta,rows:rows.sort((x,y)=>rank===-1?((x.dist??Infinity)-(y.dist??Infinity)||y.current-x.current):y.current-x.current||x.ch-y.ch)}
 }
         const sf=id=>$("sf-"+id),mapBody=$("tbody-sf-map"),summaryBody=$("tbody-sf-summary")
@@ -13497,7 +13507,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const a=s.adv
             const key=[Math.floor(t/60000),a.unlocked,j.dexCount,...['shiny','capture','dex','rare'].map(k=>s.buffs?.[k]?.until>t?s.buffs[k].key:'')].join('/')
             if(key!==j.scanKey||s.wildN>j.until||j.chain&&s.wildN===j.targets?.[0]?.idx&&j.lastAim!==s.wildN){
-              const {rows}=forecastMaps(s,'auto',-1,t,{chase:true,grassOnly:j.grass})
+              const {rows}=forecastMaps(s,'auto',-1,t,{chase:true,grassOnly:j.grass,nearest:true})
 
               const candidates=rows.filter(r=>(!j.grass||r.first===1)&&!r.locked&&!r.closed&&r.pass===true&&[0,1,2].includes(r.tradeTier)&&r.dist>0&&r.ids.length)
               const first=Math.min(...candidates.map(r=>r.idx))
@@ -13614,6 +13624,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             countTrainer(j,a)
             if(j.checked!==s){
               j.checked=s
+              if(j.freshAt!==s.wildN){j.fresh?.clear();j.freshAt=s.wildN}
               const dexKeys=Object.keys(s.dex||{})
               j.dexCount=dexKeys.length
               j.registered=new Set(dexKeys.filter(id=>s.dex[id]?.shiny).map(base))
@@ -13712,8 +13723,9 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           function render(j,msg,write=false){
             const active=j===job
             const explain=j.chase&&!active&&msg!=="已手动停止"
-            end.textContent=explain?"关闭":"停止"
-            hybrid.disabled=cross.disabled=strategy.disabled=auto.disabled=region.disabled=!!job
+            const action=explain?"关闭":"停止"
+            if(end.textContent!==action)end.textContent=action
+            if(hybrid.disabled!==!!job)hybrid.disabled=cross.disabled=strategy.disabled=auto.disabled=region.disabled=!!job
             if(j.chase){
               const status=chaseStats(j,Date.now())+'｜已过 '+(j.frames||0)+' 帧 · 观测遇闪 '+j.met+' · 新增 '+j.caught+' 只｜'+msg+(active&&j.estimate?' · '+j.estimate:'')
               if(line.textContent!==status){line.textContent=status;chaseStatus(status,active)}
@@ -14152,6 +14164,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             start(x,null,true)
             return job?"":dx("status").textContent||info.textContent
           }
+          hub.chasing=()=>!!job?.chase
           hub.dexBusy=()=>!!job
           hub.dexInfo=()=>job?{timing:job.diag?.text,chase:!!job.chase,since:job.since,name:job.x.name,met:job.met,balls:job.balls,caught:job.caught,text:job.chase?line.textContent:info.textContent,repeat:!!job.repeat}:null
           hub.restoreDex=()=>{if(!job&&prior)again.onclick()}
@@ -14709,7 +14722,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const s=getLatestParsedSave(),now=Date.now();
             if(s?.trainer&&s.adv){observe(s,now);hub.trackStars?.(s,now)}
             if(document.hidden||!document.querySelector("#screen-adventure.active"))return
-            if(prefs.eco&&lastPaint===s&&now-lastUI<2500)return
+            if(lastPaint===s&&now-lastUI<(prefs.eco?2500:hub.chasing?.()?1500:0)&&card.isConnected)return
             lastPaint=s;lastUI=now
             if(!mount())return;
             renderSide(s,now)
@@ -15255,7 +15268,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.2.7</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.2.8</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -15694,7 +15707,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.2.7';
+  const VERSION = '2.2.8';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -25954,7 +25967,11 @@ return makeEngine;
         lastRefresh=performance.now();
         try { hub.measure("界面",refreshUi); } catch (e) { logError('ui: observer', e); }
       });
-      const delay=(hub.eco?.()?520:160)-(performance.now()-lastRefresh);
+      // Only coalesce decorative UI work. Adventure decisions and popup
+      // observers run independently, including when the window is hidden.
+      const interval=hub.chasing?.()&&!document.querySelector('#modal-root.open,.modal')?
+        (hub.eco?.()?1500:900):(hub.eco?.()?520:160);
+      const delay=interval-(performance.now()-lastRefresh);
       if(delay>0)setTimeout(frame,delay);else frame();
     }
     document.addEventListener('visibilitychange',scheduleUi);
