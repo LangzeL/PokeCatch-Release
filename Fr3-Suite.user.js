@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.2.5
+// @version      2.2.6
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.2.5';
+hub.version='2.2.6';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -10298,6 +10298,24 @@ document.addEventListener('error',hub.fallback,true);
         return choices.sort((a,b)=>b.grade-a.grade||a.wait-b.wait||(a.mon.rank||0)-(b.mon.rank||0)||a.mon.level-b.mon.level)[0]||null
     }
 
+    // A saved UID identifies the returned mon, but the picker exposes only level and rank.
+    const retryRanks=['','I','II','III','IV','V']
+    function retryIdentity(s,m,returned=false){
+        if(!Array.isArray(s.mons)||!m?.uid)return '无法读取个体编号，请手动处理'
+        const held=[...s.mons,...(s.pension?.mons||[]).map(p=>p?.mon),
+            ...(s.under?.slots||[]).flatMap(v=>v?.mons||[])]
+        const idMatches=held.filter(v=>v?.uid===m.uid)
+        if(idMatches.length!==(returned?1:0)||returned&&!s.mons.includes(idMatches[0]))
+            return '原个体编号或位置异常，请核对盒子'
+        const others=held.filter(v=>v?.shiny&&!v.lent&&v.id===m.id&&v.uid!==m.uid)
+        if(!others.length)return ''
+        const valid=v=>v.uid&&Number.isInteger(v.level)&&v.level>0&&Number.isInteger(v.rank??0)&&retryRanks[v.rank??0]!=null
+        if(!valid(m)||!others.every(valid))return '同种闪光的编号、等级或阶级缺失，请手动处理'
+        if(others.some(v=>v.level===m.level&&(v.rank??0)===(m.rank??0)))
+            return '有同种、同等级、同阶级的闪光，无法区分，保留原单'
+        return ''
+    }
+
     function retryBlock(s,x,now=Date.now(),mode=""){
         const m=x?.mon
         if(x?.friends)return '好友限定挂单，请手动处理'
@@ -10322,8 +10340,8 @@ document.addEventListener('error',hub.fallback,true);
         }
         if(!Number.isFinite(x.ready)||x.ready<0||worldResult(x,!!clientNow().hourly)!==false||mode!=="swap"&&!(x.dem>0))return '尚未确认退回，保留原单'
         if(s.dex?.[x.want]?.n!==1)return '目标需要先收录普通形态'
-        const duplicate=v=>v?.shiny&&!v.lent&&v.id===m.id
-        if(!Array.isArray(s.mons)||mode!=="repeat"&&(s.mons.some(duplicate)||s.pension?.mons?.some(v=>duplicate(v.mon))||s.under?.slots?.some(v=>v?.mons?.some(duplicate))))return '有同种闪光或无法核对个体，请手动处理'
+        const conflict=retryIdentity(s,m)
+        if(conflict)return conflict
         const snap=tradeSnapshot(s,now),tier=snap.tierOf(m.id),t=snap.tiers[tier]
         if(snap.legacy||!t||!t.ids.includes(x.want)||!t.ids.includes(m.id)||x.paid!==[75000,300000,1125000][tier])return '档位、地区或手续费无法确认'
         if(t.used+t.pending>t.cap||(!t.left&&x.day&&x.day!==snap.day))return '该档今日额度不足'
@@ -11371,12 +11389,13 @@ document.addEventListener('error',hub.fallback,true);
               if(!b.classList.contains('on'))click(b)
               await wait(()=>one(screen(),sel+'.on'),'交易页未就绪')
             }
-            const same=v=>v?.uid===m.uid&&v.id===m.id&&v.shiny&&!v.fav&&v.level===m.level&&(v.rank||0)===(m.rank||0)
+            const same=v=>v?.uid===m.uid&&v.id===m.id&&v.shiny&&!v.fav&&!v.lent&&v.level===m.level&&(v.rank||0)===(m.rank||0)
             const available=()=>{
-              const s=save(),list=s.mons?.filter(v=>v.shiny&&v.id===m.id)
+              const s=save()
+              if(!s||retryIdentity(s,m,true))return false
               return job.swap ? spare(s)&&!s.dex?.[w]?.shiny&&!s.worldOuts?.some(v=>v.want===w&&v.mon?.shiny)&&
                 (!first()||s.mons.some(v=>v.uid===original.uid&&v.id===original.id&&v.shiny))
-                :list?.length===1&&same(list[0])&&!s.team?.includes(m.uid)&&!s.worldOuts?.some(v=>v.mon?.uid===m.uid)
+                :s.mons.some(same)&&!s.team?.includes(m.uid)&&!s.worldOuts?.some(v=>v.mon?.uid===m.uid)
             }
             const validate=()=>{
               const current=save()
@@ -11419,8 +11438,12 @@ document.addEventListener('error',hub.fallback,true);
               if(!available())throw Error('送出个体发生变化')
               click(add)
               const pick=await wait(()=>modal()?.querySelector('.ot-grid'),'未打开送出列表')
-              const cells=[...pick.querySelectorAll('button.ot-cell')].filter(c=>box(c,'give',m.id)&&
-                (!job.swap||Number(c.querySelector('.ot-cell-l')?.textContent.match(/(\d+)\s*$/)?.[1])===m.level))
+              const cells=[...pick.querySelectorAll('button.ot-cell')].filter(c=>{
+                if(!box(c,'give',m.id))return false
+                const level=c.querySelector('.ot-cell-l')?.textContent.match(/\d+/g)
+                const rank=c.querySelector('.rk-n')?.textContent.trim()||''
+                return level?.length===1&&Number(level[0])===m.level&&rank===retryRanks[m.rank??0]
+              })
               if(cells.length!==1||cells[0].matches('.ot-wait')||cells[0].querySelector('.ot-team')||!available())throw Error('送出个体不唯一或受限')
               click(cells[0])
               const target=await wait(()=>box(modal(), 'give',m.id)&&one(modal(),'.ot-grid .get img[data-id="'+w+'"]')?.closest('button.ot-cell'),'目标未找到')
@@ -11462,7 +11485,8 @@ document.addEventListener('error',hub.fallback,true);
             if(![1,3,5,10,Infinity].includes(max))return
             if(hub.busyRoute?.()||hub.dexBusy?.())return show("请先停止其他任务，再重挂")
             const cap=Number.isFinite(max)?'最多重挂 '+max+' 次，最多另付 '+(max*x.paid).toLocaleString()+' ₽':'不限次数，可能耗尽游戏币'
-            const question=swap?'智能换单 · 撤回闪光 '+monName(x.mon.id)+'（原手续费不退），改用重复闪光 '+monName(swap.mon.id)+' Lv.'+swap.mon.level+' → '+monName(x.want)+'，预计'+swap.demand+'。每次另付 '+x.paid.toLocaleString()+' ₽。'+cap+'，含首次换单。后续只重挂此个体，预计成交即停。撤单后若游戏限制交易或核对失败，原单不会恢复。请保持前台。是否继续？': '预计成交就停，不保证一定换到。\n自动撤回并重挂闪光 '+monName(x.mon.id)+' → '+monName(x.want)+'？每次另付 '+x.paid.toLocaleString()+' ₽。'+cap+'。预计成交即停。中途停止可能已撤单或扣费。主动撤单不退费。保持前台，点击页面、按键或切后台会中断。'
+            const description=monName(x.mon.id)+(Number.isInteger(x.mon.level)?' Lv.'+x.mon.level:'')+(x.mon.rank?' · '+retryRanks[x.mon.rank]:'')
+            const question=swap?'智能换单 · 撤回闪光 '+monName(x.mon.id)+'（原手续费不退），改用重复闪光 '+monName(swap.mon.id)+' Lv.'+swap.mon.level+' → '+monName(x.want)+'，预计'+swap.demand+'。每次另付 '+x.paid.toLocaleString()+' ₽。'+cap+'，含首次换单。后续只重挂此个体，预计成交即停。撤单后若游戏限制交易或核对失败，原单不会恢复。请保持前台。是否继续？': '预计成交就停，不保证一定换到。\n自动撤回并重挂闪光 '+description+' → '+monName(x.want)+'？每次另付 '+x.paid.toLocaleString()+' ₽。'+cap+'。预计成交即停。中途停止可能已撤单或扣费。主动撤单不退费。保持前台，点击页面、按键或切后台会中断。'
             if(!window.confirm(question))return
             const job=active={max,swap,since:s.trainer.since,user:s.trainer.id,count:0,build:hub.gameBuild(),rounds:roundClient()}
             hub.retrySince=Date.now()
@@ -11542,7 +11566,7 @@ document.addEventListener('error',hub.fallback,true);
           <small data-audit></small>
           <details><summary>如何重挂 · 主动撤回不退费</summary>
           <small>无需求时可选智能换单，目标不变。同档重复闪光按高、中、低需求排序，保留至少一只。换单计入上限，倒计时结束不会自行启动。</small>
-          <small>先在游戏里从盒子挂一笔指定目标的闪光单，再点预计退回订单上的「自动重挂这单」。只处理选中的一笔。</small>
+          <small>先在游戏里从盒子挂一笔指定目标的闪光单，再点预计退回订单上的「自动重挂这单」。只处理选中的一笔。同种闪光按等级和阶级区分，撤回后核对原个体编号。</small>
           <small>主动撤回不退费。确认后请保持前台，点击页面、按键或切到后台都会中断。预计成交即停。点顶部「停止」可中断。</small>
           </details>
           <small data-retryinfo role="status"></small>
@@ -15199,7 +15223,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.2.5</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.2.6</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -15638,7 +15662,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.2.5';
+  const VERSION = '2.2.6';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
