@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.2.14
+// @version      2.2.15
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.2.14';
+hub.version='2.2.15';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -10531,6 +10531,7 @@ document.addEventListener('error',hub.fallback,true);
         <div id="hh-tools"><select id="hh-sort"><option value="best">可抓 → 未持有 → 稀有</option><option value="near">距离优先</option><option value="cost">少用树果</option><option value="chance">目标形态概率</option></select>
         <span id="hh-status" role="status">留空搜索所有宝可梦，输入名称可反查</span>
         <button class="pkc-subtab" id="hh-prev">上一页</button><button class="pkc-subtab" id="hh-next">下一页</button></div>
+        <div id="hh-watch" hidden style="color:var(--ok);padding:5px 0"><span id="hh-target"></span> <button type="button" id="hh-cancel" class="pkc-subtab">取消提醒</button></div>
         ${buildTableShell("hh","闪光猎人",["目标 / 形态概率","章节 / 天气样本","所需加成","投球判定","距离 / 重玩"])}`}
         let shinyUpdate=()=>{}
         const TABS = [
@@ -11934,7 +11935,7 @@ document.addEventListener('error',hub.fallback,true);
             (e) => {
                 if (!isOpen) return
                 const path = e.composedPath?.() || []
-                if (!path.includes(shell) && !(ballBtn && path.includes(ballBtn)) && !(mraidBtn && path.includes(mraidBtn))) {
+                if (!path.some(el=>el?.dataset?.replayNotice==="1") && !path.includes(shell) && !(ballBtn && path.includes(ballBtn)) && !(mraidBtn && path.includes(mraidBtn))) {
                     setOpen(false)
                 }
             },
@@ -11946,7 +11947,7 @@ document.addEventListener('error',hub.fallback,true);
             (e) => {
                 if (!isOpen || e.target?.dataset?.pkcInternal === "1") return
                 const path = e.composedPath?.() || []
-                if (!path.includes(shell) && !(ballBtn && path.includes(ballBtn)) && !(mraidBtn && path.includes(mraidBtn))) {
+                if (!path.some(el=>el?.dataset?.replayNotice==="1") && !path.includes(shell) && !(ballBtn && path.includes(ballBtn)) && !(mraidBtn && path.includes(mraidBtn))) {
                     setOpen(false)
                 }
             },
@@ -13252,6 +13253,53 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
         for(const id of ["controls","plans"])sf(id).addEventListener("keydown",e=>{if(e.key!=="Escape")e.stopPropagation()})
         const hh=k=>$("hh-"+k), hb=$("tbody-hh")
         let job=0, snapshot=null, view=[], pg=0, lastHuntStart=-1, lastHuntPending=false
+        // One explicit, session-only selection. Acknowledging it never operates the game.
+        let watched=null
+        const notice=document.createElement('div')
+        notice.hidden=true
+        notice.dataset.replayNotice="1"
+        notice.style.cssText="position:fixed;z-index:2147483647;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:360px;max-width:92vw;box-sizing:border-box;padding:14px 16px;border:1px solid #64e5bb;border-radius:14px;background:#112339;color:#edfaff;box-shadow:0 8px 30px #0007;font:14px/1.55 system-ui;pointer-events:auto;white-space:normal"
+        notice.innerHTML='<div role="alert"><strong style="font-size:17px;color:#83f6ce"></strong><div></div><small style="color:#c2d5eb"></small></div><button type="button" style="margin-top:9px;padding:6px 14px;border:0;border-radius:7px;background:#82e7ca;color:#102337;cursor:pointer">知道了</button>'
+        root.append(notice)
+        function clearWatch(){
+          watched=null;notice.hidden=true;hh('watch').hidden=true
+          for(const btn of hb.querySelectorAll('[data-watch]'))btn.textContent='只提醒这条'
+        }
+        notice.lastChild.onclick=hh('cancel').onclick=clearWatch
+        hub.replayWatch=s=>{
+          if(!watched)return
+          const {row,seed,start}=watched
+          if(!s?.trainer||seed!==s.trainer.since+":"+s.trainer.id)return clearWatch()
+          let cur
+          try{cur=realWild(s)}catch{return clearWatch()}
+          const left=row.idx-cur+1
+          if(cur<start||left<row.first||hub.dexBusy?.()||hub.busyRoute?.())return clearWatch()
+          const b=s.adv?.battle,waiting=b?.kind==="wild"&&Number.isInteger(b.wk)&&cur===b.wk+1
+          const msg=left>row.end?'再遇 '+(left-row.end)+' 次':waiting?'先结束野战':'现在可重玩'
+          const title=row.name+' · '+row.title+' · 路段 '+row.route
+          const line='已追踪 '+title+' · #'+row.idx+' · '+msg
+          if(hh('target').textContent!==line)hh('target').textContent=line
+          if(left>row.end||document.hidden||waiting&&notice.hidden)return
+          const head='✨ '+row.name+' · '+msg
+          const detail=row.region+' · '+row.title+' · 路段 '+row.route+' · '+hub.routeLabel(row.place)
+          const hint='剩 '+left+' 次'+(left===row.first?' · 最后一次机会':'')+' · '+row.berries+(hub.wildReference?.()?' · 参考预测':'')
+          const body=notice.firstChild
+          if(body.firstChild.textContent!==head)body.firstChild.textContent=head
+          if(body.children[1].textContent!==detail)body.children[1].textContent=detail
+          if(body.lastChild.textContent!==hint)body.lastChild.textContent=hint
+          if(notice.hidden)notice.hidden=false
+        }
+        hb.addEventListener('click',e=>{
+          const btn=e.target.closest('[data-watch]')
+          if(!btn||!snapshot)return
+          const row=btn.watchRow,off=watched?.row===row
+          clearWatch()
+          if(off)return
+          if(hub.dexBusy?.()||hub.busyRoute?.()){hh('status').textContent='自动任务运行中，请先停止再设置手动提醒';return}
+          watched={row,seed:snapshot.seed,start:lastHuntStart}
+          btn.textContent='取消提醒';hh('watch').hidden=false
+          hub.replayWatch(getLatestParsedSave())
+        })
         function huntStop(msg){
           job++;hh("stop").hidden=true;hh("run").disabled=false
           if(msg)hh("status").textContent=msg
@@ -13272,15 +13320,17 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           pg=Math.max(0,Math.min(pg,pages-1))
           hh("prev").disabled=!pg;hh("next").disabled=pg>=pages-1
           hh("status").textContent=live.length+" 条 · "+(pg+1)+"/"+pages+" 页 · #"+cur+" · "+new Date(snapshot.origin).toLocaleTimeString()+" 快照"+(snapshot.errors?" · "+snapshot.errors+" 路段未能计算":"")
-          hb.innerHTML=live.slice(pg*40,pg*40+40).map(x=>{
+          const visible=live.slice(pg*40,pg*40+40)
+          hb.innerHTML=visible.map((x,i)=>{
             const dist=x.idx-cur+1,d=new Date(x.at),stamp=x.hour?d.getDate()+"日 "+String(d.getHours()).padStart(2,"0")+"时":"搜索时"
             const when=replayCell(x,dist)
             return `<tr><th>${hub.icon(x.id)}<span class="mon-star">${esc(x.name)}</span> ${+(x.p*100).toFixed(2)}%<div class="cond-place">${TIER_DATA.meta[x.tier][2]} · ${x.own?"已持有":"未持有"} · #${x.id}</div></th>
             <td>${esc(x.region)} · ${esc(x.title)}<div class="cond-place">路段 ${x.route} · ${esc(hub.routeLabel(x.place))}<br>${stamp} · ${esc(WX_META[x.weather]?.zh||x.weather||"常态")}</div></td>
             <td>${esc(x.berries)}<div class="cond-place">1/${x.den}${x.lack?" · 缺 "+x.lack+" 种果":""}</div></td>
             <td><span class="pill ${x.cap?"ready":"need"}">${x.cap?"预计通过":"未通过或未知"}</span><div class="cond-place">${esc(x.tip)}</div></td>
-            <td>剩 ${dist} 次<div class="cond-place">#${x.idx}</div>${when}</td></tr>`
+            <td>剩 ${dist} 次<div class="cond-place">#${x.idx}</div>${when}${x.locked||dist<x.first?'':'<button type="button" class="pkc-subtab" data-watch="'+i+'">'+(watched?.row===x?'取消提醒':'只提醒这条')+'</button>'}</td></tr>`
           }).join("")||'<tr><td colspan="5">未找到匹配结果。可取消「仅预计可抓」、放宽稀有度或扩大范围。</td></tr>'
+          for(const btn of hb.querySelectorAll("[data-watch]"))btn.watchRow=visible[+btn.dataset.watch]
           if(sort)hb.closest(".table-wrapper").scrollTop=0
         }
         function huntRun(){
@@ -13289,7 +13339,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           const S=lastParsedSave
           if(S?.trainer?.since==null||S.trainer.id==null)return huntStop("等待读取训练家存档")
           const token=++job
-          snapshot=null;view=[];hb.innerHTML=""
+          clearWatch();snapshot=null;view=[];hb.innerHTML=""
           hh("run").disabled=true;hh("stop").hidden=false;hh("status").textContent="准备搜索…"
           let gen
           function tick(){
@@ -13310,7 +13360,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
         hh("prev").onclick=()=>{pg--;huntPaint()};hh("next").onclick=()=>{pg++;huntPaint()}
         hh("sort").onchange=()=>huntPaint(true)
         hh("form").onkeydown=e=>{if(e.key!=="Escape")e.stopPropagation();if(e.key==="Enter"&&e.target===hh("q")&&!e.isComposing)huntRun()}
-        hh("form").oninput=()=>{snapshot=null;view=[];hb.innerHTML="";huntStop("条件已修改，点击开始搜索")}
+        hh("form").oninput=()=>{clearWatch();snapshot=null;view=[];hb.innerHTML="";huntStop("条件已修改，点击开始搜索")}
         const dx=id=>$("dx-"+id),dxBody=$("tbody-dx")
         let dxJob=0,dxKey="",dxData=null,dxPage=0
         function dxPaint(){
@@ -14981,6 +15031,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           }
           function tick(){
             const s=getLatestParsedSave(),now=Date.now();
+            hub.replayWatch?.(s)
             if(s?.trainer&&s.adv){observe(s,now);hub.trackStars?.(s,now)}
             if(document.hidden||!document.querySelector("#screen-adventure.active"))return
             if(lastPaint===s&&now-lastUI<(prefs.eco?2500:hub.chasing?.()?1500:0)&&card.isConnected)return
@@ -15529,7 +15580,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.2.14</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.2.15</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -15968,7 +16019,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.2.14';
+  const VERSION = '2.2.15';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
