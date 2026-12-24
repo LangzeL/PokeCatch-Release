@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.2.8
+// @version      2.2.9
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.2.8';
+hub.version='2.2.9';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -13376,6 +13376,61 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             }
             launchChase(data)
           }
+          // LinkFx results are mounted on body, outside #modal-root. At finish()
+          // the game disables its skip control and waits for one pointerdown.
+          function resultOverlay(j,s,t){
+            const fx=document.querySelector('body > .rc-fx.lk-fx')
+            if(!fx)return false
+            j.progressAt=t
+            if(j.verify)j.verify=t
+            if(j.diag)j.diag.phase='pause'
+            const kind=fx.classList.contains('tx-fx')?'交易':fx.classList.contains('lk-evo')?'进化':fx.classList.contains('gx-fx')?'礼物':''
+            const tap=fx.querySelector(':scope > .rc-tap')
+            if(kind&&tap&&!j.confirmed.has(fx)&&
+               fx.querySelector(':scope > button.fx-skip[disabled][data-gone="1"]')&&
+               !fx.querySelector('button:not(.fx-skip),input,textarea,select,form,a,[role="button"]')&&
+               document.querySelectorAll('body > .rc-fx').length===1&&!document.querySelector('.modal')&&
+               fx.isConnected&&tap.getClientRects().length&&Number(getComputedStyle(tap).opacity)>0&&job===j&&read()===s){
+              j.confirmed.add(fx)
+              fx.dispatchEvent(new Event('pointerdown'))
+            }
+            if(job===j)render(j,kind?(j.confirmed.has(fx)?'已继续':'等待')+kind+'结算动画':'等待手动处理 · 其他互动动画')
+            return true
+          }
+          function noteReceived(j,m,t){
+            if(!m.orig||m.wk!=null||!(m.caughtAt>=j.since))return
+            j.received??=new Map()
+            for(const [uid,at] of j.received)if(t-at>180000)j.received.delete(uid)
+            j.received.set(m.uid,t)
+          }
+          function receipt(j,s,modal){
+            if(!modal.matches?.('#modal-root.open > .modal.dexcard-modal')||j.confirmed.has(modal)||
+               document.querySelectorAll('.modal').length!==1||modal.querySelector('input,textarea,select,form,.dc-nav,.dc-x'))return ''
+            const ok=modal.querySelector(':scope > .modal-actions.solo > button.btn.gold:only-child')
+            if(!ok||ok.disabled||!ok.getClientRects().length||ok.matches('.primary,.danger'))return ''
+            const body=modal.querySelector(':scope > .modal-body')
+            if(!body)return ''
+            let kind=''
+            if(modal.matches('.ot-dlg.gift-dlg')&&body.querySelector('.gift-hero')&&body.querySelector('.dc-facts.ot-facts')&&!body.querySelector('button')){
+              kind='礼物'
+            }else if(!modal.matches('.ot-dlg')&&!body.querySelector('button')){
+              const head=body.querySelector(':scope > .dexcard.v2 > .dc-head')
+              const id=head?.querySelector('.dc-sum > span > b')?.textContent.trim().match(/^(\d{1,4})(?:-.*)?$/)
+              const shiny=!!head?.querySelector('h2 .shiny-mk')
+              // A received mon has a new UID, original trainer and no wild frame.
+              if(id&&+id[1]&&s.mons.some(m=>m.uid&&j.received?.has(m.uid)&&Date.now()-j.received.get(m.uid)<=180000&&m.orig&&m.wk==null&&
+                 m.caughtAt>=j.since&&base(m.id)===+id[1]&&!!m.shiny===shiny))kind='交易'
+            }
+            if(!kind||job!==j||!ok.isConnected||read()!==s)return ''
+            j.confirmed.add(modal);ok.click()
+            return '已确认'+kind+'结果'
+          }
+          function waitingForChoice(j,modal,t){
+            if(j.blocker!==modal){j.blocker=modal;j.blockedAt=t}
+            const title=modal.querySelector('h2')?.textContent?.trim().slice(0,32)
+            const kind=modal.matches?.('.ot-dlg')?'交易需手动确认':'等待手动处理'
+            return kind+' · '+(title||'其他弹窗')+' · 已等 '+Math.floor((t-j.blockedAt)/1000)+' 秒'
+          }
           function chaseNotice(j,s,modal,t){
             if(!modal.matches('#modal-root.open > .modal.dexcard-modal')||document.querySelectorAll('.modal').length!==1||
                modal.querySelector('input,textarea,select,form')||j.confirmed.has(modal))return ''
@@ -13473,7 +13528,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           hub.chase=()=>launchChase()
           function confirmChaseCard(j,s,modal){
             // The capture animation can finish before the post-battle save is flushed.
-            if(!modal.matches('#modal-root.open > .modal.dexcard-modal')||document.querySelectorAll('.modal').length!==1||j.confirmed.has(modal))return false
+            if(!modal.matches('#modal-root.open > .modal.dexcard-modal')||modal.matches('.ot-dlg')||document.querySelectorAll('.modal').length!==1||j.confirmed.has(modal))return false
             const head=modal.querySelector(':scope > .modal-body > .dexcard.v2 > .dc-head')
             const actions=modal.querySelector(':scope > .modal-actions.solo')
             const button=actions?.querySelector(':scope > button.btn.gold:only-child')
@@ -13554,9 +13609,10 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             j.registered=new Set(Object.keys(s.dex||{}).filter(id=>s.dex[id]?.shiny).map(base))
             for(const m of s.mons||[]){
               if(!m.uid||j.seen.has(m.uid))continue
+              if(j.hybrid)noteReceived(j,m,t)
               j.seen.add(m.uid)
               if(m.shiny&&Number.isInteger(m.wk)&&m.wk>=j.startN&&m.wk<s.wildN){j.stars++;j.scanKey=null}
-              if(!m.shiny&&m.caughtAt>=j.since&&s.wildN>j.startN)j.fresh.set(m.uid,s.wildN)
+              if(!m.orig&&!m.shiny&&m.caughtAt>=j.since&&s.wildN>j.startN)j.fresh.set(m.uid,s.wildN)
             }
             const dt=t-j.sampleAt,dn=s.wildN-j.sampleN
             if(dn>0){
@@ -13573,12 +13629,15 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(!a.capture?.on||!['new','missing'].includes(a.capture.target))return finish('请先将自动捕获设为仅抓新怪，再继续')
             if(j.hybrid&&!a.capture.shiny)return finish('闪帧优先需要开启游戏的异色优先')
             chainObserve(j,s,t)
+            if(j.hybrid&&resultOverlay(j,s,t))return
             const modal=document.querySelector('.modal')
             if(modal){
               j.progressAt=t
               if(j.verify)j.verify=t
+              const note=j.hybrid&&receipt(j,s,modal)
+              if(note){if(job===j)render(j,note);return}
               const ok=typeof modal.matches==='function'&&confirmChaseCard(j,s,modal)
-              return render(j,ok?'已确认捕获，等待结算':'请先关闭游戏弹窗')
+              return render(j,ok?'已确认捕获，等待结算':j.hybrid&&modal.querySelector?waitingForChoice(j,modal,t):'请先关闭游戏弹窗')
             }
             if(j.intercept&&s.wildN>j.x.idx){
               if((b&&!ordinaryTrainer(a))||a.pending||a.paused)return render(j,'闪帧已到，等待战斗结算')
@@ -13630,9 +13689,10 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               j.registered=new Set(dexKeys.filter(id=>s.dex[id]?.shiny).map(base))
               for(const m of s.mons){
                 if(!m.uid||j.seen.has(m.uid))continue
+                noteReceived(j,m,t)
                 if(!m.shiny){
                   j.seen.add(m.uid)
-                  if(s.wildN>j.startN&&m.caughtAt>=j.since)(j.fresh??=new Map()).set(m.uid,s.wildN)
+                  if(!m.orig&&s.wildN>j.startN&&m.caughtAt>=j.since)(j.fresh??=new Map()).set(m.uid,s.wildN)
                   continue
                 }
                 j.seen.add(m.uid)
@@ -13641,6 +13701,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             }
             const b=a.battle,shiny=b?.kind==='wild'&&b.enemies?.find(m=>m.shiny&&!m.nocatch&&Number.isInteger(m.wk))
             if(shiny&&j.lastHit!==shiny.wk){j.lastHit=shiny.wk;j.met++}
+            if(resultOverlay(j,s,t))return
             const modal=document.querySelector('.modal')
             j.diag.phase=modal||a.paused||a.pending?'pause':
               document.querySelector('#enemy-slot .enemy.in-ball')?'ball':
@@ -13648,10 +13709,10 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(modal){
               j.progressAt=t;j.tries=0
               if(j.verify)j.verify=t
-              const notice=chaseNotice(j,s,modal,t)
-              if(notice)return render(j,notice)
+              const notice=receipt(j,s,modal)||chaseNotice(j,s,modal,t)
+              if(notice){if(job===j)render(j,notice);return}
               const ok=confirmChaseCard(j,s,modal)
-              if(job===j)render(j,ok?'已确认捕获，等待结算':'等待手动处理 · '+(modal.querySelector('h2')?.textContent?.trim().slice(0,32)||'其他弹窗'))
+              if(job===j)render(j,ok?'已确认捕获，等待结算':waitingForChoice(j,modal,t))
               return
             }
             if(j.resuming){
@@ -15268,7 +15329,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.2.8</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.2.9</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -15707,7 +15768,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.2.8';
+  const VERSION = '2.2.9';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
