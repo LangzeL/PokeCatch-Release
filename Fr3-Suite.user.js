@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.2.11
+// @version      2.2.12
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.2.11';
+hub.version='2.2.12';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -7007,9 +7007,10 @@ document.addEventListener('error',hub.fallback,true);
     function eggInput(s,build){
       const p=s?.pension
       if(!p||s.trainer?.id==null||s.trainer?.since==null)return {error:'等待培育屋存档'}
-      if(!clientProfile(build).eggs)return {error:build?'尚未核对游戏包 '+build+'，已暂停预测':'未识别游戏包，已暂停预测'}
+      if(build&&!/^app\.[\w-]+\.js$/i.test(build))return {error:'无法识别游戏包'}
+      const reference=!clientProfile(build).eggs
       if(!labSaveV2(s)||!Array.isArray(p.eggs)||!Array.isArray(p.mons))return {error:'无法确认存档格式，已暂停预测'}
-      if(p.eggs?.some(e=>Number.isInteger(e.so)))return {error:'发现服务器判定记录，仅显示已知结果'}
+      if(remoteEggClients.has(build)||p.eggs.some(e=>Number.isInteger(e?.so)))return {error:'发现服务器判定记录，仅显示已知结果'}
       const start=p.laid??((+s.stats?.hatched||0)+(p.eggs?.length||0))
       if(!Number.isSafeInteger(start)||start<0)return {error:'无法核对产蛋序号'}
       const pool=eggPool(s),bx=Math.max(0,+p.bx||0),seed=eggSeed(s)
@@ -7018,7 +7019,7 @@ document.addEventListener('error',hub.fallback,true);
       else if(!pool.length)pause='没有可产蛋亲代'
       else if(p.wait?.length)pause='有排队中的赠蛋，入槽后重新计算'
       else if((p.eggs?.length||0)>=Math.min(4,p.open?.eggs||1))pause='蛋槽已满，先孵化'
-      return {pool,bx,seed,start,pause}
+      return {pool,bx,seed,start,pause,reference}
     }
     function scanEggs(input,limit,target){
       const {pool,bx,seed,start}=input
@@ -10008,7 +10009,10 @@ document.addEventListener('error',hub.fallback,true);
     registerClient('app.6a18c941ea.js','v0.6.311','retry rounds swap')
     registerClient('app.9c5cbb99cb.js','v0.6.312','wild retry rounds swap eggs daily')
     registerClient('app.ed54d3cde5.js','v0.6.313','wild retry rounds swap eggs daily reduced')
-    const clientProfile=name=>clientProfiles.get(name)||{}
+    // Independent of other feature flags. Keep full checks enabled for new builds.
+    const remoteEggClients=new Set()
+    const eggClients=new Set(['app.a96e004254.js'])
+    const clientProfile=name=>clientProfiles.get(name)||(eggClients.has(name)?{eggs:true,label:'已核对培育屋规则'}:{})
     const clientNow=()=>{
       if(typeof hub!=='undefined'&&hub.gameBuild)return clientProfile(hub.gameBuild())
       for(const [name,p] of clientProfiles)if(document.querySelector('script[src*="'+name+'"]'))return p
@@ -10016,6 +10020,34 @@ document.addEventListener('error',hub.fallback,true);
     }
     // Compare the active game's actual code once per load. Changelog and unrelated
     // mini-games can change. Changed or missing sections never inherit permissions.
+    // Independent daycare check. Normalize only minifier-local names, preserving
+    // literals, property accesses, object keys and the relationships between variables.
+    function daycareRules(src){
+      const between=(token,begin,end)=>{
+        const at=src.indexOf(token)
+        if(at<0)return ''
+        const a=src.lastIndexOf(begin,at),b=src.indexOf(end,at)
+        if(a<0||b<at||b-a>6000)return ''
+        return src.slice(a,b+end.length)
+      }
+      const pieces=[
+        between('SPIKY_PICHU:{','PENSION:{',',EGG_ART:'),
+        between('SHINY_PARENT_RATE:','HATCH_MIN:',',SHINY_CANDY_MULT:'),
+        between('.QUEST_EGG?.includes(', 'const ','.CANDY_MIN*6e4'),
+        between('.SHINY_RATE,','const ','.SHINY_BERRY_MULT:1)'),
+        between('.SPIKY_PICHU;','function ','.HATCH_MIN*6e4}}'),
+        between('.bx||0;function ','const ','(),!0)}const '),
+        between('?.eggServer;async function ', 'const ', '.sig.slice(0,32))')
+      ]
+      if(pieces.some(p=>!p)||!src.includes('SOLO:!0,')||
+         !/get eggServer\(\)\{if\([\w$]+\(\)\.SOLO\|\|[\w$]+\|\|[\w$]+\)return!1;/.test(src))return ''
+      const names=new Map()
+      return pieces.join('\n').replace(/"[^"\n]*"|[a-zA-Z_$][\w$]*/g,(id,i,s)=>{
+        if(id[0]==='"'||(s[i-1]==='.'&&s[i-2]!=='.')||/\d/.test(s[i-1])||s[i+id.length]===':'&&('{,'.includes(s[i-1]))||/^(function|const|let|return|for|if|delete|in|typeof|Math|Number|Array|String|true|false|null)$/.test(id))return id
+        if(!names.has(id))names.set(id,'@'+names.size)
+        return names.get(id)
+      })
+    }
     async function inspectClient(name,src){
       if(clientProfiles.has(name)||!/^app\.[a-f0-9]{10}\.js$/.test(name))return
       const digest=async text=>{
@@ -10023,6 +10055,14 @@ document.addEventListener('error',hub.fallback,true);
         return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')
       }
       if('app.'+(await digest(src)).slice(0,10)+'.js'!==name)return
+      if(/\bSOLO:(?:!1|false),/.test(src)&&src.includes('get eggServer()')){
+        remoteEggClients.add(name)
+        if(typeof hub!=='undefined')hub.refreshCompatibility?.()
+      }
+      if(!eggClients.has(name)&&await digest(daycareRules(src))==='23c07322b6822e6eee15717b355ac81767e73eb9921d9d827c2f26e43f4b35f8'){
+        eggClients.add(name)
+        if(typeof hub!=='undefined')hub.refreshCompatibility?.()
+      }
       const section=async(start,end,hash)=>{
         const a=start?src.indexOf(start):0,b=end?src.indexOf(end,a+1):src.length
         return a>=0&&b>a&&await digest(src.slice(a,b))===hash
@@ -10783,7 +10823,7 @@ document.addEventListener('error',hub.fallback,true);
           hub.eggSide=s=>{
             const a=predict(s),r=a.result?.next
             if(a.error)return ['暂停',a.error]
-            return [r?dist(r.n):a.pause||'暂无命中', [r?monName(r.child)+' · 亲代位 '+r.slot:'扫描 '+range.value+' 颗',a.pause||'当前顺序，含已喂树果'].join(' · ')]
+            return [(a.reference?'参考 · ':'')+(r?dist(r.n):a.pause||'暂无命中'), [r?monName(r.child)+' · 亲代位 '+r.slot:'扫描 '+range.value+' 颗',a.pause||'当前顺序，含已喂树果'].join(' · ')]
           }
           const feed=$('egg-feed'),boost=$('egg-boost'),feedback=$('egg-message')
           let shown='',feeding=false
@@ -10800,7 +10840,7 @@ document.addEventListener('error',hub.fallback,true);
             const next=a.result?.boosts[0]
             const hint=a.error?'预测暂停，暂不可喂果。':a.bx>=4?'已排满，下一颗产出后可继续喂。':!v?'等待有效产蛋配置。':
               '再喂 1 颗覆盖第 '+v.n+' 颗 · '+monName(v.child)+' · '+(v.boost?'✨ 普通 → 闪光':v.shiny?'原本就会闪，无需喂果':'喂后仍为普通')
-            html($('egg-preview'),mut(hint)+(next?mut('最近可变闪 · 第 '+next.n+' 颗 '+monName(next.child)+'，'+(next.n===1?'现在喂 1 颗。':'第 '+(next.n-1)+' 颗产出后喂 1 颗。')):''))
+            html($('egg-preview'),(a.reference?mut('待核对 · 以下按上一版规则估算，喂果会实际消耗道具。'):'')+mut(hint)+(next?mut('最近可变闪 · 第 '+next.n+' 颗 '+monName(next.child)+'，'+(next.n===1?'现在喂 1 颗。':'第 '+(next.n-1)+' 颗产出后喂 1 颗。')):''))
           }
           feed.onclick=async()=>{
             if(feeding||feed.disabled)return
@@ -10845,10 +10885,10 @@ document.addEventListener('error',hub.fallback,true);
             if(parent.value!==String(selected))parent.value=String(selected)
             parent.disabled=!r
             let live=a.error?lead(a.error):lead((a.pause?a.pause+' · ':'')+'当前配置 '+(r?.next?dist(r.next.n)+' 闪光 '+monName(r.next.child):r?'范围内未见闪光':'暂停排程'))
-            if(!a.error)live+=mut('本地判定 · 下个序号 '+a.start+' · 每颗靛莓果使一颗新蛋的闪光率翻倍，已在孵化的蛋不受影响。赠蛋会占号，条件变化后重算。')
+            if(!a.error)live+=mut((a.reference?'参考预测 · 下个序号 ':'本地判定 · 下个序号 ')+a.start+' · 每颗靛莓果使一颗新蛋的闪光率翻倍，已在孵化的蛋不受影响。赠蛋会占号，条件变化后重算。')
             live+='<h3>孵化槽</h3>'+(p?.eggs?.map(e=>{
               const v=eggStatus(s,e,!a.error)
-              return row((v===true?'✨ ':v===null?(a.error?'待确认 · ':'缺少产蛋序号 · '):'普通 · ')+monName(e.id), (e.place?'赠蛋':e.pa?.id?'亲代 '+monName(e.pa.id):'培育屋')+' · '+(e.hatchAt?mins(e.hatchAt-Date.now()):'时间未知'))
+              return row((a.reference&&v!==null&&!('shiny' in e)?'预计 · ':'')+(v===true?'✨ ':v===null?(a.error?'待确认 · ':'缺少产蛋序号 · '):'普通 · ')+monName(e.id), (e.place?'赠蛋':e.pa?.id?'亲代 '+monName(e.pa.id):'培育屋')+' · '+(e.hatchAt?mins(e.hatchAt-Date.now()):'时间未知'))
             }).join('')||mut('暂时没有蛋'))
             if(r)live+='<h3>不同条件下的最近闪光</h3><div class="grid">'+['普通 · 1/512','普通＋果 · 1/256','闪光亲代 · 1/16','闪光亲代＋果 · 1/8'].map((t,i)=>tile(t,dist(r.best[i]))).join('')+'</div>'+mut('每一档假定该条件持续有效；当前配置只计算实际排队的树果。')
             html($('egg-live'),live)
@@ -10856,9 +10896,9 @@ document.addEventListener('error',hub.fallback,true);
             let suggestion=plan?lead(dist(plan.n)+' · '+monName(plan.child)+' · '+(plan.slot===selected+1?'保持当前位置':'将目标放在有效亲代第 '+plan.slot+' 位'))+
               mut(plan.add?plan.n===1?'下一颗产出前喂 1 颗靛莓果。':'前 '+(plan.n-1)+' 颗产出后、目标蛋生成前喂 1 颗靛莓果。':plan.fed?'已排队的树果会覆盖此蛋。':'这颗无需额外喂果。')+
               mut('仅建议，不会自动换位或消耗道具。位置排除百变怪和不可产蛋者，亲代总数须保持不变。形态可能在孵化时改变。'):mut(r?'该亲代在扫描范围内没有可用机会。':'等待有效亲代和序号。')
-            html($('egg-plan'),suggestion)
+            html($('egg-plan'),(a.reference?mut('参考预测 · 亲代和树果效果待核对。'):'')+suggestion)
             const list=r?(boost.checked?r.boosts:filter.checked?r.shinies:[...r.preview,...r.hits.filter(v=>v.n>4)]):[]
-            html($('egg-rows'),mut(boost.checked?(list.length?'当前亲代顺序下，额外喂果才会闪的前 100 次机会。':'范围内没有仅靠喂果变闪的蛋。'):'默认显示前 4 颗和前 100 个潜在机会。')+list.map(v=>row('+'+v.n+' · 位 '+v.slot+' '+monName(v.id)+' → '+monName(v.child),v.shiny?(v.fed?'✨ 已喂果 · 会闪':'✨ 当前会闪'):v.boost?'🍇 喂果变闪':(['普通即可','普通须喂果','须闪光亲代','须闪光亲代＋果'][v.tier]||'普通蛋'))).join(''))
+            html($('egg-rows'),(a.reference?mut('参考预测 · 新版规则待核对。'):'')+mut(boost.checked?(list.length?'当前亲代顺序下，额外喂果才会闪的前 100 次机会。':'范围内没有仅靠喂果变闪的蛋。'):'默认显示前 4 颗和前 100 个潜在机会。')+list.map(v=>row('+'+v.n+' · 位 '+v.slot+' '+monName(v.id)+' → '+monName(v.child),v.shiny?(v.fed?'✨ 已喂果 · 会闪':'✨ 当前会闪'):v.boost?'🍇 喂果变闪':(['普通即可','普通须喂果','须闪光亲代','须闪光亲代＋果'][v.tier]||'普通蛋'))).join(''))
           }
           eggs.onchange=e=>{if(e.target===boost&&boost.checked)filter.checked=false;if(e.target===filter&&filter.checked)boost.checked=false;selected=+parent.value||0;preferredUid=null;hub.paintLab()}
           const berries={xp:['经验','pinap-berry'],money:['金钱','lansat-berry'],capture:['捕获','golden-razz-berry','razz-berry'],shiny:['闪光','starf-berry'],dex:['补图','enigma-berry'],roam:['游走','rowap-berry'],horde:['群战','pomeg-berry']}
@@ -15475,7 +15515,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.2.11</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.2.12</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -15914,7 +15954,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.2.11';
+  const VERSION = '2.2.12';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
