@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.2.9
+// @version      2.2.10
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.2.9';
+hub.version='2.2.10';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -10419,7 +10419,7 @@ document.addEventListener('error',hub.fallback,true);
           <small style="display:block">只走草在野战结束时核对进度，优先刷开局草丛，仅追首段路闪。关闭可走更远路线。同帧仅选所有形态预计通过的路线，落空也继续。开启自动捕获和异色优先，保持游戏运行。游戏更新自动重载续追，重复可能转糖。</small>
           <details><summary style="cursor:pointer;color:#91e4d1">效率诊断 · 分段耗时</summary>
           <div data-chase-times style="font-variant-numeric:tabular-nums">启动追闪后统计，停止后保留本次结果。</div>
-          <div style="opacity:.8">按页面和存档采样估算，投球含动画。快检仅在只走草时触发，沿用当前倍速。插件耗时已包含在各阶段中。</div></details></div>`}
+          <div style="opacity:.8">按页面和存档采样估算，投球含动画。连续 30 秒未过帧会尝试同步，仍无进展时重新定位。暂停、投球或需选择时等待。插件耗时已包含在各阶段中。</div></details></div>`}
         function shinyShell(){
             return `<div class="fr3-check"></div><div id="sf-progress"></div>${chaseShell()}
             <div class="pkc-subtabs" id="sf-menu">
@@ -13384,7 +13384,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             j.progressAt=t
             if(j.verify)j.verify=t
             if(j.diag)j.diag.phase='pause'
-            const kind=fx.classList.contains('tx-fx')?'交易':fx.classList.contains('lk-evo')?'进化':fx.classList.contains('gx-fx')?'礼物':''
+            const kind=fx.classList.contains('tx-fx')?'交易':fx.classList.contains('lk-evo')?'进化':fx.classList.contains('gx-fx')?'礼物':fx.classList.contains('lk-hatch')?'孵蛋':''
             const tap=fx.querySelector(':scope > .rc-tap')
             if(kind&&tap&&!j.confirmed.has(fx)&&
                fx.querySelector(':scope > button.fx-skip[disabled][data-gone="1"]')&&
@@ -13398,7 +13398,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             return true
           }
           function noteReceived(j,m,t){
-            if(!m.orig||m.wk!=null||!(m.caughtAt>=j.since))return
+            if(!(m.orig||m.egg)||m.wk!=null||!(m.caughtAt>=j.since))return
             j.received??=new Map()
             for(const [uid,at] of j.received)if(t-at>180000)j.received.delete(uid)
             j.received.set(m.uid,t)
@@ -13411,15 +13411,18 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const body=modal.querySelector(':scope > .modal-body')
             if(!body)return ''
             let kind=''
-            if(modal.matches('.ot-dlg.gift-dlg')&&body.querySelector('.gift-hero')&&body.querySelector('.dc-facts.ot-facts')&&!body.querySelector('button')){
+            if(modal.matches('.gf-modal')&&body.querySelector('.gf-hero canvas.gf-sky')&&!body.querySelector('button')){
+              kind='超级石'
+            }else if(modal.matches('.ot-dlg.gift-dlg')&&body.querySelector('.gift-hero')&&body.querySelector('.dc-facts.ot-facts')&&!body.querySelector('button')){
               kind='礼物'
             }else if(!modal.matches('.ot-dlg')&&!body.querySelector('button')){
               const head=body.querySelector(':scope > .dexcard.v2 > .dc-head')
               const id=head?.querySelector('.dc-sum > span > b')?.textContent.trim().match(/^(\d{1,4})(?:-.*)?$/)
               const shiny=!!head?.querySelector('h2 .shiny-mk')
               // A received mon has a new UID, original trainer and no wild frame.
-              if(id&&+id[1]&&s.mons.some(m=>m.uid&&j.received?.has(m.uid)&&Date.now()-j.received.get(m.uid)<=180000&&m.orig&&m.wk==null&&
-                 m.caughtAt>=j.since&&base(m.id)===+id[1]&&!!m.shiny===shiny))kind='交易'
+              const received=id&&+id[1]&&s.mons.find(m=>m.uid&&j.received?.has(m.uid)&&Date.now()-j.received.get(m.uid)<=180000&&(m.orig||m.egg)&&m.wk==null&&
+                 m.caughtAt>=j.since&&base(m.id)===+id[1]&&!!m.shiny===shiny)
+              if(received)kind=received.egg?'孵蛋':'交易'
             }
             if(!kind||job!==j||!ok.isConnected||read()!==s)return ''
             j.confirmed.add(modal);ok.click()
@@ -13437,7 +13440,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const body=modal.querySelector(':scope > .modal-body')
             const solo=modal.querySelector(':scope > .modal-actions.solo > button.btn:only-child')
             if(!body||!solo||solo.disabled||!solo.getClientRects().length||job!==j||read()!==s)return ''
-            if(modal.classList.contains('up-modal')&&solo.classList.contains('primary')&&body.querySelector(':scope > .sup-banner')&&
+            if(j.chase&&modal.classList.contains('up-modal')&&solo.classList.contains('primary')&&body.querySelector(':scope > .sup-banner')&&
                body.querySelector(':scope > p.cl-note')&&!body.querySelector('button')){
               if(t-j.updateAt<300000)return '短时间内重复更新，等待手动处理'
               if(!rememberChase(j))return '无法保存追闪进度，等待手动更新'
@@ -13446,11 +13449,11 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               solo.click()
               return '游戏更新中，重载后自动核对并恢复追闪'
             }
-            if(modal.classList.contains('oc-modal')&&solo.classList.contains('gold')&&body.querySelector(':scope > .dc-facts.oc-facts')){
+            if(modal.classList.contains('oc-modal')&&solo.classList.contains('gold')&&(body.querySelector(':scope > .dc-facts.oc-facts')||body.querySelector('.oc-grid .evo-from')||modal.classList.contains('mkc-modal')&&body.querySelector('canvas.mkc-paper'))){
               const close=body.querySelector(':scope > .dc-head .dc-sum > button.dc-x')
               if(close&&!close.disabled&&close.getClientRects().length){
                 j.confirmed.add(modal);close.click()
-                return '已关闭离线统计，重新定位'
+                return '已关闭结算统计，重新定位'
               }
             }
             return ''
@@ -13471,7 +13474,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               if(t-(j.edgeAt||0)<850)return
               try{
                 const s=read(),a=s?.adv
-                if(chaseGuard(s)||profile(s)!==j.profile||a.pending||a.paused||j.verify||
+                if(chaseGuard(s)||profile(s)!==j.profile||a.pending||a.paused||j.verify||document.querySelector('body > .rc-fx')||
                    a.battle&&a.battle.kind!=='wild'||a.battle?.enemies?.some(m=>m.shiny))return
                 // One save can span multiple encounters. Synchronize at a route
                 // boundary or close to a candidate, not on every UI repaint.
@@ -13612,7 +13615,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               if(j.hybrid)noteReceived(j,m,t)
               j.seen.add(m.uid)
               if(m.shiny&&Number.isInteger(m.wk)&&m.wk>=j.startN&&m.wk<s.wildN){j.stars++;j.scanKey=null}
-              if(!m.orig&&!m.shiny&&m.caughtAt>=j.since&&s.wildN>j.startN)j.fresh.set(m.uid,s.wildN)
+              if(!m.orig&&!m.egg&&!m.shiny&&m.caughtAt>=j.since&&s.wildN>j.startN)j.fresh.set(m.uid,s.wildN)
             }
             const dt=t-j.sampleAt,dn=s.wildN-j.sampleN
             if(dn>0){
@@ -13634,11 +13637,12 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(modal){
               j.progressAt=t
               if(j.verify)j.verify=t
-              const note=j.hybrid&&receipt(j,s,modal)
+              const note=j.hybrid&&modal.matches&&(receipt(j,s,modal)||chaseNotice(j,s,modal,t))
               if(note){if(job===j)render(j,note);return}
               const ok=typeof modal.matches==='function'&&confirmChaseCard(j,s,modal)
               return render(j,ok?'已确认捕获，等待结算':j.hybrid&&modal.querySelector?waitingForChoice(j,modal,t):'请先关闭游戏弹窗')
             }
+            if(j.hybrid&&(checkFrames(j,s,t)||mapCooling(j,s,t)))return
             if(j.intercept&&s.wildN>j.x.idx){
               if((b&&!ordinaryTrainer(a))||a.pending||a.paused)return render(j,'闪帧已到，等待战斗结算')
               j.intercept=false;j.estimate='';j.scanKey=null;j.entered=false;j.tries=0
@@ -13671,10 +13675,81 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               return render(j,'已对准闪帧，等待游戏捕捉')
             }
             if(j.verify){
-              if(t-j.verify>8500)return finish('闪帧切图未确认，已停止')
+              if(t-j.verify>8500)return mapDelay(j,t,'闪帧切图未确认')
               return render(j,'正在切换闪光路段')
             }
             return a.chapter===next.ch?'over':'other'
+          }
+          // Only wildN resets the stall clock. Repaints, saves and route changes
+          // can keep happening while the adventure itself is stuck.
+          function observeFrame(j,s,t){
+            if(j.frameN!==s.wildN){
+              if(j.frameN!=null&&j.attempts)j.resumed=(j.resumed||0)+1
+              j.frameN=s.wildN;j.frameAt=t;j.attempts=0;j.retryAt=t+30000
+              j.mapWaitUntil=0;j.recheck=false;j.syncedAt=0
+            }
+          }
+          function checkFrames(j,s,t){
+            const a=s.adv,b=a.battle
+            if(t<j.retryAt||document.hidden||a.paused||a.pending||j.resuming||
+               document.querySelector('.modal')||document.querySelector('body > .rc-fx')||
+               document.querySelector('#enemy-slot .enemy.in-ball'))return false
+            if(job!==j||read()!==s)return true
+            const onMap=document.querySelector('#screen-map.active')
+            const active=document.querySelector('#screen-adventure.active')
+            if(!active&&!(onMap&&j.opened))return false
+            const speed=document.querySelector('#speed-btns button.on[data-speed]:not([disabled])')
+            const safeSpeed=active&&speed&&+speed.dataset.speed===a.speed&&a.speed>0&&speed.getClientRects().length
+            const back=document.querySelector('#tabs [data-screen="adventure"]')
+            const enemy=document.querySelector('#enemy-slot .enemy')
+            const protect=b?.enemies?.some(m=>m.shiny)||b&&b.kind!=='wild'&&!ordinaryTrainer(a)
+            if(protect&&enemy)return false
+            j.retryAt=t+(j.attempts>=2?120000:30000)
+            j.scanKey=null;j.progressAt=t
+            let action
+            if(j.opened&&onMap&&back){
+              j.opened=false;action='返回冒险';back.click()
+            }else if(safeSpeed){
+              action='同步当前倍速与进度'
+              speed.click()
+              if(job!==j)return true
+              j.syncedAt=t
+              // Let the next poll validate any new save before deciding a route.
+              if(!b&&!enemy&&j.attempts>=1&&!j.verify&&j.chase&&j.grass&&document.querySelector('#enemy-slot'))
+                j.recheck=true
+            }else if(active&&back&&!b&&!enemy){
+              action='重新载入冒险界面';back.click()
+            }else return false
+            if(job!==j)return true
+            j.attempts++;j.recoveries=(j.recoveries||0)+1
+            render(j,action)
+            return true
+          }
+          function mapDelay(j,t,reason){
+            if(!(j.chase||j.hybrid))return finish(reason)
+            j.mapWaitUntil=t+30000;j.mapReason=reason;j.tries=0;j.scanKey=null
+            render(j,reason+' · 30 秒后重新核对')
+          }
+          function mapCooling(j,s,t){
+            if(!j.mapWaitUntil)return false
+            const a=s.adv
+            if(j.verify&&a.chapter===j.x.ch&&(j.from!==a.chapter||a.node<j.oldNode||a.runs>j.oldRuns)){
+              j.mapWaitUntil=0
+              return false
+            }
+            if(t<j.mapWaitUntil){
+              render(j,j.mapReason+' · '+Math.ceil((j.mapWaitUntil-t)/1000)+' 秒后核对')
+              return true
+            }
+            j.mapWaitUntil=0;j.tries=0;j.scanKey=null
+            if(j.verify&&j.syncedAt>j.verify&&!a.battle&&!a.paused&&!a.pending&&!document.hidden&&document.querySelector('#enemy-slot')&&
+               document.querySelector('#screen-adventure.active')&&!document.querySelector('#enemy-slot .enemy')&&
+               !document.querySelector('body > .rc-fx')&&job===j&&read()===s){
+              j.verify=0
+              render(j,'已同步，重新核对目标路段')
+              return true
+            }
+            return false
           }
           function chaseStep(j,s,t){
             const a=s.adv,why=chaseGuard(s)
@@ -13692,7 +13767,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
                 noteReceived(j,m,t)
                 if(!m.shiny){
                   j.seen.add(m.uid)
-                  if(!m.orig&&s.wildN>j.startN&&m.caughtAt>=j.since)(j.fresh??=new Map()).set(m.uid,s.wildN)
+                  if(!m.orig&&!m.egg&&s.wildN>j.startN&&m.caughtAt>=j.since)(j.fresh??=new Map()).set(m.uid,s.wildN)
                   continue
                 }
                 j.seen.add(m.uid)
@@ -13722,6 +13797,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               }
               j.resuming=false
             }
+            if(checkFrames(j,s,t)||mapCooling(j,s,t))return
             const step=a.nodes?.[a.node]
             // Ordinary trainer battles have no wild frame. Never reset an active wild encounter.
             const leaveTrainer=j.grass&&b?.kind==='trainer'&&step?.type==='trainer'&&!b.boss&&!b.league&&!b.tower&&!step.gymTrainer
@@ -13736,15 +13812,12 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             }
             if(!a.nodes?.length||!Number.isInteger(a.node))return render(j,"等待加载")
             if(j.verify){
-              if(t-j.verify>8500)return finish("地图重玩未确认")
-              else return
+              if(t-j.verify>8500)return mapDelay(j,t,'地图重玩未确认')
+              return
             }
             const mark=[a.chapter,a.node,s.wildN,a.runs].join('/')
             if(j.mark!==mark){j.mark=mark;j.progressAt=t}
-            if(t-j.progressAt>180000){
-              j.scanKey=null
-              return render(j,'等待冒险继续，进度变化后自动重算')
-            }
+            if(t-j.progressAt>180000){j.progressAt=t;j.scanKey=null}
             const next=chaseTarget(j,s,t),left=next?next.idx-s.wildN+1:Infinity
             // Once on the target chapter, count remaining wild nodes from the live cursor.
             // The first/end bounds apply only to a fresh replay, not the ongoing run.
@@ -13774,6 +13847,12 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               }
               if(a.node===0&&!stay&&(!j.grass||!['trainer','gym','static'].includes(step?.type)))stay=true
             }
+            if(j.recheck){
+              j.recheck=false
+              if(stay&&safeWild&&!step.way&&!step.event&&!b&&!aim&&left>3&&t-j.syncedAt<2000&&
+                 document.querySelector('#screen-adventure.active')&&!document.querySelector('#enemy-slot .enemy')&&
+                 !document.querySelector('body > .rc-fx')&&!document.hidden)stay=false
+            }
             if(stay){
               j.tries=0
               if(j.opened){document.querySelector('#tabs [data-screen="adventure"]')?.click();j.opened=false}
@@ -13783,6 +13862,11 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           }
           function render(j,msg,write=false){
             const active=j===job
+            if(active&&j.frameAt!=null){
+              const idle=Math.floor((Date.now()-j.frameAt)/1000)
+              if(idle>=30)msg+=' · 未过帧 '+idle+' 秒'
+              if(j.recoveries)msg+=' · 恢复尝试 '+j.recoveries+' 次 · 已续跑 '+(j.resumed||0)+' 次'
+            }
             const explain=j.chase&&!active&&msg!=="已手动停止"
             const action=explain?"关闭":"停止"
             if(end.textContent!==action)end.textContent=action
@@ -14035,6 +14119,13 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
                 j.lastN=s.wildN;j.startN=s.wildN;j.intercept=false;j.scanKey=null;return queue(j,"野遇退回一格，重算目标")
               }
               j.lastN=s.wildN
+              if(j.chase||j.hybrid){
+                observeFrame(j,s,t)
+                if(document.querySelector('body > .rc-fx:not(.lk-fx)')&&!document.querySelector('.modal')){
+                  if(j.verify)j.verify=t
+                  return render(j,'等待游戏动画或手动选择')
+                }
+              }
               let pos=null
               if(j.chain){
                 if(j.hybrid&&!j.slot?.isConnected)watchGrass(j)
@@ -14080,7 +14171,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
                   }
                   j.timing=null;j.planKey="";j.verify=0;j.checkedOver=false;j.entered=true;if(j.from===x.ch)j.replays++;j.opened=false;j.tries=0;j.stamp=""
                   render(j,"已进入目标章节",true)
-                }else if(t-j.verify>6500)return finish("重玩未确认，请检查地图")
+                }else if(t-j.verify>6500)return mapDelay(j,t,"重玩未确认，请检查地图")
                 else return
               }
               if(j.entered&&pos==="other"&&a.chapter!==x.ch+1)return finish("已切换地图")
@@ -14091,7 +14182,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
                 a.nodes.slice(0,a.node).some(v=>v.type==='wild'&&v.name===x.place)&&
                 (ordinaryTrainer(a)||!a.battle&&step?.type==='trainer'&&!step.gymTrainer)
               if(a.paused||a.pending||a.battle&&!resetGrass){
-                if(j.chain&&a.battle&&!a.pending&&!a.paused&&!document.querySelector(".modal")){
+                if(j.chain&&a.battle&&!a.pending&&!a.paused&&!document.hidden&&!a.battle.enemies?.some(m=>m.shiny)&&!document.querySelector('#enemy-slot .enemy.in-ball,body > .rc-fx,.modal')&&(!j.hybrid||t-j.frameAt<30000)){
                   const key=[a.chapter,a.node,a.runs,s.wildN,a.battle.kind].join("/")
                   if(j.battleKey!==key){j.battleKey=key;j.syncAt=t+3600}
                   if(t>=j.syncAt){
@@ -14107,7 +14198,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               const mark=[a.chapter,a.node,s.wildN,a.runs].join("/")
               if(mark!==j.watch||t-(j.polled||0)>10000){j.watch=mark;j.progressAt=t}
               j.polled=t
-              if(t-j.progressAt>180000)return finish("地图进度停滞，已停止。请核对弹窗后再继续")
+              if(t-j.progressAt>180000&&!j.hybrid)return finish("地图进度停滞，已停止。请核对弹窗后再继续")
               if(j.chain&&(pos==="absent"||pos==="over"&&!resetGrass&&!j.checkedOver||j.hour!==Math.floor(t/3600000)||s.wildN>x.idx))
                 return queue(j,"重新核对本区缺图与投球结果")
               if(pos==="loading")return render(j,"等待地图加载")
@@ -14122,12 +14213,14 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               }
               if(j.chase)j.diag.phase='map'
               const fast=returning||j.grass
-              const ready=()=>job===j&&read()===s&&!document.querySelector('.modal')
+              const ready=()=>job===j&&read()===s&&!document.querySelector('.modal')&&
+                (!(j.chase||j.hybrid)||!document.querySelector('body > .rc-fx,#enemy-slot .enemy.in-ball'))
+              if((j.chase||j.hybrid)&&!ready())return
               if(!j.tries||j.mapChapter!==x.ch){
                 j.mapAt=t;j.mapChapter=x.ch;j.locate={};j.tries=0
               }
               const loc=j.locate
-              if(j.chase&&j.tries===14&&!loc.reopened&&document.querySelector("#screen-map.active")&&ready()){
+              if((j.chase||j.hybrid)&&j.tries===14&&!loc.reopened&&document.querySelector("#screen-map.active")&&ready()){
                 const back=document.querySelector('#tabs [data-screen="adventure"]')
                 if(back){
                   j.locate={reopened:true};j.opened=false
@@ -14135,7 +14228,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
                   return render(j,"正在重新定位地图 · "+hub.routeLabel(x.place))
                 }
               }
-              if(++j.tries>28)return finish(j.chase?"追闪已停止 · "+hub.routeLabel(x.place)+" · "+(loc.reason||"地图未打开")+"，请手动进入普通章节后重试":"找不到地图重玩按钮，请检查是否有弹窗")
+              if(++j.tries>28)return mapDelay(j,t,j.chase?hub.routeLabel(x.place)+" · "+(loc.reason||"地图未打开") :"找不到地图重玩按钮，请检查是否有弹窗")
               let map=document.querySelector("#screen-map.active")
               if(!map){
                 if(!j.opened||j.tries%8===0)document.querySelector('#tabs [data-screen="map"]')?.click()
@@ -14147,14 +14240,14 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               if(!row){
                 const rg=map.querySelector('.rg.open[data-rg="'+x.reg+'"]')
                 loc.reason="未找到章节"
-                if(rg&&!rg.classList.contains("active")&&(!j.chase||!loc.region)){loc.region=true;rg.click()}
+                if(rg&&!rg.classList.contains("active")&&(!(j.chase||j.hybrid)||!loc.region)){loc.region=true;rg.click()}
                 if(!fast||!ready()||!(row=map.querySelector('.mp-row[data-ch="'+x.ch+'"]')))return
               }
               const findButton=()=>map.querySelector('.mp-restart[data-restart="'+x.ch+'"]:not([disabled])')||
                 (pos==="other"&&map.querySelector('.mp-go[data-go="'+x.ch+'"]:not([disabled])'))
               let btn=findButton()
               if(!btn){
-                if(j.chase){
+                if(j.chase||j.hybrid){
                   loc.reason="未找到重玩按钮"
                   if(!row.classList?.contains("sel")&&!loc.row){
                     loc.row=true;row.click()
@@ -14174,7 +14267,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
                   if(!fast||!(btn=findButton()))return
                 }
               }
-              if(read()!==s||j!==job||(j.chase||j.chain)&&document.querySelector(".modal"))return
+              if(!ready())return
               if(returning)j.returnUntil=0
               j.mapWait=Math.min(5000,Math.max(0,t-j.mapAt));j.from=a.chapter;j.oldNode=a.node;j.oldRuns=a.runs;j.verify=t;j.lastClick=t;j.inRoute=false
               render(j,j.grass&&a.battle?.kind==="trainer"?"退出训练家战":pos==="over"?"路段已刷完，正在重玩":"正在切换章节")
@@ -15329,7 +15422,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.2.9</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.2.10</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -15768,7 +15861,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.2.9';
+  const VERSION = '2.2.10';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
