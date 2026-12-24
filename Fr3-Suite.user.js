@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.2.17
+// @version      2.2.18
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.2.17';
+hub.version='2.2.18';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -10818,7 +10818,7 @@ document.addEventListener('error',hub.fallback,true);
             .lab input{accent-color:#71daba}.lab button:hover{border-color:#7de1c6}.lab button:disabled{opacity:.55}
           `
           root.append(style)
-          eggs.innerHTML='<div class="row"><strong>孵蛋观星</strong><label>向后查看 <select id="egg-range">'+[1000,5000,10000,50000].map(n=>'<option value="'+n+'">'+n.toLocaleString()+' 颗</option>').join('')+'</select></label></div>'+
+          eggs.innerHTML='<div class="row"><strong>孵蛋观星</strong><label><input type="checkbox" id="egg-glow"> 异色蛋提前发光</label><label>向后查看 <select id="egg-range">'+[1000,5000,10000,50000].map(n=>'<option value="'+n+'">'+n.toLocaleString()+' 颗</option>').join('')+'</select></label></div>'+
             '<div class="tile"><div class="row"><b id="egg-stock"></b><button type="button" id="egg-feed" disabled>喂 1 颗靛莓果</button></div><div id="egg-preview"></div><div class="mut" role="status" id="egg-message"></div></div>'+
             '<div id="egg-live"></div><h3>定向孵闪</h3><label>目标亲代 <select id="egg-parent"></select></label><div id="egg-plan"></div>'+
             '<div class="row"><b>未来产蛋</b><label><input type="checkbox" id="egg-filter">只看当前会闪</label><label><input type="checkbox" id="egg-boost">只看喂果变闪</label></div><div id="egg-rows"></div>'
@@ -10830,6 +10830,67 @@ document.addEventListener('error',hub.fallback,true);
           const mins=ms=>ms<=0?'可孵化':Math.ceil(ms/60000)+' 分钟'
           const dist=n=>n?'第 '+n+' 颗':'范围内未见'
           const build=()=>gameAsset()?.pathname.split('/').pop()
+          // Style only the exact egg UID. Game-owned buttons and their children are never replaced.
+          const glowToggle=$('egg-glow'),glowSheet=document.createElement('style')
+          glowSheet.id='fr3-egg-glow'
+          document.head.appendChild(glowSheet)
+          glowToggle.checked=prefs.eggGlow!==false
+          function glowTargets(s,name){
+            const eggs=s?.pension?.eggs
+            if(!Array.isArray(eggs)||!eggs.length||eggs.some(e=>!e||typeof e!=='object'))return []
+            const input=eggInput(s,name),ids=eggs.map(e=>String(e.uid??''))
+            const marks=[]
+            eggs.forEach((e,i)=>{
+              const uid=ids[i],known=Number.isInteger(e.so)||typeof e.shiny==='boolean'
+              if(!uid||ids.indexOf(uid)!==ids.lastIndexOf(uid))return
+              if(!known&&('shiny' in e||!Number.isSafeInteger(e.k)||e.k<0))return
+              if(eggStatus(s,e,!input.error)===true)marks.push([uid,known?'异色':input.reference?'参考闪':'预计闪'])
+            })
+            return marks
+          }
+          function glowCss(marks,eco){
+            if(!marks.length)return ''
+            return `
+              @keyframes fr3EggPulse{from{opacity:.54;transform:scale(.89)}to{opacity:1;transform:scale(1.07)}}
+              @keyframes fr3EggStar{0%,100%{opacity:.55;transform:scale(.68)}50%{opacity:1;transform:scale(1.08)}}
+            `+marks.map(([id,label])=>{
+              const q='#screen-pension.active #pen-eggs .pen-egg[data-egg="'+CSS.escape(id)+'"]'
+              return `
+                ${q}{position:relative;opacity:1!important;filter:none!important;isolation:isolate;
+                  background:radial-gradient(ellipse at 50% 43%,#6a5439 0%,#352e50 48%,#201d34 93%)!important;
+                  box-shadow:inset 0 0 0 2px #cba1ff,inset 0 0 18px #bd82ff40!important}
+                ${q}.ready{border-color:#ffe178!important;box-shadow:inset 0 0 0 3px #ffe075,inset 0 0 0 5px #b689ed,0 0 10px #ffcd5550!important}
+                ${q} .egg-ic{position:relative;isolation:isolate;overflow:visible}
+                ${q} .egg-ic img{filter:sepia(1) saturate(3.3) brightness(1.18) drop-shadow(0 0 4px #ffd955bd)!important}
+                ${q} .egg-ic::before,${q} .egg-ic::after{content:"";position:absolute;pointer-events:none}
+                ${q} .egg-ic::before{inset:-24%;z-index:-1;background:radial-gradient(ellipse,#ffe174ad,transparent 69%)}
+                ${q} .egg-ic::after{content:"✦";right:-6%;bottom:6%;color:#fffde1;font:700 16px/1 sans-serif;text-shadow:0 0 5px #ffc300,-2.6em -.9em 1px #ffe296}
+                ${q} .meta,${q} .meta small,${q} .meta b{color:#ffe586!important}
+                ${q} .meta::before{content:"${label}";display:block;font:700 11px/1.15 system-ui;color:#ffe586;pointer-events:none}
+                ${eco?'':`@media (prefers-reduced-motion:no-preference){
+                  ${q} .egg-ic::before{animation:fr3EggPulse 1.9s ease-in-out infinite alternate}
+                  ${q} .egg-ic::after{animation:fr3EggStar 2.3s ease-in-out infinite}
+                }`}
+              `
+            }).join('')
+          }
+          let glowKey=''
+          hub.paintEggGlow=s=>{
+            const active=prefs.eggGlow!==false&&document.querySelector('#screen-pension.active #pen-eggs')
+            if(!active&&!glowKey)return
+            let marks=[]
+            if(active){
+              try{marks=glowTargets(s,build())}catch{}
+            }
+            const key=marks.length?JSON.stringify([!!prefs.eco,marks]):''
+            if(key===glowKey)return
+            glowSheet.textContent=glowCss(marks,prefs.eco)
+            glowKey=key
+          }
+          glowToggle.onchange=e=>{
+            e.stopPropagation()
+            prefs.eggGlow=glowToggle.checked;savePrefs(prefs);hub.paintEggGlow(getLatestParsedSave())
+          }
           const owned=s=>s?.trainer?JSON.stringify([s.trainer.id,s.trainer.since]):''
           const parent=$('egg-parent'),range=$('egg-range'),filter=$('egg-filter')
           let cacheKey='',result,owner='',selected=0,preferredUid=null
@@ -15180,6 +15241,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           }
           function tick(){
             const s=getLatestParsedSave(),now=Date.now();
+            hub.paintEggGlow?.(s)
             hub.replayWatch?.(s)
             if(s?.trainer&&s.adv){observe(s,now);hub.trackStars?.(s,now)}
             if(document.hidden||!document.querySelector("#screen-adventure.active"))return
@@ -15731,7 +15793,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.2.17</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.2.18</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -16170,7 +16232,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.2.17';
+  const VERSION = '2.2.18';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
