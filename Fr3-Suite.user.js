@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.2.13
+// @version      2.2.14
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.2.13';
+hub.version='2.2.14';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -11996,7 +11996,7 @@ document.addEventListener('error',hub.fallback,true);
             if(tabId==="tab-fr3")hub.render?.()
             if(tabId==="tab-trade")tradeUI()
             if(tabId==="tab-stats"){readSync(true);journal.paint()}
-            if(tabId==="tab-shiny"){readSync(false);shinyUpdate(true)}
+            if(tabId==="tab-shiny"||tabId==="tab-hunter"){readSync(false);shinyUpdate(true)}
             savePrefs(prefs)
             for (const tab of tabBtns) {
                 const on = tab.id === tabId
@@ -13155,13 +13155,18 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
         const mapWrap=mapBody.closest(".table-wrapper"),sumWrap=summaryBody.closest(".table-wrapper")
         sumWrap.hidden=true
         let rows=[],pending=false
-        function replayCell(x){
+        function replayCell(x,dist=x.dist){
             if(x.locked)return "未解锁"
             if(x.closed)return x.closed
-            if(!x.dist)return "—"
+            if(!dist)return "—"
             const range=x.first===x.end?x.first:x.first+"–"+x.end
-            const hint=x.dist<x.first?"本闪来不及":x.dist>x.end?"再遇 "+(x.dist-x.end)+" 次":pending?"先结束野战":"可重玩"
-            return `<span class="pill ${hint==="可重玩"?"ready":"muted"}">${hint}</span><div class="cond-place">剩 ${range} 次时</div>`
+            const inRange=dist>=x.first&&dist<=x.end
+            const hint=dist<x.first?"已过重玩时机":dist>x.end?"再遇 "+(dist-x.end)+" 次":
+              pending?"先结束野战":"现在可重玩"
+            const last=inRange&&dist===x.first
+            return `<span class="pill ${inRange&&!pending?"ready":"muted"}">${hint}</span>`+
+              (last?'<strong style="display:block;color:#ffd483">最后一次机会</strong>':'')+
+              `<div class="cond-place">剩 ${range} 次时${dist<x.first?" · 已重玩无需再点":""}</div>`
         }
         function draw(reset=false){
             const term=sf("find").value.trim().toLowerCase(),area=sf("area").value
@@ -13220,7 +13225,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               const out=forecastMaps(S,sf("rate").value,+sf("rank").value,Date.now(),{species,cap:sf("cap").value,rare:sf("rare").value,dex:sf("dex").value,badge:hidden||page==="summary",summary:!hidden&&page==="summary"})
               meta=out.meta
               progress(S,meta)
-              if(prefs.activeTab==="tab-hunter"&&snapshot&&S.wildN!==lastHuntStart)huntPaint()
+              if(prefs.activeTab==="tab-hunter"&&snapshot&&(S.wildN!==lastHuntStart||pending!==lastHuntPending))huntPaint()
               if(hidden)return
               if(page==="summary")return summary()
               rows=out.rows
@@ -13246,7 +13251,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
         }
         for(const id of ["controls","plans"])sf(id).addEventListener("keydown",e=>{if(e.key!=="Escape")e.stopPropagation()})
         const hh=k=>$("hh-"+k), hb=$("tbody-hh")
-        let job=0, snapshot=null, view=[], pg=0, lastHuntStart=-1
+        let job=0, snapshot=null, view=[], pg=0, lastHuntStart=-1, lastHuntPending=false
         function huntStop(msg){
           job++;hh("stop").hidden=true;hh("run").disabled=false
           if(msg)hh("status").textContent=msg
@@ -13257,7 +13262,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           if(!S?.trainer||snapshot.seed!==S.trainer.since+":"+S.trainer.id){snapshot=null;hb.innerHTML="";huntStop("存档已切换，请重新搜索");return}
           let cur;try{cur=realWild(S)}catch(e){snapshot=null;hb.innerHTML="";huntStop(e.message);return}
           if(cur<snapshot.start){snapshot=null;hb.innerHTML="";huntStop("进度已回退，请重新搜索");return}
-          lastHuntStart=cur
+          lastHuntStart=cur;lastHuntPending=pending
           if(sort){
             const order=hh("sort").value
             view=snapshot.rows.slice().sort((x,y)=>(order==="best"?(+!!y.cap - +!!x.cap)||(+x.own - +y.own)||y.tier-x.tier:order==="cost"?x.count-y.count:order==="chance"?y.p-x.p:0)||x.idx-y.idx||x.hour-y.hour||x.count-y.count||y.p-x.p)
@@ -13269,12 +13274,12 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           hh("status").textContent=live.length+" 条 · "+(pg+1)+"/"+pages+" 页 · #"+cur+" · "+new Date(snapshot.origin).toLocaleTimeString()+" 快照"+(snapshot.errors?" · "+snapshot.errors+" 路段未能计算":"")
           hb.innerHTML=live.slice(pg*40,pg*40+40).map(x=>{
             const dist=x.idx-cur+1,d=new Date(x.at),stamp=x.hour?d.getDate()+"日 "+String(d.getHours()).padStart(2,"0")+"时":"搜索时"
-            const when=x.locked?"未解锁":dist<x.first?"重玩来不及":"剩 "+x.first+"–"+x.end+" 次重玩"
+            const when=replayCell(x,dist)
             return `<tr><th>${hub.icon(x.id)}<span class="mon-star">${esc(x.name)}</span> ${+(x.p*100).toFixed(2)}%<div class="cond-place">${TIER_DATA.meta[x.tier][2]} · ${x.own?"已持有":"未持有"} · #${x.id}</div></th>
             <td>${esc(x.region)} · ${esc(x.title)}<div class="cond-place">路段 ${x.route} · ${esc(hub.routeLabel(x.place))}<br>${stamp} · ${esc(WX_META[x.weather]?.zh||x.weather||"常态")}</div></td>
             <td>${esc(x.berries)}<div class="cond-place">1/${x.den}${x.lack?" · 缺 "+x.lack+" 种果":""}</div></td>
             <td><span class="pill ${x.cap?"ready":"need"}">${x.cap?"预计通过":"未通过或未知"}</span><div class="cond-place">${esc(x.tip)}</div></td>
-            <td>${dist} 次<div class="cond-place">#${x.idx}<br>${when}</div></td></tr>`
+            <td>剩 ${dist} 次<div class="cond-place">#${x.idx}</div>${when}</td></tr>`
           }).join("")||'<tr><td colspan="5">未找到匹配结果。可取消「仅预计可抓」、放宽稀有度或扩大范围。</td></tr>'
           if(sort)hb.closest(".table-wrapper").scrollTop=0
         }
@@ -15524,7 +15529,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.2.13</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.2.14</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -15963,7 +15968,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.2.13';
+  const VERSION = '2.2.14';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
