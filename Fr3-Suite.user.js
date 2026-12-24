@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.2.15
+// @version      2.2.16
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.2.15';
+hub.version='2.2.16';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -10492,6 +10492,21 @@ document.addEventListener('error',hub.fallback,true);
             ${buildTableShell("sf-summary","异色序列",["条件","闪率","未来三次命中"])}
             `
         }
+        function cashShell(){return `<div id="dx-cash">
+          <div style="font-size:18px;font-weight:700">金币猎人 · 卡洛斯</div>
+          <p>自动测速会依次跑三条路线，每条 2 轮，随后持续循环实测时薪最高的路线。切换章节会重置当前路线进度。</p>
+          <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <select class="dxbtn" id="dx-cash-mode" aria-label="刷钱路线">
+          <option value="auto">自动测速并择优</option><option value="0">奇楠市 · 前 4 场</option>
+          <option value="1">含对战屋 · 前 8 场</option><option value="2">闪焰队 · 整章 21 场</option></select>
+          <button class="dxbtn" type="button" id="dx-cash-go" style="background:#80e5c9;color:#102439;font-weight:700">开始刷钱</button>
+          <button class="dxbtn" type="button" id="dx-cash-stop" disabled>停止</button></div>
+          <p id="dx-cash-live" role="status" style="color:var(--ok)">等待开始 · 请先回到普通冒险</p>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:10px">
+          ${['奇楠市 · 4 场','奇楠市＋对战屋 · 8 场','闪焰队 · 21 场'].map((name,i)=>`<div style="padding:12px;border:1px solid #43536c;border-radius:10px;background:#18263b;color:#d9e7fb">${name}<strong style="display:block;color:#ffdb89;font-size:18px" id="dx-hour-${i}">待测速</strong><span id="dx-sample-${i}">暂无完整轮次</span></div>`).join('')}</div>
+          <p>记录游戏累计收入的增量，不扣消费。时薪只计完整轮次，包含战斗、等待和重开。测速期间请保持相同速度和加成，避免领取其他奖励。</p>
+          <p>需解锁对应章节。遇到待处理事件会等待，切档、特殊副本或进度异常时停止。收起面板后可用浮窗停止。</p>
+        </div>`}
         function dexShell(){return `
         <div id="dx-form">
         <input id="dx-q" type="search" placeholder="名称或编号，如咩利羊 / 179" aria-label="图鉴目标">
@@ -10544,6 +10559,7 @@ document.addEventListener('error',hub.fallback,true);
             { id: "tab-shiny", label: "✨ 闪光预测" },
             { id: "tab-hunter", label: "🎯 闪光猎人" },
             { id: "tab-dexhunt", label: "图鉴猎人" },
+            { id: "tab-cash", label: "金币猎人" },
             { id: "tab-stats", label: "挂机统计" },
             { id: "tab-cond", label: "地图事件时间监测", caption: "地图事件时间监测", headers: ["目标", "条件与地点", "状态", "接下来 3 次时间段"] },
             { id: "tab-mega", label: "超级石", caption: "超级石", headers: ["超级石", "获取方式", "时间与地点", "掉落 / 进度"] },
@@ -10571,6 +10587,7 @@ document.addEventListener('error',hub.fallback,true);
       #sf-progress{background:rgba(90,158,222,.09);padding:6px 9px;border-radius:7px;font-size:12px}
       #sf-progress b{color:#ffdc80;font-size:14px}
       #sf-progress progress{display:block;width:100%;height:6px;accent-color:#60d3ac;margin:4px 0}
+      #dx-cash{overflow:auto;padding:12px;line-height:1.65;font-size:14px}#dx-cash p{margin:12px 0}#dx-cash .dxbtn{font:inherit;padding:6px 12px}
       #panel-tab-stats .panel-body{overflow:auto;overscroll-behavior:contain}
       #fr-ledger{font-size:13px;line-height:1.55;color:var(--text);min-width:0}
       #fr-ledger small{font-size:11px;color:#acbcd3}
@@ -10622,7 +10639,7 @@ document.addEventListener('error',hub.fallback,true);
         <div class="panels-wrap">
           ${TABS.map((t) => {
               const sel = t.id === prefs.activeTab
-              const inner = t.id==="tab-eggs"?'<div id="egglab" class="lab"></div>':t.id==="tab-daily"?'<div id="daylab" class="lab"></div>':t.id==="tab-guide"?'<div id="fr-guide"></div>':t.id==="tab-trade"?'<div id="fr-trade"></div>':t.id==="tab-fr3"?'<div id="fr3-home"></div>':t.id==="tab-dexhunt"?dexShell():t.id==="tab-stats" ?'<div id="fr-ledger">等待训练家存档</div>':t.id==="tab-hunter"?hunterShell():t.id==="tab-shiny" ? shinyShell() :
+              const inner = t.id==="tab-cash"?cashShell():t.id==="tab-eggs"?'<div id="egglab" class="lab"></div>':t.id==="tab-daily"?'<div id="daylab" class="lab"></div>':t.id==="tab-guide"?'<div id="fr-guide"></div>':t.id==="tab-trade"?'<div id="fr-trade"></div>':t.id==="tab-fr3"?'<div id="fr3-home"></div>':t.id==="tab-dexhunt"?dexShell():t.id==="tab-stats" ?'<div id="fr-ledger">等待训练家存档</div>':t.id==="tab-hunter"?hunterShell():t.id==="tab-shiny" ? shinyShell() :
                   t.id === "tab-forms"
                       ? `<div class="pkc-subtabs" id="form-subtabs" role="tablist" aria-label="多形态分类">${MULTI_FORM_TABS.map((ft) => `<button type="button" class="pkc-subtab${ft.id === prefs.formSubTab ? " is-on" : ""}" role="tab" aria-selected="${ft.id === prefs.formSubTab}" data-form-subtab="${ft.id}"><span>${esc(ft.label)}</span><span class="pkc-subtab-cnt" data-form-cnt="${ft.id}"></span></button>`).join("")}</div><div class="pkc-form-grid" id="grid-tab-forms"></div>`
                       : t.id === "tab-riddles"
@@ -14019,6 +14036,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           }
           function render(j,msg,write=false){
             const active=j===job
+            if(j.cash)return cashRender(j,msg,active)
             if(active&&j.frameAt!=null){
               const idle=Math.floor((Date.now()-j.frameAt)/1000)
               if(idle>=30)msg+=' · 未过帧 '+idle+' 秒'
@@ -14045,7 +14063,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           }
           function finish(msg){
             if(!job)return
-            const j=job;job=null;clearInterval(timer);if(j.wake)clearTimeout(j.wake);j.cards?.disconnect();j.edge?.disconnect();if(!j.chase)prior=j
+            const j=job;job=null;clearInterval(timer);if(j.wake)clearTimeout(j.wake);j.cards?.disconnect();j.edge?.disconnect();if(!j.chase&&!j.cash)prior=j
             if(j.chase){
               measure(j,Date.now());diagnostics(j,true)
               try{win.sessionStorage.removeItem(resumeKey)}catch{}
@@ -14262,6 +14280,105 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(!j.outOfPool&&!j.planError)j.validPool=true
             return ""
           }
+          // Cash routes use the same map controls, exclusive job and stop button as dex farming.
+          const cashRoutes=[
+            {name:'奇楠市',place:'Batisques',reg:'kalos',ch:101,count:4},
+            {name:'奇楠市＋对战屋',place:'Maison de Combat',reg:'kalos',ch:101,count:8},
+            {name:'闪焰队',place:'Illumis',reg:'kalos',ch:93,count:21}
+          ]
+          const cashRate=r=>r.ms>0?r.income*3600000/r.ms:0
+          const cashFmt=v=>Math.round(v).toLocaleString('zh-CN')+' ₽'
+          function cashRender(j,msg,active){
+            const c=j.cash,r=c.samples[c.index],phase=c.auto?(c.best==null?'测速 '+(c.index+1)+'/3 · 第 '+(r.n+1)+' 轮':'优选循环'):'固定循环'
+            const text=phase+' · '+cashRoutes[c.index].name+'｜'+msg+'｜本次 +'+cashFmt(c.total)+(r.n?' · '+cashFmt(cashRate(r))+'/时':'')
+            if(line.textContent!==text)dx('cash-live').textContent=line.textContent=text
+            tray.hidden=!active&&msg==='已手动停止'
+            end.textContent=active?'停止':'关闭'
+            dx('cash-go').disabled=dx('cash-mode').disabled=active
+            dx('cash-stop').disabled=!active
+            if(!c.dirty)return
+            c.dirty=false
+            c.samples.forEach((q,i)=>{
+              dx('hour-'+i).textContent=q.n?(c.best===i?'★ ':'')+cashFmt(cashRate(q))+' / 时':'待测速'
+              dx('sample-'+i).textContent=q.n?q.n+' 轮 · '+Math.round(q.ms/1000)+' 秒 · '+cashFmt(q.income):'暂无完整轮次'
+            })
+          }
+          function cashGuard(s,x){
+            const a=s?.adv
+            if(!a||!profile(s)||!Number.isInteger(a.chapter)||!Number.isInteger(a.node)||a.node<0||!Array.isArray(a.nodes))return '等待读取普通冒险存档'
+            if(s.link||special(a))return '请先退出特殊副本或联动'
+            if(!Number.isSafeInteger(s.stats?.earned)||!Number.isSafeInteger(s.stats?.wins)||!Number.isSafeInteger(s.wildN)||s.fmt!=null&&s.fmt!==2)return '存档统计字段异常'
+            if(!(a.chapter===x.ch||a.unlocked>=x.ch))return '尚未解锁卡洛斯 · '+(x.ch===101?'打败联盟后':'闪焰队')
+            return ''
+          }
+          function cashStep(j,s,t){
+            const a=s.adv,c=j.cash,why=cashGuard(s,j.x)
+            if(why)return finish(why)
+            const {earned,wins}=s.stats
+            if(earned<c.lastEarned||wins<c.lastWins)return finish('收入或胜场回退，已停止')
+            c.lastEarned=earned;c.lastWins=wins
+            if(c.start)c.total=earned-c.initial
+            const key=[a.chapter,a.node,a.runs,wins].join('/')
+            if(key!==c.mark){c.mark=key;c.progress=t}
+            if(t-c.progress>180000)return finish('超过 3 分钟没有进度，请检查战斗或弹窗')
+            if(j.verify){
+              if(a.chapter===j.x.ch&&(j.from!==a.chapter||a.node<j.oldNode||a.runs>j.oldRuns)){
+                j.verify=0;j.tries=0;j.opened=false;j.rowAt=0
+                if(c.start){
+                  const r=c.samples[c.index]
+                  if(t<=c.start||wins-c.wins!==cashRoutes[c.index].count||earned<=c.earned)return finish('本轮结算与预期不符，已停止')
+                  r.income+=earned-c.earned;r.ms+=t-c.start;r.n++;c.dirty=true
+                  c.index=c.next
+                  if(c.pick){
+                    const rates=c.samples.map(cashRate)
+                    c.best=c.index=rates.indexOf(Math.max(...rates))
+                    j.x=cashRoutes[c.index];c.pick=false
+                  }
+                }
+                c.start=0;c.reset=false
+              }else if(t-j.verify>8500)return finish('未确认地图已重开，已停止')
+              else return
+            }
+            const wait=a.paused||a.pending||document.querySelector('.modal,body > .rc-fx,#enemy-slot .enemy.in-ball')
+            if(wait)return render(j,'等待游戏继续或处理弹窗')
+            if(!c.start&&!c.reset&&a.chapter===j.x.ch&&a.node===0){
+              const trainers=a.nodes.filter(v=>v.type==='trainer')
+              if(trainers.length<j.x.count||trainers[j.x.count-1].name!==j.x.place&&j.x.ch===101||
+                j.x.ch===93&&(trainers.length!==21||trainers[0].name!=='Illumis'||!trainers[20].chapterBoss)||
+                a.nodes.slice(0,a.nodes.indexOf(trainers[j.x.count-1])+1).some(v=>v.type==='wild'))return finish('章节节点与路线不符，请核对游戏版本')
+              c.start=t;c.wins=wins;c.earned=earned;c.runs=a.runs;c.node=0
+              if(c.initial==null)c.initial=earned
+            }
+            if(c.start&&!c.reset){
+              const done=wins-c.wins,advanced=j.x.ch===93&&a.chapter===94&&a.runs>c.runs
+              if(a.chapter!==j.x.ch&&!advanced)return finish('章节已切换，已停止')
+              if(!advanced&&(a.node<c.node||a.runs!==c.runs))return finish('本轮重置或战败，已停止')
+              c.node=a.node
+              if(done>j.x.count||advanced&&done!==21)return finish('胜场异常，已停止')
+              if(done<j.x.count)return render(j,'已胜 '+done+'/'+j.x.count+' 场')
+              const r=c.samples[c.index]
+              c.next=c.index
+              if(c.auto&&c.best==null&&r.n+1>=2){
+                if(c.index<2)c.next++
+                else{
+                  c.pick=true
+                }
+              }
+              c.reset=true;j.x=cashRoutes[c.next]
+            }
+            if(a.battle&&(a.battle.kind!=='trainer'||!c.reset||a.battle.enemies?.some(m=>m.shiny)))return render(j,'等待战斗结束')
+            return a.chapter===j.x.ch?'over':'other'
+          }
+          dx('cash-go').onclick=()=>{
+            const s=read(),v=dx('cash-mode').value,auto=v==='auto',index=auto?0:Number(v),x=cashRoutes[index]
+            const why=job||hub.busyRoute?.()?'请先停止其他任务':cashGuard(s,x)
+            if(why){dx('cash-live').textContent=why;return}
+            const cash={index,auto,dirty:true,total:0,lastWins:s.stats.wins,lastEarned:s.stats.earned,
+              samples:cashRoutes.map(()=>({n:0,income:0,ms:0}))}
+            job={cash,x,profile:profile(s),since:Date.now(),startN:s.wildN,lastClick:0,tries:0,grass:true,met:0,balls:0,caught:0}
+            render(job,'启动中');timer=setInterval(poll,300);poll()
+          }
+          dx('cash-stop').onclick=()=>{if(job?.cash)finish('已手动停止')}
           function poll(){
             const j=job;if(!j)return
             const begin=j.chase&&typeof performance!=='undefined'?performance.now():null
@@ -14290,7 +14407,10 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
                 if((pos!==null&&!pos)||job!==j)return
                 x=j.x
               }
-              if(j.chase){
+              if(j.cash){
+                pos=cashStep(j,s,t);x=j.x
+                if(!pos||j!==job)return
+              }else if(j.chase){
                 pos=chaseStep(j,s,t)
                 if(!pos||j!==job)return
               }else if(!pos){
@@ -14404,7 +14524,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
                 (pos==="other"&&map.querySelector('.mp-go[data-go="'+x.ch+'"]:not([disabled])'))
               let btn=findButton()
               if(!btn){
-                if(j.chase||j.hybrid){
+                if(j.chase||j.hybrid||j.cash){
                   loc.reason="未找到重玩按钮"
                   if(!row.classList?.contains("sel")&&!loc.row){
                     loc.row=true;row.click()
@@ -14427,7 +14547,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               if(!ready())return
               if(returning)j.returnUntil=0
               j.mapWait=Math.min(5000,Math.max(0,t-j.mapAt));j.from=a.chapter;j.oldNode=a.node;j.oldRuns=a.runs;j.verify=t;j.lastClick=t;j.inRoute=false
-              render(j,j.grass&&a.battle?.kind==="trainer"?"退出训练家战":pos==="over"?"路段已刷完，正在重玩":"正在切换章节")
+              render(j,j.cash?"重开 · "+x.name:j.grass&&a.battle?.kind==="trainer"?"退出训练家战":pos==="over"?"路段已刷完，正在重玩":"正在切换章节")
               btn.click()
             }catch(e){finish("停止 · "+e.message)}
             finally{
@@ -14477,7 +14597,8 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           }
           hub.chasing=()=>!!job?.chase
           hub.dexBusy=()=>!!job
-          hub.dexInfo=()=>job?{timing:job.diag?.text,chase:!!job.chase,since:job.since,name:job.x.name,met:job.met,balls:job.balls,caught:job.caught,text:job.chase?line.textContent:info.textContent,repeat:!!job.repeat}:null
+          hub.cashActive=()=>!!job?.cash
+          hub.dexInfo=()=>job?{cash:!!job.cash,timing:job.diag?.text,chase:!!job.chase,since:job.since,name:job.x.name,met:job.met,balls:job.balls,caught:job.caught,text:job.chase||job.cash?line.textContent:info.textContent,repeat:!!job.repeat}:null
           hub.restoreDex=()=>{if(!job&&prior)again.onclick()}
           hub.hasPrior=()=>!!prior&&!job
           hub.hideTray=()=>{tray.style.maxWidth=prefs.mini?"min(255px,85vw)":"min(400px,90vw)"}
@@ -15580,7 +15701,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.2.15</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.2.16</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -15610,11 +15731,11 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             actions.prepend(packageBtn)
             hub.mountUpdates(actions,shell);
             const find=$("fr-find"),fav=$("fr-fav"),grip=$("fr-grip"),dense=$("fr-density")
-            const groups=[['首页与攻略','fr3','daily','guide','team'],['猎捕中心','shiny','hunter','dexhunt','eggs'],['图鉴与事件','cond','mega','forms','riddles'],['交易与记录','trade','stats']]
+            const groups=[['首页与攻略','fr3','daily','guide','team'],['猎捕中心','shiny','hunter','dexhunt','cash','eggs'],['图鉴与事件','cond','mega','forms','riddles'],['交易与记录','trade','stats']]
             const rankPage=id=>{const n=prefs.frOrder?.indexOf(id)??-1;return n<0?999:n}
             hub.arrange=()=>arrange()
             const pins=new Set(Array.isArray(prefs.frPins)?prefs.frPins.filter(id=>tabBtns.some(b=>b.id===id)):[])
-            const aliases={eggs:'孵蛋 培育屋 亲代 闪光蛋 喂果',daily:'任务 每周 好友 树果 练级 历史 备份',guide:'攻略 模拟 图鉴 升阶 伤害 三池 宝石 口味 23Byz leibnizxu Ranni 配队 地区演进 Victor 评分 排名 Scorer Edison 攻略首页',trade:'交换 挂单 闪光 接受率 额度 报价',fr3:'首领 精英 阵容 攻略 副本 模拟 联盟',shiny:'异色 倒计时 树果',hunter:'异色 反查',dexhunt:'抓 捕获 缺图 自动',mega:'mega 石头 掉落',cond:'天气 事件',stats:'收益 金钱 时薪'}
+            const aliases={cash:'刷钱 金钱 金币 刷金 奇楠市 对战屋 闪焰队',eggs:'孵蛋 培育屋 亲代 闪光蛋 喂果',daily:'任务 每周 好友 树果 练级 历史 备份',guide:'攻略 模拟 图鉴 升阶 伤害 三池 宝石 口味 23Byz leibnizxu Ranni 配队 地区演进 Victor 评分 排名 Scorer Edison 攻略首页',trade:'交换 挂单 闪光 接受率 额度 报价',fr3:'首领 精英 阵容 攻略 副本 模拟 联盟',shiny:'异色 倒计时 树果',hunter:'异色 反查',dexhunt:'抓 捕获 缺图 自动',mega:'mega 石头 掉落',cond:'天气 事件',stats:'收益 金钱 时薪'}
             let visible=[]
             function pinned(){
                 const on=pins.has(prefs.activeTab)
@@ -15861,7 +15982,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               say('hour',rates?.[8]>=60000?Math.round(rates[0]*3600000/rates[8]).toLocaleString()+' ₽':'采样中')
               say('battles',rates?rates[1].toLocaleString()+' 场':'采样中')
               say('support',(bundle||'未识别游戏包')+' · '+hub.support(bundle))
-              const jobs=[{k:'lab',title:'续果与轮换',on:hub.labActive?.()},{k:'dex',title:d?.chase?'连续追闪':'图鉴猎人',since:d?.since,on:!!d},...(hub.routeState?.()||[]),{k:'retry',title:'自动重挂',since:hub.retrySince,on:hub.retryActive?.()},{k:'badge',title:'擦徽章',since:hub.badgeSince,on:hub.badgeActive?.()},{k:'farm',title:'道具循环设置',on:hub.farming?.()}]
+              const jobs=[{k:'lab',title:'续果与轮换',on:hub.labActive?.()},{k:'dex',title:d?.cash?'金币猎人':d?.chase?'连续追闪':'图鉴猎人',since:d?.since,on:!!d},...(hub.routeState?.()||[]),{k:'retry',title:'自动重挂',since:hub.retrySince,on:hub.retryActive?.()},{k:'badge',title:'擦徽章',since:hub.badgeSince,on:hub.badgeActive?.()},{k:'farm',title:'道具循环设置',on:hub.farming?.()}]
               const stops={lab:hub.stopLab,dex:hub.stopDex,retry:hub.stopTradeRetry,badge:hub.stopBadge,farm:hub.cancelFarm}
               for(const x of jobs){
                 let row=hk('task-'+x.k)
@@ -15916,7 +16037,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
                 if(prefs.activeTab==="tab-fr3")hub.render?.()
                 const text=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value}
                 text('fr-shiny',$('tab-shiny').textContent.replace('闪光预测 · ','下一闪 · '))
-                text('fr-job',hub.retryActive?.()?"交易重挂中":hub.badgeActive?.()?"擦徽章中":hub.dexBusy?.()?'图鉴追踪中':hub.busyRoute?.()?'猎捕或循环中':optionLabel+' + S 开关面板')
+                text('fr-job',hub.retryActive?.()?"交易重挂中":hub.badgeActive?.()?"擦徽章中":hub.cashActive?.()?'刷钱中':hub.dexBusy?.()?'图鉴追踪中':hub.busyRoute?.()?'猎捕或循环中':optionLabel+' + S 开关面板')
             }
             new MutationObserver(pinned).observe(tabs,{subtree:true,attributes:true,attributeFilter:['aria-selected']})
             new MutationObserver(()=>{if(isOpen){clear();sync()}if(phone.matches)mobileMenu(null)}).observe(shell,{attributes:true,attributeFilter:['aria-hidden']})
@@ -16019,7 +16140,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.2.15';
+  const VERSION = '2.2.16';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
