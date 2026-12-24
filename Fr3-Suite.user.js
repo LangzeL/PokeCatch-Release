@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.2.6
+// @version      2.2.7
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.2.6';
+hub.version='2.2.7';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -13711,11 +13711,13 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           }
           function render(j,msg,write=false){
             const active=j===job
+            const explain=j.chase&&!active&&msg!=="已手动停止"
+            end.textContent=explain?"关闭":"停止"
             hybrid.disabled=cross.disabled=strategy.disabled=auto.disabled=region.disabled=!!job
             if(j.chase){
               const status=chaseStats(j,Date.now())+'｜已过 '+(j.frames||0)+' 帧 · 观测遇闪 '+j.met+' · 新增 '+j.caught+' 只｜'+msg+(active&&j.estimate?' · '+j.estimate:'')
               if(line.textContent!==status){line.textContent=status;chaseStatus(status,active)}
-              tray.hidden=!active
+              tray.hidden=!active&&!explain
               return
             }
             const txt=(j.repeat?"∞ 循环刷取 · ":"")+(j.chain?regions[j.chain][0]+"连刷 · "+chainStats(j)+(active&&j.nextStar!=null&&!j.intercept?" · 距可抓闪 "+Math.max(0,j.nextStar-j.lastN+1)+" 遇":"")+"｜":"")+j.x.name+" · "+hub.routeLabel(j.x.place)+"｜路段尝试 "+j.runs+" 次 · 遇到 "+j.met+" 只 · 投球 "+j.balls+" 次 · 重开 "+j.replays+" 次"+(j.chain?"":" · 捕获 "+j.caught)+"｜"+msg+(active&&j.estimate?" · "+j.estimate:"")
@@ -14048,8 +14050,19 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               if(j.chase)j.diag.phase='map'
               const fast=returning||j.grass
               const ready=()=>job===j&&read()===s&&!document.querySelector('.modal')
-              if(!j.tries)j.mapAt=t
-              if(++j.tries>28)return finish("找不到地图重玩按钮，请检查是否有弹窗")
+              if(!j.tries||j.mapChapter!==x.ch){
+                j.mapAt=t;j.mapChapter=x.ch;j.locate={};j.tries=0
+              }
+              const loc=j.locate
+              if(j.chase&&j.tries===14&&!loc.reopened&&document.querySelector("#screen-map.active")&&ready()){
+                const back=document.querySelector('#tabs [data-screen="adventure"]')
+                if(back){
+                  j.locate={reopened:true};j.opened=false
+                  back.click()
+                  return render(j,"正在重新定位地图 · "+hub.routeLabel(x.place))
+                }
+              }
+              if(++j.tries>28)return finish(j.chase?"追闪已停止 · "+hub.routeLabel(x.place)+" · "+(loc.reason||"地图未打开")+"，请手动进入普通章节后重试":"找不到地图重玩按钮，请检查是否有弹窗")
               let map=document.querySelector("#screen-map.active")
               if(!map){
                 if(!j.opened||j.tries%8===0)document.querySelector('#tabs [data-screen="map"]')?.click()
@@ -14060,15 +14073,33 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               let row=map.querySelector('.mp-row[data-ch="'+x.ch+'"]')
               if(!row){
                 const rg=map.querySelector('.rg.open[data-rg="'+x.reg+'"]')
-                if(rg&&!rg.classList.contains("active"))rg.click()
+                loc.reason="未找到章节"
+                if(rg&&!rg.classList.contains("active")&&(!j.chase||!loc.region)){loc.region=true;rg.click()}
                 if(!fast||!ready()||!(row=map.querySelector('.mp-row[data-ch="'+x.ch+'"]')))return
               }
               const findButton=()=>map.querySelector('.mp-restart[data-restart="'+x.ch+'"]:not([disabled])')||
                 (pos==="other"&&map.querySelector('.mp-go[data-go="'+x.ch+'"]:not([disabled])'))
               let btn=findButton()
               if(!btn){
-                if(!j.rowAt||t-j.rowAt>1300){row.click();j.rowAt=t}
-                if(!fast||!(btn=findButton()))return
+                if(j.chase){
+                  loc.reason="未找到重玩按钮"
+                  if(!row.classList?.contains("sel")&&!loc.row){
+                    loc.row=true;row.click()
+                    if(!ready())return
+                  }
+                  row=map.querySelector('.mp-row[data-ch="'+x.ch+'"]')
+                  if(row?.classList?.contains("sel")){
+                    const tab=map.querySelector('.ch-det [data-ch-tab="chapter"]:not(.on):not([disabled])')
+                    if(tab&&!loc.tab&&ready()){
+                      loc.tab=true;tab.click()
+                      if(!ready())return
+                    }
+                  }
+                  if(!(btn=findButton()))return render(j,"正在定位普通章节 · "+hub.routeLabel(x.place))
+                }else{
+                  if(!j.rowAt||t-j.rowAt>1300){row.click();j.rowAt=t}
+                  if(!fast||!(btn=findButton()))return
+                }
               }
               if(read()!==s||j!==job||(j.chase||j.chain)&&document.querySelector(".modal"))return
               if(returning)j.returnUntil=0
@@ -14128,7 +14159,8 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           hub.hideTray=()=>{tray.style.maxWidth=prefs.mini?"min(255px,85vw)":"min(400px,90vw)"}
           hub.stopDex=()=>finish("已手动停止")
           auto.onclick=()=>launch(region.value)
-          stop.onclick=end.onclick=()=>finish("已手动停止")
+          stop.onclick=()=>finish("已手动停止")
+          end.onclick=()=>{if(job)finish("已手动停止");else tray.hidden=true}
           again.onclick=()=>{if(prior)prior.chain?launch(prior.chain,prior):start(prior.x,prior)}
           dxBody.addEventListener("click",e=>{
             const b=e.target.closest("button[data-farm]")
@@ -15223,7 +15255,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.2.6</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.2.7</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -15662,7 +15694,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.2.6';
+  const VERSION = '2.2.7';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
