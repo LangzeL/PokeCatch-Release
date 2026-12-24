@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.2.16
+// @version      2.2.17
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.2.16';
+hub.version='2.2.17';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -10009,6 +10009,7 @@ document.addEventListener('error',hub.fallback,true);
     registerClient('app.6a18c941ea.js','v0.6.311','retry rounds swap')
     registerClient('app.9c5cbb99cb.js','v0.6.312','wild retry rounds swap eggs daily')
     registerClient('app.ed54d3cde5.js','v0.6.313','wild retry rounds swap eggs daily reduced')
+    registerClient('app.84d26a2ecc.js','v0.6.32','wild retry rounds swap eggs daily reduced topup')
     // Independent of other feature flags. Keep full checks enabled for new builds.
     const remoteEggClients=new Set()
     const eggClients=new Set(['app.a96e004254.js'])
@@ -10930,12 +10931,26 @@ document.addEventListener('error',hub.fallback,true);
           const berries={xp:['经验','pinap-berry'],money:['金钱','lansat-berry'],capture:['捕获','golden-razz-berry','razz-berry'],shiny:['闪光','starf-berry'],dex:['补图','enigma-berry'],roam:['游走','rowap-berry'],horde:['群战','pomeg-berry']}
           day.innerHTML='<div class="row"><strong>日常助手</strong><button id="lab-backup">导出本地存档</button></div><div id="lab-day"></div>'+
             '<h3>挂机设置</h3>'+mut('仅本次页面生效。关闭插件面板、回到冒险前台后执行。其他猎捕、重挂、特殊场景及跨区时暂停。')+
-            '<div class="tile"><b>到期续果</b><div class="row">'+Object.entries(berries).map(([k,v])=>'<label><input type="checkbox" data-buff="'+k+'">'+v[0]+'<small data-stock="'+k+'"></small></label>').join('')+'</div>'+
-            mut('仅消耗勾选的背包树果，不购买、不覆盖有效加成。捕获先用金色蔓莓果，耗尽后改用普通蔓莓果。')+'</div>'+
+            '<div class="tile"><b>自动续果</b> <label><input type="checkbox" id="lab-fill"> 补至 8 小时</label><div class="row">'+Object.entries(berries).map(([k,v])=>'<label><input type="checkbox" data-buff="'+k+'">'+v[0]+'<small data-stock="'+k+'"></small></label>').join('')+'</div>'+
+            mut('默认到期续果。补满模式会连续消耗勾选的同种树果，接近上限时首次可能只补部分时长，之后每空出 1 小时才补。不购买、不替换有效加成。捕获先用金色蔓莓果，耗尽后改用普通蔓莓果。')+'</div>'+
             '<div class="tile"><b>练级轮换</b> <select aria-label="轮换位置" id="lab-slot"><option value="">关闭</option>'+Array.from({length:6},(_,i)=>'<option value="'+i+'">第 '+(i+1)+' 位</option>').join('')+'</select><div id="lab-team"></div>'+
             mut('满级后从当前电脑列表中选择低等级的普通精灵。跳过收藏、闪光、借宠和特殊精灵。仅在普通章节步数变化时检查，换人可能要到下个中心才生效。')+'</div>'+
             '<div class="row"><b id="lab-state" role="status"></b><button id="lab-stop">停止续果和轮换</button></div>'+
             '<h3>最近闪光</h3>'+mut('按战斗中的个体编号核对，最多保留 30 条。未确认入库不代表捕获失败。')+'<div id="lab-log"></div>'
+          // Only top up the same active berry. Once full, wait for a whole hour of room.
+          function berryPlan(s,family,keys,now,fill,filled){
+            const buff=s.buffs?.[family],until=buff?.until??0,left=until-now
+            if(!Number.isFinite(until)||left>0&&(!fill||!keys.includes(buff.key)))return null
+            if(left>(filled?420:475)*60000)return null
+            const key=left>0?buff.key:keys.find(k=>s.items?.[k]>0)
+            if(!key||!(s.items?.[key]>0))return {empty:true}
+            return {family,key,time:now,until,stock:s.items[key],active:left>0,fill}
+          }
+          function berryConfirmed(s,p,now){
+            const buff=s.buffs?.[p.family]
+            return buff?.key===p.key&&buff.until>Math.max(now,p.until)&&Number(s.items?.[p.key]??0)===p.stock-1
+          }
+          const fill=$('lab-fill'),filled=new Set()
           const slot=$('lab-slot'),checks=[...day.querySelectorAll('[data-buff]')]
           let logs=[],lastSeen='',message='自动操作已关闭',timer=0,pending=null,step='',due=0,activeSince=0,interacted=0
           const enabled=()=>slot.value!==''||checks.some(c=>c.checked)
@@ -10969,6 +10984,8 @@ document.addEventListener('error',hub.fallback,true);
           function paintDay(s){
             if(!s?.trainer){html($('lab-day'),mut('等待存档'));return}
             hub.trackStars(s,Date.now())
+            fill.disabled=!clientProfile(build()).topup
+            if(fill.disabled)fill.checked=false
             const now=new Date(),today=tradeDay.format(now),mon=new Date(now)
             mon.setUTCDate(mon.getUTCDate()-(mon.getUTCDay()+6)%7)
             const week=mon.toISOString().slice(0,10),t=s.tower||{},r=s.raids||{}
@@ -11018,6 +11035,7 @@ document.addEventListener('error',hub.fallback,true);
           }
           function stop(reason){
             clearTimeout(timer);pending=null;due=0;step='';slot.value=''
+            fill.checked=false;filled.clear()
             for(const c of checks)c.checked=false
             message=reason;activeSince=0;$('lab-state').textContent=message
           }
@@ -11033,7 +11051,9 @@ document.addEventListener('error',hub.fallback,true);
             if(slot.value!==''&&(!Array.isArray(s.team)||!Array.isArray(s.mons)))return '未读到完整队伍，请检查存档'
             return ''
           }
-          day.onchange=()=>{
+          day.onchange=e=>{
+            if(e.target===fill){filled.clear();if(!enabled())return}
+            if(e.target?.dataset?.buff)filled.delete(e.target.dataset.buff)
             if(!enabled())return hub.stopLab()
             const reason=dailyGuard(getLatestParsedSave())
             if(reason)return stop(reason)
@@ -11087,7 +11107,8 @@ document.addEventListener('error',hub.fallback,true);
             if(pending){
               const p=pending
               if(p.key){
-                if(s.buffs?.[p.family]?.until>now&&s.buffs[p.family].key===p.key){
+                if(berryConfirmed(s,p,now)){
+                  if(p.fill&&s.buffs[p.family].until-now>475*60000)filled.add(p.family)
                   pending=null;message=berries[p.family][0]+'树果已生效';return schedule(1200)
                 }
               }else{
@@ -11112,13 +11133,18 @@ document.addEventListener('error',hub.fallback,true);
             if(now>=due){
               for(const c of checks.filter(c=>c.checked)){
                 const family=c.dataset.buff,[name,...keys]=berries[family],left=s.buffs?.[family]?.until-now
-                if(left>0){delay=Math.min(delay,left+350);continue}
-                const key=keys.find(k=>s.items?.[k]>0)
-                if(!key){message=name+'果库存不足';continue}
-                const b=document.querySelector('#bag-panel .bag-cell.berry[data-k="'+key+'"]:not(.empty):not(.on):not([disabled])')
+                const top=fill.checked&&clientProfile(build()).topup
+                const plan=berryPlan(s,family,keys,now,top,filled.has(family))
+                if(!plan){
+                  if(top&&left>475*60000)filled.add(family)
+                  if(left>0)delay=Math.min(delay,left+350)
+                  continue
+                }
+                if(plan.empty){message=name+'果库存不足';continue}
+                const b=document.querySelector('#bag-panel .bag-cell.berry[data-k="'+plan.key+'"]:not(.empty):not([disabled])'+(plan.active?'.on':':not(.on)'))
                 if(!b){message='等待冒险背包加载';delay=Math.min(delay,5000);continue}
                 if(s!==getLatestParsedSave())return schedule(1000)
-                pending={family,key,time:now};b.click();return schedule(500)
+                pending=plan;b.click();return schedule(500)
               }
               due=now+delay
             }
@@ -12913,7 +12939,9 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
      const info=catchTest(seed,i,dex[id],mult);
      return {i,p,pass:info?.ok,tip:info?.tip||"投球未知"};
    }
-   return {rows,reg:reg.key,den,mult,test,weather:a.WEATHER.current(node),phase:a.DAYTIME.phase().key};
+   const weather=a.WEATHER.current(node),phase=a.DAYTIME.phase().key;
+   const conditions=new Set(a.DAYTIME.indoorNode?.(node)?[]:[phase==='morning'?'day':phase,weather]);
+   return {rows,reg:reg.key,den,mult,test,weather,phase,conditions};
  }
 
  if(plan.normal)return (function*(){
@@ -14830,7 +14858,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           document.head.appendChild(style);
           const card=document.createElement("section");
           card.id="fr-catch";card.dataset.frfold="capture";
-          card.innerHTML='<div class="zone-box"><div class="zone-head"><b>捕获预期</b><small data-head></small></div><div><div class="fr-row"><button type="button" data-list-toggle aria-controls="fr-catch-list" aria-expanded="false">展开列表</button></div><select data-route aria-label="查看路段"></select><small data-sub></small><div data-detail></div><div id="fr-catch-list" class="fr-list" data-list></div><small data-foot></small></div></div>';
+          card.innerHTML='<div class="zone-box"><div class="zone-head"><b>捕获预期</b><small data-head></small></div><div><div class="fr-row"><button type="button" data-list-toggle aria-controls="fr-catch-list" aria-expanded="false">展开列表</button></div><select data-route aria-label="查看路段"></select><small data-sub></small><div data-gems style="font-size:12px;line-height:1.5;color:#ffdb89;white-space:normal"></div><div data-detail></div><div id="fr-catch-list" class="fr-list" data-list></div><small data-foot></small></div></div>';
           const el=k=>card.querySelector('[data-'+k+']');
           const folds=prefs.sideFold??={},hidden=prefs.frHidden??={};
           const labels={shiny:'闪光预测',eggs:'孵蛋观星',capture:'捕获预期',stats:'挂机速览',trade:'交易进度','level-eta':'距满级时间','route-drops':'本轮道具',bag:'背包道具',zone:'区域图鉴',side:'任务与缺图'}
@@ -15160,7 +15188,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(!mount())return;
             renderSide(s,now)
             const a=s?.adv;
-            const empty=msg=>{listKey="";clearTimeout(scanTimer);scan=null;stamp='';result=null;put('list','');if(!boss){put('detail','');say('head','')}put('route','');say('foot','');say('sub',msg)};
+            const empty=msg=>{listKey="";clearTimeout(scanTimer);scan=null;stamp='';result=null;put('list','');if(!boss){put('detail','');say('head','')}put('route','');say('foot','');say('sub',msg);say('gems','')};
             const boss=s?.trainer?bossForecast(s,now):null
             if(boss&&lastMmRaw!==lastRaw)readSync(false)
             bossBadge(boss)
@@ -15201,6 +15229,8 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             }
             const {rows,den,mult}=result;
             say('sub',hub.routeLabel(route)+' · '+rows.length+' 种 · 捕获 ×'+mult+(live?.name===route?'':' · 预览'));
+            const stones=!node.special&&hub.areaGems?.(s,result,route)
+            say('gems',stones?'有效捕获掉落 · '+stones:'')
             const nextList=stamp+"/"+target+"/"+listVersion;
             if(listKey!==nextList){
               put('list',rows.map(x=>'<button type="button" class="fr-monrow '+(x.id===target?'active':'')+'" data-id-fr="'+x.id+'">'+hub.icon(x.id)+'<b>'+esc(monName(x.id))+'</b>'+(x.got?' ✓':'')+'<small>'+pct(x.p)+'<br>'+(counts[x.id]||0)+' 遇</small></button>').join(''));
@@ -15701,7 +15731,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.2.16</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.2.17</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -16140,7 +16170,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.2.16';
+  const VERSION = '2.2.17';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -23849,6 +23879,32 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     return bits;
   }
   /** The list, grouped by channel, missing stones first. Reuses the 道具 tab: no new panel. */
+  // The game rolls once per eligible family, then splits the drop across unfinished stones.
+  function areaGemRates(groups,save,ids,place,region,conditions,pity){
+    const a=save?.adv
+    if(!(a?.unlocked>100||a?.badges?.includes('Maître Kalos')))return []
+    const inv=save.mega||{},out=[]
+    const owns=(set,k)=>!!set?.[k]?.some(v=>v>0)
+    for(const g of groups){
+      if(!g.fam?.some(id=>ids.has(id))||g.when&&!conditions.has(g.when))continue
+      if(g.at&&!g.at.some(v=>v===place||v===region+':'+place||v===region+':*'))continue
+      const keys=[].concat(g.gem),left=keys.filter(k=>!owns(inv.g,k)||!owns(inv.s,k))
+      if(!left.length)continue
+      const tag=g.tag||g.gem,owned=keys.some(k=>owns(inv.g,k)||owns(inv.s,k))
+      const dry=inv.nd?.[tag]??(owned?0:Math.max(0,Math.floor(+inv.n?.[tag]||0)))
+      const from=({0.01:100,0.015:75,0.03:50})[g.rate]??Math.round(1.5/g.rate)
+      const rate=pity?Math.min(1,g.rate+Math.max(0,dry+2-from)*.005):g.rate
+      for(const key of left)out.push({key,chance:rate/left.length,up:rate>g.rate,shiny:owns(inv.g,key),family:g.fam.filter(id=>ids.has(id))})
+    }
+    return out
+  }
+  hub.areaGems=(save,result,place)=>{
+    const ms=state.data?.megaStones
+    if(!ms?.wild||!result.conditions)return ''
+    const ids=new Set(result.rows.map(x=>x.id))
+    return areaGemRates(ms.wild,save,ids,place,result.reg,result.conditions,ms.pity252)
+      .map(v=>v.family.map(displayName).join('/')+' → '+(v.shiny?'✨ ':'')+displayItem(v.key)+' '+Number((v.chance*100).toFixed(3))+'%'+(v.up?' ↑':'')).join(' · ')
+  }
   function megaStonesHtml(save) {
     const data = state.data;
     if (!data?.megaStones) return '';
