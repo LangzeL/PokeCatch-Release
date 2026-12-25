@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.2.20
+// @version      2.2.21
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.2.20';
+hub.version='2.2.21';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -10011,6 +10011,7 @@ document.addEventListener('error',hub.fallback,true);
     registerClient('app.ed54d3cde5.js','v0.6.313','wild retry rounds swap eggs daily reduced')
     registerClient('app.84d26a2ecc.js','v0.6.32','wild retry rounds swap eggs daily reduced topup')
     // Independent of other feature flags. Keep full checks enabled for new builds.
+    registerClient('app.109dfe8b29.js','v0.6.33','retry rounds swap eggs daily topup reduced singleShiny')
     const remoteEggClients=new Set()
     const eggClients=new Set(['app.a96e004254.js'])
     const clientProfile=name=>clientProfiles.get(name)||(eggClients.has(name)?{eggs:true,label:'已核对培育屋规则'}:{})
@@ -10154,9 +10155,9 @@ document.addEventListener('error',hub.fallback,true);
         return result
     }
     const roundRates=(d,reduced)=>({tf:(reduced?[0,.06,.13,.8]:[0,.07,.17,.8])[d],tp:d===3?.12:reduced?.009:.012})
-    function roundEstimate(raw,tier,now,reduced=forecastRules().reduced){
-        const d=raw<=5?3:raw<=20?2:1, fee=[75000,300000,1125000][tier]
-        const x={at:now,expires:now+10800000,tx:[0,20,8,3][d],...roundRates(d,reduced),tr:.82,sure:d===3,tt:[0,180,90,30][d],ta:.25}
+    function roundEstimate(raw,tier,now,reduced=forecastRules().reduced,grade=0){
+        const d=grade||(raw<=5?3:raw<=20?2:1), slow=grade===3?12:3, fee=[75000,300000,1125000][tier]
+        const x={at:now,expires:now+10800000,tx:[0,20,8,slow][d],...roundRates(d,reduced),tr:.82,sure:d===3,tt:[0,180,90,grade?120:30][d],ta:.25}
         const speeds=[]
         const speed=time=>{
             const i=Math.floor(time/3600000)-Math.floor(now/3600000)
@@ -10164,7 +10165,7 @@ document.addEventListener('error',hub.fallback,true);
         }
         let p=0,minutes=0,lo=Infinity,hi=0
         for(let j=0;j<12;j++){
-            x.t0=raw*3*(.8+(j+.5)/30)
+            x.t0=raw*slow*(.8+(j+.5)/30)
             let remain=1/12
             walkRounds(x,(time,chance)=>{
                 const m=(time-now)/60000
@@ -10262,11 +10263,28 @@ document.addEventListener('error',hub.fallback,true);
             return {key:x.id,reason:kind==="expire"&&!legacy?(x.dem===0?"无需求 · 换个组合":tick?"预计各轮均未成交":x.no&&ready===0?"未通过接受判定，且无有效成交时间":predicted===false&&ready>0?"未通过接受判定":ready===0&&x.dem>0?"本次等待时间超限":""):"",id:+x.mon.id,want:+x.want,shiny,tier,label,kind,at,expires,paid:Number(x.paid)||0}
         })
         for(const t of tiers)t.left=Math.max(0,t.left-t.pending)
-        return {tiers,orders,shiny,day,tierOf,legacy,modern,rounds,reference:profile.reference,reduced:profile.reduced,now,market:modern?marketHour(now):null}
+        return {tiers,orders,shiny,day,tierOf,legacy,modern,rounds,singleShiny:!!clientNow().singleShiny,reference:profile.reference,reduced:profile.reduced,now,market:modern?marketHour(now):null}
     }
     // Derived species weights for v0.6.272. Estimate only named, base-species shiny trades.
     const tradeWeights=[0,1.0385836509400674,1.5872693533234996,2.4004999479275146,0.9364884765263621,1.4729236232744725,2.2657565859259168,1.015979780104037,1.572503736084592,2.400818461264953,0.2848157299026864,0.359305997723389,0.807708198134285,0.2848157299026864,0.359305997723389,0.807708198134285,0.30550747096399267,0.5097471268514746,0.8162283268065875,0.30794179344179334,0.6032251099990229,0.33228227943649535,0.6726813779126609,0.41830744674222575,0.7808405672521547,0.5048388081578339,0.9181755823370602,0.3651483716701107,0.6572670690061992,0.37761434373258734,0.6014366638359027,0.970812149159779,0.37486805759635033,0.6014366638359027,0.970812149159779,0.5286276180058307,0.9485837999881718,0.5007637031772102,1.0149257663056501,0.3286335345030996,0.6353581667059927,0.2982045035305904,0.6645700364396014,0.39720505013387214,0.588359980510798,0.8515083262244882,0.5066666666666667,0.8640000000000001,0.3804018343220174,0.6734983296193094,0.3225477283085978,0.6207522318391882,0.39432417571784206,0.7179419475138641,0.394221373131925,0.7391650746223594,0.4546671554249573,0.8139287438099234,0.6739120175567487,1.2823582962651272,0.4,0.6160000000000001,0.952,0.524642147292847,0.81234913129215,1.184675816467719,0.3712341778646126,0.5915403621055794,0.8605329959025609,0.38709336062669664,0.6038656425776469,0.8851534846330461,0.40774901503162364,0.7522056456404279,0.3651483716701107,0.5696314598053727,0.8434927385579558,0.5752073470180054,0.841766849294642,0.3834057902536162,0.7156908084734169,0.3955774026426199,0.679175971306406,0.9448707220998444,0.49676484239726076,0.9037915197163067,0.538850705023689,0.9450612365030855,0.533988794753046,0.9858254672363925,0.6332780677641624,1.3080825662013844,0.3773199840591144,0.5915403621055794,0.8520128672302584,0.5751980871892507,0.4683075659182716,0.8275337353848481,0.41362594182798357,0.7254362672060019,0.40166320883712175,0.7156908084734169,0.6427372022149574,1.2577872634114244,0.6136103210179851,0.8272557041205578,3.5025916330837292,3.5025916330837292,0.9940657255265704,0.42434287823277805,0.7338635658849221,0.7697272244113496,1.0665099884931013,2.3579652245103193,0.5691579224966835,1.1265433857601754,0.5834076143181921,1.0442007469830692,0.5026486077724904,0.8482195256160775,0.593002820970535,1.0883345890753346,1.0623244953089115,1.3770607453181927,1.775151115111466,1.8142339811258097,1.8274572498419768,1.3770607453181927,1.1210797264630288,0.2434322477800738,0.7887204828074391,2.168345605909415,0.4924258319787865,0.9456909908073365,1.8331856129496062,1.8331856129496062,1.8331856129496062,3.040711417732029,2.7327912741642284,4.572614131981836,2.7327912741642284,4.572614131981836,3.96447184843543,4.156921938165305,4.464842081733106,4.464842081733106,4.464842081733106,1.1775681155103794,1.796660606050384,2.994434343417306,5.234642440652607,4.618802153517006,1.003367131213695,1.5334478797794204,2.3191032749750495,1.03,1.62,2.492,1.1024005590494739,1.7062632856625615,2.6050357159704127,0.2882548597986353,0.6676786985103272,0.3188962445918967,0.6601882559795601,0.43274318789169475,0.7642407997483515,0.4067334492827362,0.6840286039970421,0.9116537679363763,0.44967148502483945,0.7521777567688223,0.747721972492549,1.678164782444512,1.616580753730952,1.8860108793527772,3.117691453623979,0.3894915964481181,0.6864789387398081,0.4459211024717597,0.6743451144134829,1.0992749125370473,0.8515083262244882,0.3541480981466305,0.7139625658636072,1.0527178229776557,0.9333333333333333,0.36311410307484876,0.592602216218153,0.9353819295208101,1.169204858012487,0.3003331483536241,0.8509439203352682,0.619363342538542,0.31788187883062613,0.7810811879838243,1.8331856129496062,1.8331856129496062,0.5045670424788681,0.7156908084734169,0.7853237124481428,1.0546253679229733,0.9611778488619352,0.6458459855391508,0.7986952322845517,1.536799791775103,1.5097428445898076,0.7158649760297973,0.9143408554800556,0.8390470785361211,1.510284741365018,1.3523059044680903,1.6524728943818312,2.173173988705273,1.4740554623801778,0.5233793327271588,0.5328664623211585,0.9688481133111974,0.6295510136666493,1.1293356946059534,0.3393144612784816,0.7329192363615202,1.2624725886279817,0.5113171437036131,0.9817289159109372,0.41774301768464434,1.7331792666571944,1.0813032260502449,0.5923681287847955,1.077032961426901,1.4951056149984854,0.6526254668644182,1.186591757935306,4.757366218122516,0.5771885884757829,0.5548606765399494,1.616580753730952,3.5025916330837292,2.347891094704478,2.7712812921102037,2.8097713100561785,0.8683846220724154,3.3954699232948595,4.464842081733106,4.464842081733106,4.464842081733106,1.4173527750312864,1.599675681416169,2.7311536024178498,5.234642440652607,5.234642440652607,4.618802153517006,1.0401994110817476,1.6307642380184817,2.4897676226537313,1.0705519517900481,1.6783491889353659,2.562417897510373,1.0883572398259136,1.7062632856625615,2.6296115246116427,0.2677754725580812,0.613449264405786,0.2921186973360886,0.613449264405786,0.2668734317451413,0.3366710985092551,0.7568256807951954,0.3366710985092551,0.7376655369775954,0.3727726882755535,0.6913238946201173,1.1386511205507814,0.378691704962503,0.7023009801122783,1.1567310260672818,0.5939696961966999,1.1606942907765254,0.3286335345030996,0.6426611341393949,0.44,0.7413333333333333,1.6115555555555556,0.5825458692796772,1.179817805143376,0.4275984144502924,0.8001163551747843,0.7771553064673562,1.4654928636241573,2.6034702766656435,0.6311339588978508,1.2983327154470077,0.6719441246611705,0.2921186973360886,0.5258136552049595,0.8349726098856531,0.43002153262193565,1.0320516782926454,1.4626206819470517,0.4564354645876384,0.40855058468556077,0.7542472332656506,0.6205374015050718,0.6205374015050718,0.598764159346999,0.9362494127971258,1.346312140107495,0.34080514689210334,0.5988433295389816,0.4211912559325918,0.8138271724799232,0.8707238368162433,0.8707238368162433,0.8595448531038706,0.8595448531038706,0.5269458773649887,0.37370706372970997,0.6934617169342034,0.5682256798846945,1.0283953288404961,0.6285393610547089,0.9428090415820635,0.3712341778646126,0.6718730038730036,0.5720657822831735,0.5237047514264757,0.8950590297107038,0.4381780460041329,0.35297675928110706,0.49660178547135053,0.8860933819194685,0.5253478565392367,0.8382998667938978,0.49196506952184077,0.9331466479962656,0.9030675862971501,0.9030675862971501,0.9657160076375494,0.9657160076375494,0.5928210522577618,1.1560010519026356,0.38230986075385187,0.6970948629849455,0.4119429204355498,0.8238858408710997,2.7327912741642284,4.572614131981836,2.7327912741642284,4.572614131981836,1.5396007178390019,4.988306325798366,3.233161507461904,1.4893067407022753,0.38385402869308977,0.7104552531065321,0.38385402869308977,0.7104552531065321,0.9857954111237243,1.5267442969103069,1.252850084141488,2.0014809331907024,0.39036002917941326,0.7494912560244734,0.35297675928110706,0.5988433295389816,0.9031336392640738,0.41992062742062736,0.7083878410400147,0.7083878410400147,1.1408673600964019,0.5624488580739745,1.4544949486180951,2.4435515136784,4.072585856130666,2.309401076758503,2.678650406454713,4.4644173440911885,4.464842081733106,4.464842081733106,4.464842081733106,4.618802153517006,4.618802153517006,5.157662404760656,5.157662404760656,5.234642440652607,4.618802153517006,4.618802153517006,1.0093218845673895,1.5425485405652555,2.3328666199906642,0.9212600067299134,1.4489720494198637,2.2289125599717905,1.039665473263538,1.6091637579811446,2.456789111979443,0.2982045035305904,0.49660178547135053,0.8264524812133506,0.3042903097250923,0.5988433295389816,0.2361292803466716,0.5608678988852901,0.32011340583079706,0.5301954356650007,0.8912054591228502,2.1554410049746027,0.8141313805289075,2.6943012562182536,4.572614131981836,2.6943012562182536,4.572614131981836,0.47012166354680607,1.0678477786277452,1.0678477786277452,0.36887055376120603,0.8598916843416966,0.6710886677630609,0.4952036618066012,0.8913665912518823,2.116950987028628,1.274205634895718,0.4510276332176621,0.7910330797971304,1.8785224718733957,0.9987683081342406,1.7151262670719027,0.5252160049463952,0.8643554824260675,1.0723730694119469,0.7549817968943062,0.6749705069002535,1.1809806546538628,2.1939310229205775,0.5714413697460476,0.9983723383891434,0.3759432581299116,0.7518865162598233,2.232421040866553,2.386381112650453,1.6935607896229021,0.8519006201821119,1.9656964838618058,1.331465358167459,2.1836031873946324,3.7281030028688846,3.002221399786054,2.1939310229205775,4.041451884327381,0.41156392643301853,0.7857129504630355,0.5971448694695617,1.0857179444901122,0.6647591758710532,1.3029279847072643,1.3115555555555556,0.8799999999999999,1.4719999999999998,1.2328800969004787,0.4065318537927233,0.7215331824201388,0.7449026782070257,0.9116537679363763,1.5956691386374557,1.37253605048339,0.8399985890640708,2.3992318770806627,2.3923076725204053,5.034494347333536,0.9814526812533817,1.8331856129496062,1.8331856129496062,1.0188589891400834,1.0070853210745334,4.11843192021933,1.6115555555555556,0.7668115805072325,0.9563820714895626,0.7494912560244734,1.4529132930209692,4.464842081733106,4.464842081733106,4.464842081733106,5.234642440652607,5.234642440652607,4.618802153517006,5.157662404760656,5.234642440652607,4.464842081733106,3.6950417228136048,4.618802153517006,4.618802153517006,4.618802153517006,5.542562584220407,4.618802153517006,1.2420245753412587,1.9985304530491164,2.980858980819021,1.278647742493106,2.0823691806316296,3.068754581983454,1.4170072766334998,2.2800935269466316,3.4008174639204,0.3103761159195941,0.613449264405786,0.3347193406976015,0.5404195900717638,0.8520128672302584,0.3420223081310037,0.6514246950594775,1.1892253065040408,2.248990642932958,1.124432990719004,2.1264593520685975,1.114743219061881,2.108134644656266,0.43042419501501183,0.8614380122149757,0.4401239262100337,0.590798089857037,0.9395559939253436,0.6510874989457904,1.1229931079271935,0.3544771360014732,0.5696314598053727,0.877573253247166,0.3931430801648192,0.6207522318391882,2.5249451772559635,4.692702987973278,2.4407261678810923,0.5745392630846945,0.6475998764669432,0.9420845939549976,0.6796959533473507,0.5719752721927758,0.8845259960168664,1.0690666824050647,1.0690666824050647,0.6863062700400575,0.7536821650144082,1.156968235767732,0.3164619221140959,0.5258136552049595,0.8264524812133506,0.4627872943070928,0.9520195768603052,0.4627872943070928,0.9520195768603052,0.5785452680305092,0.3641717167225497,0.5253052297381436,0.9061889362007008,0.43714985988788785,0.799359743794995,3.5487796546188997,0.6300663856428016,1.1283034967511094,0.5635042349717082,0.9482416091937711,0.8575715458368218,0.4664990175052176,0.8923525760594856,2.7327912741642284,4.572614131981836,3.086899439267199,5.237721642088284,0.40044604759822144,0.6923213126865299,1.1490657074336523,2.130994584695137,0.39999999999999997,0.752,0.38666666666666666,0.624,0.9146666666666664,0.38666666666666666,0.592,0.9146666666666664,1.029618356535061,1.916102882522297,0.3712341778646126,0.5769344272387749,0.9116537679363763,0.5319722585300363,0.9051468279466287,1.6717120036823967,0.7159920810973921,1.3501564957836538,0.3578454042367085,0.6777153778197255,0.4366749389262417,0.7508201934970603,2.5369467407559227,0.4391507838513819,0.7797335547756198,0.5947475862565771,1.1442553561159325,0.4129944675718325,0.7268702629264252,1.0021999079743134,0.84383506277514,1.4912866927589745,2.2123821100395484,0.40774901503162364,0.7083878410400147,0.3456966485800899,0.5581429526165815,0.915153309695656,2.4186142343943184,3.718619385381264,5.713976128756576,0.4236183214516383,0.841680992785878,1.5344852534779503,0.3785860634088469,0.7373118743110001,0.5732829435220738,0.7485332655416445,1.3088638814613895,1.4598281716004422,0.6480159413117664,1.239571087736963,0.7187175766286469,1.2429586325224835,1.9151241243122163,0.7312884795990917,1.2787101414704116,0.7730763927190397,1.2787101414704116,1.011267497502744,0.6092445861047973,1.9081113407998205,2.8679748952876136,4.77995815881269,2.7712812921102037,5.080682368868707,4.464842081733106,4.464842081733106,4.464842081733106,4.464842081733106,4.464842081733106,5.234642440652607,5.234642440652607,4.618802153517006,5.080682368868706,4.464842081733106,4.618802153517006,4.618802153517006,1.4606666666666668,2.2680000000000002,3.462666666666667,1.4102926643703972,2.254630748120492,3.434315296036837,1.2726364864589839,1.9697494663027582,3.0073129711865154,0.4155855026625808,0.8900894563355529,0.39800369821252873,0.6562766016569179,1.0001632502563762,0.25816513605203717,0.3299350438745035,0.7427410964217109,0.7959400942680086,1.312330496890668,0.6733333333333333,0.9893333333333333,1.7173333333333332,0.9561009066822254,1.740649993536897,1.0506279905861897,1.7933132942764272,1.424989688381269,1.1393594118104462,1.794731783336342,1.0430755178546338,1.7254073796881573,2.246624192302288,2.2369012347225197,3.6367684590327416,2.2369012347225197,3.778460736657394,1.0165059107878651,2.041482704165629,0.7865429365551357,1.5422410520688934,0.755754222247183,1.4000346967129065,0.7793715416924074,1.4170391667134683,0.3517595980422067,0.702545467093293,2.7866772992885935,4.81279184396472,2.7866772992885935,4.81279184396472,1.8331856129496062,1.4549092166266717,1.7997327697879786,3.8451508663751004,1.0327955589886444,1.867294370651469,2.891827565168204,3.6180616869216546,0.5605521087879937,1.0318512604485786,1.5448170859554309,2.7336345329981473,1.0023825525003252,2.0337814420467124,0.5906464660549894,1.5477348212542987,5.234642440652607,5.234642440652607,4.618802153517006,4.618802153517006,4.618802153517006,4.618802153517006]
-    function tradeEstimate(mon,want,rate,tier,at=null,rounds=false,reduced){
+    // v0.6.33 WORLD_SHINY. The level factor cancels between equal-level partners.
+    const shinyValues=[0,...Array.from("gLWI9HhNPYPWXQSLLJVgVWaWYORSSLFfZWNLZWKLIJTQSYaVVZYZbMNdWdXeZZXULUTSZRXOOFL7URhgcdccdUVhkQVSQJnbYXZUWbgXXVVfTQfVcbXeZOWQMXSbeTdWABKnSQNSNTRSOZe---SFN--WNRIHCNFPZdXZcdbZFYaTMLbXZaedZXRPbNZVXbMSZckJQYVXgZeZabZdefiPUgUbUadUMUVXcZWggRWVAcadSVXUeS---WGV---aKMPFITKMSYTYdZWXgTPOcWYccKOYXZZXUaeFgUYaXXXWVOZSWfihebVOklYeeaUVabaVQXPZcZbYTJYVPKWZSQbXZgYWOMQKKHSabYaVLTeXcVPOSUWYfYaHLaDU----------ZLOJEAVHOTLLVaYgZRMSXeSLLaUVTXZLPaaUTWTMSNUXcYVfnRSWWWZgXFRXecYYVVQSXebRhdQbZcVVQaYRWOLIOUTZf---------------XIKOEEZMMVZbYZVYVVVVUVaaXMJWUcUSVTcPccaakQTOQdKTUNKOROKZMIIUWTbScfaQNPMYOMMMJLJNHJMLISdUQLYVXYoKRWUQVVejXRRdWUTSVXbaIMWPSYLbLRRYXdTTOOKXOXWDPVS------------VTTaRJdVVYTQUJWVVVWYVTTVaVUYVgWURTUSOPYVSKXVSRaRZUJTVUjWUTeZVSYWRN------",(code,i)=>{
+        const n="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz".indexOf(code)
+        return (n<0?1:Math.exp(n/61*3.6-1.8))*(i>=649?2:1)
+    })]
+    function shinyPair(mon,want){
+        const scores=Object.values(mon.ivs||{})
+        if(scores.some(n=>!Number.isFinite(n)||n<0||n>31))return null
+        const iv=scores.length?scores.reduce((a,b)=>a+b,0)/(31*scores.length):.5
+        const ratio=shinyValues[mon.id]/shinyValues[want]*(.9+.2*iv)
+        const grade=ratio>=1.5?3:ratio>=.8?2:ratio>=.45?1:0
+        return grade?{grade,raw:Math.max(1,8*(1.25/ratio)**2.5)}:null
+    }
+    function tradeEstimate(mon,want,rate,tier,at=null,rounds=false,reduced,singleShiny=false){
+        if(singleShiny){
+            const pair=shinyPair(mon,want)
+            return pair&&roundEstimate(pair.raw,tier,at,true,pair.grade)
+        }
         const scores=Object.values(mon.ivs||{})
         const iv=scores.length?scores.reduce((a,b)=>a+Number(b),0)/(31*scores.length):.5
         const weights=rounds?roundWeights:tradeWeights
@@ -10280,26 +10298,34 @@ document.addEventListener('error',hub.fallback,true);
         const mean=(lo+hi)/2,fee=[75000,300000,1125000][tier]
         return {lo,hi,prob,mean,fee,cost:fee/prob,wait:mean+180*(1/prob-1)}
     }
-    function tradePlans(save,snap,from,to,mode,singles){
+    function tradePlans(save,snap,from,to,mode,singles,reserved=[]){
         if(snap.legacy||save.link)return '旧版或跨区连接状态下暂停配对估算。'
         const team=new Set(save.team||[]),counts=new Map(),best=new Map()
         const mons=(Array.isArray(save.mons)?save.mons:[]).filter(m=>m?.shiny&&!m.lent&&m.id>0&&m.id<=721)
         for(const m of mons)counts.set(m.id,(counts.get(m.id)||0)+1)
         const match=(id,q)=>!q||(/^\d+$/.test(q)?+q===id:monName(id).includes(q))
         const locked=new Set(snap.orders.filter(o=>o.shiny&&o.kind==='yes').map(o=>o.want))
+        for(const p of reserved){
+            locked.add(p.want)
+            if(mons.some(m=>m.uid===p.uid))counts.set(p.id,counts.get(p.id)-1)
+        }
+        const safe=snap.singleShiny&&mons.length?swapCopies(save):null
         const targets=snap.tiers.map(t=>t.ids.filter(id=>save.dex[id]?.n===1&&!snap.shiny.has(id)&&!locked.has(id)&&match(id,to)))
         if(!targets.some(a=>a.length))return '没有符合条件的缺图目标。需已捕获普通形态，且没有预计成交的同目标挂单。'
-        const cmp=(a,b)=>a.blocked-b.blocked||(mode==='cost'?a.cost-b.cost:a.wait-b.wait)||a.cost-b.cost||a.wait-b.wait||a.rank-b.rank||a.level-b.level||a.want-b.want
+        // Expected fees if every predicted failure is immediately withdrawn.
+        const spend=p=>snap.singleShiny?p.fee/p.prob:p.cost
+        const cmp=(a,b)=>a.blocked-b.blocked||(Number(!!a.unsafe)-Number(!!b.unsafe))||(mode==='cost'?spend(a)-spend(b):a.wait-b.wait)||spend(a)-spend(b)||a.wait-b.wait||a.rank-b.rank||a.level-b.level||a.want-b.want
         let eligible=0
         for(const m of mons){
+            if(reserved.some(p=>p.uid===m.uid))continue
             const tier=snap.tierOf(m.id),t=snap.tiers[tier],single=counts.get(m.id)===1
             if(!t?.ids.includes(m.id)||m.fav||!m.uid||team.has(m.uid)||(!singles&&single)||!match(m.id,from)||!targets[tier].length)continue
             eligible++
             for(const want of targets[tier]){
                 if(want===m.id)continue
-                const f=tradeEstimate(m,want,t.rate,tier,snap.modern?snap.now:null,snap.rounds,snap.reduced)
+                const f=tradeEstimate(m,want,t.rate,tier,snap.modern?snap.now:null,snap.rounds,snap.reduced,snap.singleShiny)
                 if(!f)continue
-                const plan={...f,id:m.id,want,tier,single,level:+m.level||1,rank:+m.rank||0,blocked:!t.left?1:0}
+                const plan={...f,uid:m.uid,id:m.id,want,tier,single,unsafe:safe&&!safe(m),level:+m.level||1,rank:+m.rank||0,blocked:!t.left?1:0}
                 if(!best.has(want)||cmp(plan,best.get(want))<0)best.set(want,plan)
             }
         }
@@ -10342,7 +10368,7 @@ document.addEventListener('error',hub.fallback,true);
         const spare=swapCopies(s),choices=[]
         for(const m of s.mons){
             if(!m?.shiny||m.id===x.mon.id||m.id===x.want||!t.ids.includes(m.id)||!spare(m))continue
-            const plan=tradeEstimate(m,x.want,t.rate,tier,now,true,snap.reduced)
+            const plan=tradeEstimate(m,x.want,t.rate,tier,now,true,snap.reduced,snap.singleShiny)
             if(plan)choices.push({mon:m,demand:plan.demand,grade:['','低需求','中需求','高需求'].indexOf(plan.demand),wait:plan.wait})
         }
         return choices.sort((a,b)=>b.grade-a.grade||a.wait-b.wait||(a.mon.rank||0)-(b.mon.rank||0)||a.mon.level-b.mon.level)[0]||null
@@ -10376,6 +10402,10 @@ document.addEventListener('error',hub.fallback,true);
         if(m.fav||x.slot!==-1||s.team?.includes(m.uid))return '仅支持从盒子送出的非收藏精灵'
         if(!Number.isFinite(x.expires)||x.expires<=now+8000)return '即将到期，请等游戏退回'
         if(mode!=='swap'&&x.dem===0)return '无需求，重挂同一组合无效，请等退款或换目标'
+        if(clientNow().singleShiny){
+            if(s.tradeOut?.mon?.shiny||s.worldOuts?.some(o=>o!==x&&o.mon?.shiny))return '新版只支持一笔闪光单，请等其他闪光订单结算'
+            if(mode!=='swap'&&!shinyPair(m,x.want))return '新版该组合无需求，保留原单'
+        }
         const rounds=hasRounds(x)||roundClient()
         if(rounds&&mode!=="swap"){
             if(x.dem===3||x.sure||x.ready>0||x.no===false)return '已有成交预期，请保留挂单'
@@ -11570,15 +11600,131 @@ document.addEventListener('error',hub.fallback,true);
           const modal=()=>one(document,'.modal.ot-dlg')
           const screen=()=>document.querySelector('#screen-trade.active')
           const sleep=ms=>new Promise(r=>setTimeout(r,ms))
+          // Keep the queue in this tab only. A target and a specific spare are pinned together.
+          const queue=[]
+          const pairText=p=>monName(p.id)+' Lv.'+p.level+' → '+monName(p.want)
+          function renderQueue(){
+            field('plans')._reserved=queue.slice()
+            field('plans')._refresh?.()
+            field('qlist').innerHTML=queue.map((p,i)=>'<div>'+(i+1)+' · '+esc(pairText(p))+' · '+p.fee.toLocaleString()+' ₽ <button type="button" class="dxbtn" data-remove="'+i+'">移除</button></div>').join('')
+            field('qstart').disabled=!queue.length||!!active
+            field('qstart').textContent='启动队列（'+queue.length+'）'
+          }
+          function verifyPair(s,p){
+            if(!s?.trainer?.id||s.trainer.id!==p.user||s.trainer.since!==p.since||s.link||!clientNow().singleShiny||
+               !Array.isArray(s.team)||s.team.length<6||!Array.isArray(s.mons))throw Error('请核对账号、地区、游戏版本并带满 6 只')
+            const snap=tradeSnapshot(s),m=s.mons.find(v=>v.uid===p.uid),t=snap.tiers[p.tier]
+            if(!m||m.id!==p.id||m.level!==p.level||(m.rank||0)!==p.rank||!swapCopies(s)(m)||retryIdentity(s,m,true))
+              throw Error('重复闪光已变化、受保护或无法唯一识别')
+            if(!t?.left||!t.ids.includes(m.id)||!t.ids.includes(p.want)||s.dex[p.want]?.n!==1||snap.shiny.has(p.want)||
+               m.id===p.want||shinyPair(m,p.want)?.grade!==p.grade||p.fee!==[75000,300000,1125000][p.tier])
+              throw Error('目标、需求或今日额度已变化')
+            if(!Number.isFinite(s.money)||s.money<p.fee)throw Error('余额不足')
+            return m
+          }
+          field('plans').addEventListener('click',e=>{
+            const b=e.target.closest('button[data-enqueue]')
+            if(!b||active)return
+            try{
+              const s=save(),p=field('plans')._choices?.[+b.dataset.enqueue]
+              if(!p||p.single||p.unsafe||p.blocked)throw Error('候选已变化')
+              verifyPair(s,p)
+              if(queue.some(v=>v.want===p.want||v.uid===p.uid))throw Error('已选择该目标或送出个体，请换一组')
+              const snap=tradeSnapshot(s)
+              if(snap.orders.some(o=>o.shiny&&o.want===p.want)||queue.filter(v=>v.tier===p.tier).length>=snap.tiers[p.tier].left)
+                throw Error('目标已有挂单或队列已占满本档额度')
+              queue.push(p);renderQueue();field('qmsg').textContent='已加入 · '+pairText(p)
+            }catch(err){field('qmsg').textContent=err.message}
+          })
+          field('qlist').onclick=e=>{
+            const b=e.target.closest('[data-remove]')
+            if(b&&!active){queue.splice(+b.dataset.remove,1);renderQueue();field('qmsg').textContent=''}
+          }
+          async function settle(job,x,check){
+            const until=x.expires+90000,confirmed=new WeakSet()
+            let seen=0
+            while(Date.now()<until){
+              check()
+              const s=save(),row=s.worldOuts?.find(v=>v.id===x.id)
+              if(row){
+                if(row.want!==x.want||row.mon?.uid!==x.mon.uid||row.no||row.friends||row.sending)throw Error('挂单变化，已暂停')
+              }else{
+                const log=s.tradeLog?.filter(v=>v.tid===x.id).at(-1)
+                if(log&&log.step!=='world-done')throw Error('未成交，已暂停')
+                if(!seen)seen=Date.now()
+                if(log?.uid===x.mon.uid&&log.shiny&&log.id===x.mon.id&&s.dex?.[x.want]?.shiny){
+                  const fx=one(document,'body > .rc-fx')
+                  if(fx?.matches('.lk-fx.tx-fx,.lk-fx.lk-evo')&&!confirmed.has(fx)&&
+                     fx.querySelector(':scope > button.fx-skip[disabled][data-gone="1"]')&&
+                     fx.querySelector(':scope > .rc-tap')?.getClientRects().length&&
+                     !fx.querySelector('button:not(.fx-skip),input,textarea,select,form,a,[role="button"]')&&!document.querySelector('.modal')){
+                    confirmed.add(fx);fx.dispatchEvent(new Event('pointerdown'))
+                  }
+                  if(Date.now()-seen>2500&&!document.querySelector('.modal,body > .rc-fx'))return
+                }
+                if(Date.now()-seen>90000)throw Error('未核实入图或仍有弹窗，已暂停')
+              }
+              await sleep(row?2000:450)
+            }
+            throw Error('等待结算超时，请手动核对')
+          }
+          field('qstart').onclick=async()=>{
+            if(active||!queue.length)return
+            const s=save(),limit=Number(field('limit').value)
+            try{
+              if(![1,3,5,10].includes(limit))throw Error('队列请先选有限重挂次数，单笔仍可不限')
+              if(hub.busyRoute?.()||hub.dexBusy?.()||hub.badgeActive?.()||document.hidden)throw Error('请先停止其他任务并保持前台')
+              queue.forEach(p=>verifyPair(s,p))
+              const snap=tradeSnapshot(s),pending=snap.orders.filter(o=>o.shiny)
+              const prev=s.worldOuts?.find(v=>v.id===pending[0]?.key)
+              if(pending.length&&(pending.length!==1||pending[0].kind!=='yes'||!prev?.world||prev.friends||!prev.mon?.uid||!prev.expires||snap.shiny.has(prev.want)||queue.some(p=>p.want===prev.want)))
+                throw Error('请先处理当前闪光单，队列不会撤回已有订单')
+              const budget=queue.reduce((sum,p)=>sum+p.fee*(1+limit),0)
+              if(!window.confirm('闪光队列 · '+queue.length+' 笔'+(prev?'，先等待现有闪光单成交':'')+'\n'+queue.map(p=>pairText(p)+' · 每次 '+p.fee.toLocaleString()+' ₽').join('\n')+
+                '\n每笔首挂后最多主动重挂 '+limit+' 次，撤单不退款。合计最多 '+budget.toLocaleString()+' ₽。预计成交后等待到账。保持前台，操作页面会停止，已提交订单保留。确认启动？'))return
+              const job=active={queue:true,since:s.trainer.since,user:s.trainer.id,build:hub.gameBuild(),rounds:true,spent:0,done:0}
+              hub.retrySince=Date.now()
+              document.addEventListener('pointerdown',interrupt,true)
+              document.addEventListener('keydown',interrupt,true)
+              let result='队列已完成'
+              try{
+                setOpen(false)
+                if(prev){
+                  show('队列 · 等待现有闪光订单到账')
+                  await settle(job,prev,()=>checkJob(job))
+                }
+                while(queue.length){
+                  checkJob(job)
+                  const p=queue[0],current=save(),mon=verifyPair(current,p)
+                  if(!freeSlot(current))throw Error('无可用闪光挂单位')
+                  Object.assign(job,{plan:p,count:0,max:limit+1,placed:null})
+                  result=await run(job,{mon,want:p.want,paid:p.fee})
+                  if(!job.placed)break
+                  show('队列 · '+pairText(p)+' · 等待到账，预计 '+new Date(roundResult(job.placed)).toLocaleTimeString()+' · 已付 '+job.spent.toLocaleString()+' ₽')
+                  await settle(job,job.placed,()=>checkJob(job))
+                  job.done++;result='队列已完成'
+                }
+              }catch(err){result=err.message}
+              finally{
+                document.removeEventListener('pointerdown',interrupt,true)
+                document.removeEventListener('keydown',interrupt,true)
+                active=null;renderQueue()
+                show(result+' · 已到账 '+job.done+' 笔，已确认支付 '+job.spent.toLocaleString()+' ₽'+(job.submitted?' · 最后一次提交待核实':''))
+              }
+            }catch(err){field('qmsg').textContent=err.message}
+          }
+          function checkJob(job){
+            if(job.abort||document.hidden||!supported()||hub.gameBuild()!==job.build)throw Error('已停止')
+            const s=save()
+            if(!s?.trainer||s.trainer.since!==job.since||s.trainer.id!==job.user||s.link)throw Error('存档或地区状态变化，已停止')
+          }
+          const freeSlot=s=>!s.tradeOut&&!s.worldOuts?.some(o=>o.mon?.shiny)&&(s.worldOuts?.length||0)<3
           async function run(job,x){
             const original=x.mon,m=job.swap?.mon||original,w=x.want,price=x.paid
             const first=()=>job.swap&&job.count===0
             const source=()=>first()?original:m
             const spare=s=>{const valid=swapCopies(s);return s.mons.some(v=>same(v)&&valid(v))}
-            const check=()=>{
-              if(job.abort||document.hidden||!supported()||hub.gameBuild()!==job.build)throw Error('已停止')
-              if(save()?.trainer?.since!==job.since||save()?.trainer?.id!==job.user||save()?.link)throw Error('存档或地区状态变化，已停止')
-            }
+            const check=()=>checkJob(job)
             const wait=async(fn,why,ms=6500)=>{
               const until=Date.now()+ms
               do{check();const v=fn();if(v)return v;await sleep(125)}while(Date.now()<until)
@@ -11614,6 +11760,8 @@ document.addEventListener('error',hub.fallback,true);
                    row.mon.id!==original.id||row.want!==w||row.paid!==price)throw Error('候选或原单变化，保留原单')
                 return
               }
+              if(job.queue&&(!current.mons.some(v=>v.shiny&&!v.lent&&v.id===m.id&&v.uid!==m.uid)||current.dex?.[w]?.shiny))
+                throw Error('保留个体或目标已变化，保留当前挂单')
               if(job.swap&&(!row||retryBlock(current,row,Date.now(),'repeat')||current.dex?.[w]?.shiny||
                   current.worldOuts.some(v=>v!==row&&v.want===w&&v.mon?.shiny)||
                   !current.mons.some(v=>v.shiny&&!v.lent&&v.id===m.id&&v.uid!==m.uid)||
@@ -11622,23 +11770,29 @@ document.addEventListener('error',hub.fallback,true);
               const v=job.swap?row:retryOrder(current,x.id)
               if(!v||!!hasRounds(v)!==job.rounds||!same(v.mon)||v.want!==w||v.paid!==price)throw Error('订单或额度已变，保留现状')
             }
-            if(document.querySelector('.modal'))throw Error('请先关闭游戏弹窗')
+            if(document.querySelector('.modal,body > .rc-fx'))throw Error('请先关闭游戏弹窗')
             if(!screen())click(one(document,'#tabs [data-screen="trade"]'))
             while(job.count<job.max){
-              show('重挂 '+(job.count+1)+' / '+(Number.isFinite(job.max)?job.max:'不限')+' · 核对订单中，请勿操作')
-              await tab('mine')
-              const wd=await wait(()=>one(screen(),'button[data-wd="'+x.id+'"]'),'未找到原挂单')
-              const row=wd.closest('.ot-link')
-              validate()
-              if(row?.querySelector('.ot-fr'))throw Error('好友限定挂单，保留原单')
-              if(job.rounds&&!one(row,'.ot-dem.d'+x.dem))throw Error('游戏需求档位与存档不符，保留原单')
-              if(!box(row,'give',source().id)||!box(row,'get',w)||document.querySelector('.modal'))throw Error('原订单无法核对')
-              click(wd)
-              const cancel=await wait(()=>one(modal(),'.modal-actions button.danger'),'无法核对撤单窗口')
-              validate()
-              if(!box(modal(),'give',source().id)||!modal().querySelector('.ot-dlg-hero'))throw Error('撤单对象不符')
-              click(cancel)
-              await wait(()=>!document.querySelector('.modal')&&available(),'未确认原个体回到盒子')
+              if(job.queue&&!job.count){
+                check()
+                show('队列 · 正在首挂 '+pairText(job.plan))
+              }else{
+                show('重挂 '+(job.count+1)+' / '+(Number.isFinite(job.max)?job.max:'不限')+' · 核对订单中，请勿操作')
+                await tab('mine')
+                const wd=await wait(()=>one(screen(),'button[data-wd="'+x.id+'"]'),'未找到原挂单')
+                const row=wd.closest('.ot-link')
+                validate()
+                if(row?.querySelector('.ot-fr'))throw Error('好友限定挂单，保留原单')
+                if(job.rounds&&!one(row,'.ot-dem.d'+x.dem))throw Error('游戏需求档位与存档不符，保留原单')
+                if(!box(row,'give',source().id)||!box(row,'get',w)||document.querySelector('.modal'))throw Error('原订单无法核对')
+                click(wd)
+                const cancel=await wait(()=>one(modal(),'.modal-actions button.danger'),'无法核对撤单窗口')
+                validate()
+                if(!box(modal(),'give',source().id)||!modal().querySelector('.ot-dlg-hero'))throw Error('撤单对象不符')
+                click(cancel)
+                await wait(()=>!document.querySelector('.modal')&&available(),'未确认原个体回到盒子')
+              }
+              if(clientNow().singleShiny&&!freeSlot(save()))throw Error('没有可用的闪光挂单位')
               await tab('1')
               const add=await wait(()=>one(screen(),'.ot-link.empty button.ot-box.give.add'),'无挂单位或额度')
               if(!available())throw Error('送出个体发生变化')
@@ -11663,15 +11817,27 @@ document.addEventListener('error',hub.fallback,true);
               if(job.rounds&&!one(d,'.ot-dem.d1,.ot-dem.d2,.ot-dem.d3'))throw Error('无法确认新挂单需求，已停止')
               if(!Number.isFinite(s.money)||s.money<price||!a.tiers[a.tierOf(m.id)]?.left||s.dex?.[w]?.n!==1)throw Error('可用次数或目标已变')
               if(job.swap&&!one(d,'.ot-dem.d'+job.swap.grade))throw Error('实际需求与候选不符，未提交')
+              if(clientNow().singleShiny){
+                const grade=shinyPair(m,w)?.grade
+                if(!freeSlot(s)||!grade||!one(d,'.ot-dem.d'+grade))throw Error('挂单位或需求变化，未提交')
+                if(job.queue)verifyPair(s,job.plan)
+              }
               const old=new Set(s.worldOuts?.map(v=>v.id))
               show('正在提交，请勿重复操作')
-              click(post)
               job.submitted=true
+              if(job.queue&&!job.count)queue.shift()
+              click(post)
               x=await wait(()=>save()?.worldOuts?.find(v=>!old.has(v.id)&&v.world&&same(v.mon)&&v.want===w&&v.paid===price),'未确认结果，请检查我的挂单',10000)
               job.count++;job.submitted=false
+              if(job.queue){
+                job.spent+=price
+                if(x.friends||x.sending||x.dem!==job.plan.grade||x.id!=='world-'+x.at||x.expires!==x.at+10800000)
+                  throw Error('新订单状态异常，请核对')
+              }
               if(job.rounds&&!hasRounds(x))return '新订单数据不全，保留订单等待游戏结算'
               const predicted=worldResult(x,!!clientNow().hourly)
               if(predicted===null)return '订单数据不全，保留订单等待游戏结算'
+              if(job.queue&&predicted)job.placed=x
               if(predicted)return '预计成交，已停止重挂。保留订单等待 '+new Date(job.rounds?roundResult(x):x.ready).toLocaleTimeString('zh-CN')+' 结算'
               if(job.count>=job.max)return '达到重挂上限，最后一单保留'
               validate()
@@ -11790,6 +11956,12 @@ document.addEventListener('error',hub.fallback,true);
           </div>
           <label><input type="checkbox" data-single> 允许列出仅有一只的闪光</label>
           <small>沿用上方送出条件。只比较盒中基础物种，排除队员、收藏和已预计换到的目标。各方案独立比较，游戏内确认资格与余额。</small>
+          <div data-qpanel hidden style="padding:12px;border:1px solid #41627c;border-radius:10px;margin:10px 0">
+            <b>闪光交易队列</b>
+            <small>从上方配对加入重复闪光，保留至少一只。只挂一笔，到账再继续。每笔沿用上方重挂上限，请选有限次数。切后台、点击或按键停止，刷新清空队列。</small>
+            <div data-qlist></div><small data-qmsg role="status"></small>
+            <button type="button" class="dxbtn" data-qstart disabled>启动队列（0）</button>
+          </div>
           <div data-advice></div><div class="tr-grid" data-plans></div>
 
           <h3>可换的缺图闪光 <button type="button" class="dxbtn" data-board>查看闪光报价 ↗</button></h3>
@@ -11810,7 +11982,8 @@ document.addEventListener('error',hub.fallback,true);
             if(!s?.trainer||!s.adv||!s.dex){put('boardstats','');put('retryhint','');put('rates','等待训练家存档');put('orders','');put('picks','');put('preview','');return}
             const snap=tradeSnapshot(s,now)
 
-            put('rule',snap.rounds?(snap.reference?'参考预测 · 沿用上版分轮规则':clientNow().label||'分轮交易')+' · 市场'+snap.market.name+'。闪光按需求分轮判定，高需求最迟 30 分钟。自然到期退费，主动撤回不退。':snap.modern?'市场'+snap.market.name+' · 成交按预定判定时段计算，最高 95%。自然到期退费，主动撤回不退。':snap.legacy?'v0.6.27 · 可用次数已扣除挂单占用。':'v0.6.272 · 按挂单日计，可用次数已扣除当天挂单占用。未成交到期退回不扣次数。')
+            if(field('qpanel'))field('qpanel').hidden=!snap.singleShiny
+            put('rule',snap.singleShiny?'v0.6.33 · 闪光挂单 '+snap.orders.filter(o=>o.shiny).length+' / 1 · 市场'+snap.market.name+'。高需求基础间隔 12 分钟，保底目标 120 分钟。自然到期退费，主动撤回不退。':snap.rounds?(snap.reference?'参考预测 · 沿用上版分轮规则':clientNow().label||'分轮交易')+' · 市场'+snap.market.name+'。闪光按需求分轮判定，高需求最迟 30 分钟。自然到期退费，主动撤回不退。':snap.modern?'市场'+snap.market.name+' · 成交按预定判定时段计算，最高 95%。自然到期退费，主动撤回不退。':snap.legacy?'v0.6.27 · 可用次数已扣除挂单占用。':'v0.6.272 · 按挂单日计，可用次数已扣除当天挂单占用。未成交到期退回不扣次数。')
             put('rates',snap.tiers.map((t,i)=>`<article>${TIER_DATA.meta[i][2]}　<strong>${t.left} / ${t.cap}</strong>　已用 ${t.used} · 占用 ${t.pending}
              <small>闪光收集 ${t.got} / ${t.ids.length} · ${pct(t.ratio)}</small>
              ${snap.modern?'按交易双方的需求估算':'接受率 '+(t.ids.length?pct(t.rate):'—')}</article>`).join(''))
@@ -11819,19 +11992,24 @@ document.addEventListener('error',hub.fallback,true);
             put('preview',!query?'':matches.map(({id,t,i})=>'<div>'+label(id)+' · '+TIER_DATA.meta[i][2]+' · <strong>'+(snap.modern?'需配对估算':pct(t.rate))+'</strong> · 余 '+t.left+' 次</div>').join('')||'<small>未找到符合条件的基础物种，请检查名称、开放地区和任务进度。</small>')
             const target=field('want').value.trim().replace(/^#/,'')
             const mode=field('mode').value,singles=!!field('single').checked
-            const key=JSON.stringify([snap.day,snap.reference,snap.legacy,snap.rounds,snap.reduced,snap.modern&&Math.floor(now/60000),query,target,mode,singles])
+            const reserved=snap.singleShiny?field('plans')._reserved||[]:[]
+            if(snap.singleShiny)field('plans')._refresh=display
+            const key=JSON.stringify([reserved.map(p=>[p.uid,p.want]),snap.day,snap.singleShiny,snap.reference,snap.legacy,snap.rounds,snap.reduced,snap.modern&&Math.floor(now/60000),query,target,mode,singles])
             if(lastSave!==s||key!==lastPlan){
-              const plans=tradePlans(s,snap,query,target,mode,singles)
+              const plans=tradePlans(s,snap,query,target,mode,singles,reserved)
+              if(snap.singleShiny)field('plans')._choices=Array.isArray(plans)?plans.map(p=>({...p,user:s.trainer.id,since:s.trainer.since,grade:['','低需求','中需求','高需求'].indexOf(p.demand)})):[]
               const mins=n=>n<60?Math.round(n)+' 分':(n/60).toFixed(1)+' 小时'
               const price=n=>Math.round(n).toLocaleString('zh-CN')+' ₽'
               put('plans',typeof plans==='string'?'<small>'+plans+'</small>':plans.map((p,i)=>`<article>
-                <small>${p.blocked?'本档暂无可用次数':snap.orders.length>=3?'等待空位':i?'备选':'首选'} · ${TIER_DATA.meta[p.tier][2]}</small>
+                <small>${p.blocked?'本档暂无可用次数':snap.orders.length>=3||snap.singleShiny&&snap.orders.some(o=>o.shiny)?'等待空位':i?'备选':'首选'} · ${TIER_DATA.meta[p.tier][2]}</small>
                 ${label(p.id)} Lv.${p.level} → ${label(p.want)}
                 ${p.single?'<div style="color:#ffd78c">仅有一只，送出后将失去该个体</div>':''}
                 <br>${p.demand?p.demand+' · 估算':''}单次成交 <strong>${pct(p.prob)}</strong>
                 <br>成功时约 ${Math.floor(p.lo)}–${Math.ceil(p.hi)} 分
                 <br>平均总耗时 ${mins(p.wait)}${p.demand?'<small>按当前行情估算，未成交等到期退款再挂。挂出后以「我的挂单」为准。</small>':''}
-                <small>单次 ${price(p.fee)} · 平均每成交一笔 ${price(p.cost)}</small></article>`).join(''))
+                <small>单次 ${price(p.fee)} · 自然到期模式每笔 ${price(p.cost)}</small>
+                ${snap.singleShiny?'<small>预计退回即撤单重挂时，平均每笔约 '+price(p.fee/p.prob)+'</small>':''}
+                ${snap.singleShiny&&!p.blocked&&!p.single&&!p.unsafe?'<button class="dxbtn" type="button" data-enqueue="'+i+'">加入队列</button>':''}</article>`).join(''))
               lastSave=s;lastPlan=key
             }
             const expiring=snap.orders.filter(o=>o.kind==='expire'&&o.at>now).length
@@ -15830,7 +16008,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.2.20</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.2.21</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -16269,7 +16447,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.2.20';
+  const VERSION = '2.2.21';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
