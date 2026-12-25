@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.2.22
+// @version      2.2.23
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.2.22';
+hub.version='2.2.23';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -1357,8 +1357,8 @@ document.addEventListener('error',hub.fallback,true);
                 if (wxVal !== undefined) return wxVal
                 const k = `${wxPrefix}${slot}`
                 if (wxCache.has(k)) return (wxVal = wxCache.get(k))
-                wxVal = mcEntry && isMegaChapterActiveAt(mcEntry.key, slot) ? mcEntry.when : rollSiteWeather(ch, nodeKeys, slot, curSlot, curIsNight)
-                if(mcEntry && wxVal===mcEntry.when && !isMegaChapterActiveAt(mcEntry.key,slot))wxVal=({storm:"rain",blizzard:"snow"})[wxVal]||wxVal
+                wxVal = mcEntry && isMegaChapterActiveAt(mcEntry.key, slot,ctx.roamHours) ? mcEntry.when : rollSiteWeather(ch, nodeKeys, slot, curSlot, curIsNight)
+                if(mcEntry && wxVal===mcEntry.when && !isMegaChapterActiveAt(mcEntry.key,slot,ctx.roamHours))wxVal=({storm:"rain",blizzard:"snow"})[wxVal]||wxVal
                 wxCache.set(k, wxVal); return wxVal
             }
             const wxSegs =
@@ -2146,7 +2146,13 @@ document.addEventListener('error',hub.fallback,true);
         ready: (c) => c.unlocked >= minCh && (!extraReady || extraReady(c))
     })
 
-    const isMegaChapterActiveAt = (gemKey, slot) => {
+    function roamIntervals(s){
+        const b=s?.buffs?.roam
+        if(!b||b.side==='from'&&s.link?.side==='to'||!clientNow().megaHours)return []
+        return [[b.at??b.until-8*3600000,b.until],b.was].filter(v=>Array.isArray(v)&&v.length===2&&v.every(Number.isFinite)&&v[0]<v[1])
+    }
+    const isMegaChapterActiveAt = (gemKey, slot, intervals) => {
+        if(intervals?.length&&intervals.some(([start,end])=>start<slot*SLOT_MS&&end>(slot-1)*SLOT_MS)&&isMegaChapterActiveAt(gemKey,slot-1))return true
         const hit = (s) => wxHash(`mraid:${gemKey}|${s}`) < 0.075
         let streak = 0
         while (streak < 16 && hit(slot - streak)) streak++
@@ -2179,8 +2185,8 @@ document.addEventListener('error',hub.fallback,true);
     const wMegaTrial = (gemKey) => (c) => {
         const curSlot = Math.floor(c.nowMs / SLOT_MS)
         const out = []
-        for (let slot = curSlot; slot < curSlot + 960 && out.length < 3; slot++) {
-            if (isMegaChapterActiveAt(gemKey, slot)) {
+        for (let slot = curSlot; slot < curSlot + 960 && out.length <= 3; slot++) {
+            if (isMegaChapterActiveAt(gemKey, slot,c.roamHours)) {
                 pushMergedWindow(out, slot * SLOT_MS, (slot + 1) * SLOT_MS)
                 while (out.length && out[0].end <= c.nowMs) out.shift()
             }
@@ -4284,7 +4290,7 @@ document.addEventListener('error',hub.fallback,true);
         const audiniteCounts = [Math.max(0, Math.floor(+safeS.mega?.au?.[0] || 0)), Math.max(0, Math.floor(+safeS.mega?.au?.[1] || 0))]
 
         return {
-            nowMs,
+            nowMs,roamHours:roamIntervals(safeS),legTries:safeS.legTries||{},
             adv,
             curCh,
             unlocked,
@@ -4460,7 +4466,11 @@ document.addEventListener('error',hub.fallback,true);
                     hasTimeCond = true
                     rawWins = calcDayNightWindows(lz.w, ctx.nowMs, ctx.dayLocked)
                 }
-                const capPct = tid === 493 || lz?.wb ? 1 : calcCapturePct(tid, null, ctx.captureBuffMult)
+                const pity = clientNow().pity && !adv.zone.elite && !adv.zone.chroma && !adv.zone.mch &&
+                    !isMegaId(tid) && isLegendId(tid)
+                const capPct = tid === 493 || lz?.wb ? 1 : pity
+                    ? 100 * Math.min(.6,3/255+Math.max(0,(ctx.legTries[tid]||0)-249)*.001)*ctx.captureBuffMult
+                    : calcCapturePct(tid, null, ctx.captureBuffMult)
                 const fmtWins = rawWins.slice(0, 2).map((w) => formatWindowLine(w, ctx.nowMs))
                 rows.push({
                     id: tid,
@@ -6150,6 +6160,18 @@ document.addEventListener('error',hub.fallback,true);
 
     function frStoneRate(rate,dry,from,step=.005){return Math.min(1,rate+Math.max(0,dry+2-from)*step)}
     function frWildRate(rate,dry){return frStoneRate(rate,dry,({0.01:100,0.015:75,0.03:50})[rate]??Math.round(1.5/rate))}
+    function hordeStoneRate(rate,dry,size){
+        let miss=1
+        for(let i=0;i<size;i++)miss*=1-frWildRate(rate,dry+i)
+        return 1-miss
+    }
+    hub.hordeStoneRate=hordeStoneRate
+    hub.trialWeather=(save,ch,step,ms,raw)=>{
+        const m=MEGA_CHAPTER_BY_CH[ch],a=save?.adv
+        if(!m||!m.at.includes(step.name)||!(a?.unlocked>=ch&&(a.unlocked>100||a.badges?.includes("Maître Kalos"))))return raw
+        if(isMegaChapterActiveAt(m.key,Math.floor(ms/SLOT_MS),roamIntervals(save)))return m.when
+        return m.when===raw?({storm:"rain",blizzard:"snow"})[raw]||raw:raw
+    }
     function simulateSingleWildDrop(seed, tag, rate, startK, hasN, hasS,dry) {
         let vN = !!hasN,
             vS = !!hasS,
@@ -6439,18 +6461,19 @@ document.addEventListener('error',hub.fallback,true);
                         ? charizardRes[key]
                         : simulateSingleWildDrop(seed, meta.tag, meta.rate, Math.max(0, Math.floor(+nCounts[meta.tag] || 0)), hasN, hasS,wildDry(meta.tag))
                     if (!hasN) {
-                        const r = fmtSim(sim.norm, "只", 25)
+                        const r = fmtSim(sim.norm, clientNow().hordeDrops?"次判定":"只", 25)
                         normText = meta.story ? `${r.text}（或密阿雷/剧情必得）` : r.text
                         normTone = meta.story ? "soon" : r.tone
                     }
                     if (!hasS) {
-                        const r = fmtSim(sim.shiny, "只", 25)
+                        const r = fmtSim(sim.shiny, clientNow().hordeDrops?"次判定":"只", 25)
                         shinyText = r.text
                         shinyTone = r.tone
                     }
                     if (meta.story) subNote = meta.story
                     const misses=wildDry(meta.sharedKeys?"charizardite":meta.tag)
                     if(!done)subNote=(subNote?subNote+" · ":"")+"连续未出 "+misses+" 次 · 下次掉石 "+Math.round(frWildRate(meta.rate,misses)*1000)/10+"%"
+                    if(!done&&clientNow().hordeDrops)subNote+=" · 同种 5 只群战至少一石 "+(100*hordeStoneRate(meta.rate,misses,5)).toFixed(2)+"%（首掉即停，按判定次数计）"
                     if (!done) {
                         sortValN = !hasN && sim.norm != null ? sim.norm : Infinity
                         sortValS = !hasS && sim.shiny != null ? sim.shiny : Infinity
@@ -6741,10 +6764,10 @@ document.addEventListener('error',hub.fallback,true);
             if (def.alwaysShiny ? hasS : hasN && hasS) continue
             const unlocked = kalosDone && ctx.unlocked >= def.ch
             const lockReason = !kalosDone ? "未通关卡洛斯" : ctx.unlocked < def.ch ? "地图未解锁" : ""
-            if (isMegaChapterActiveAt(def.key, curSlot)) {
+            if (isMegaChapterActiveAt(def.key, curSlot,ctx.roamHours)) {
                 let endSlot = curSlot + 1
-                while (endSlot < curSlot + 4 && isMegaChapterActiveAt(def.key, endSlot)) endSlot++
-                const startMs = curSlot * SLOT_MS
+                while (endSlot < curSlot + 4 && isMegaChapterActiveAt(def.key, endSlot,ctx.roamHours)) endSlot++
+                const startMs = (isMegaChapterActiveAt(def.key,curSlot)?curSlot:curSlot-1) * SLOT_MS
                 const endMs = endSlot * SLOT_MS
                 liveItems.push({
                     ...def,
@@ -6761,12 +6784,12 @@ document.addEventListener('error',hub.fallback,true);
                 continue
             }
             for (let slot = curSlot + 1; slot <= curSlot + 2; slot++) {
-                if (!isMegaChapterActiveAt(def.key, slot)) continue
+                if (!isMegaChapterActiveAt(def.key, slot,ctx.roamHours)) continue
                 const startMs = slot * SLOT_MS
                 const waitMs = startMs - nowMs
                 if (waitMs > 0 && waitMs <= 30 * 60000) {
                     let endSlot = slot + 1
-                    while (endSlot < slot + 4 && isMegaChapterActiveAt(def.key, endSlot)) endSlot++
+                    while (endSlot < slot + 4 && isMegaChapterActiveAt(def.key, endSlot,ctx.roamHours)) endSlot++
                     const endMs = endSlot * SLOT_MS
                     soonItems.push({
                         ...def,
@@ -7909,7 +7932,7 @@ document.addEventListener('error',hub.fallback,true);
                 const mcDirect = advNode.megaRaid
                 const mcRoute = !mcDirect && kalosDone && ch <= unlocked ? MEGA_CHAPTER_BY_CH[ch] : null
                 const mcKey = mcDirect || (mcRoute && mcRoute.at.includes(advNode.name) ? mcRoute.key : "")
-                if (mcKey && MEGA_CHAPTER_WHEN[mcKey] && isMegaChapterActiveAt(mcKey, targetSlot)) return MEGA_CHAPTER_WHEN[mcKey]
+                if (mcKey && MEGA_CHAPTER_WHEN[mcKey] && isMegaChapterActiveAt(mcKey, targetSlot,roamIntervals(S))) return MEGA_CHAPTER_WHEN[mcKey]
             }
             const nodeKeys = nodeClimateKeys(advNode, ch)
             const key = `${isPensionPark ? "park" : ch}|${targetSlot}|${nodeKeys ? nodeKeys.join(",") : ""}`
@@ -10011,7 +10034,7 @@ document.addEventListener('error',hub.fallback,true);
     registerClient('app.ed54d3cde5.js','v0.6.313','wild retry rounds swap eggs daily reduced')
     registerClient('app.84d26a2ecc.js','v0.6.32','wild retry rounds swap eggs daily reduced topup')
     // Independent of other feature flags. Keep full checks enabled for new builds.
-    registerClient('app.109dfe8b29.js','v0.6.33','retry rounds swap eggs daily topup reduced singleShiny')
+    registerClient('app.109dfe8b29.js','v0.6.33','wild pity megaHours hordeDrops retry rounds swap eggs daily topup reduced singleShiny')
     const remoteEggClients=new Set()
     const eggClients=new Set(['app.a96e004254.js'])
     const clientProfile=name=>clientProfiles.get(name)||(eggClients.has(name)?{eggs:true,label:'已核对培育屋规则'}:{})
@@ -13168,10 +13191,11 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
  const buff=f=>{const b=save.buffs?.[f];return b&&b.until>now&&t.BUFF_BERRIES[b.key]&&!(b.side==="from"&&save.link?.side==="to")?b:null}
  const n=a.Game={S:{...save,adv:{...adv,zone:null,event:null,league:null}},time:()=>now,now:()=>now,DEX:new Proxy(dex,{get:(o,k)=>o[k]||o[base(k)]}),PREVO:prev,fixedRoll,buff,buffMult:f=>t.BUFF_BERRIES[buff(f)?.key]?.mult||1,isLegend:id=>LEGENDARY_MYTHICAL_IDS.has(id),tierOf:id=>({key:TIER_DATA.meta[DEX_TIER_MAP.get(id)??0][1]}),caughtHere:id=>!!save.dex?.[id]?.regs?.[r.regionOf(n.S.adv.chapter).key]}
  a.DAYTIME=function(){const t=[{key:"morning",from:8,name:e("Matin"),icon:"🌅"},{key:"day",from:10,name:e("Jour"),icon:"☀️"},{key:"night",from:20,name:e("Nuit"),icon:"🌙"}];let r=null;const n=(C=new Date(a.Game?.now?.()??a.Clock?.now()??Date.now()))=>{const O=C.getHours();return O>=t[2].from||O<t[0].from?2:O>=t[1].from?1:0},U=()=>{const C=a.Game?.S?.adv;return!!a.STORY?.CHAPTERS[C?.chapter]?.day&&!(C.unlocked>C.chapter)},L=()=>r?t.findIndex(C=>C.key===r):U()?1:n(),la=()=>t[L()],X=C=>!C||C==="night"==(L()===2),F=()=>t[(L()+1)%3].from,Xe=/cave|tunnel|tower|mansion|silph|power-plant|well|ruins-of-alph-interior|ice-path|whirl|mortar|falls|dragons-den|seafoam|mt-moon|victory-road|-b?\d+f\b|underground|dojo|rocket-hq|house|lab|department|game-corner|pokemon-center|mt-silver-(?!outside)/,ra=C=>Xe.test(C),Ie=/^(cave|gym|pokecenter)/,ua=C=>{if(!C)return!1;if(C.type==="heal"||C.kind==="heal"||C.bg==="pokecenter")return!0;if(typeof C.indoor=="boolean")return C.indoor;const O=a.SCENES?.resolve(C);return O?O.indoor:C.type==="gift"||C.kind==="gift"||Ie.test(C.bg||"")||!!(C.areas?.length&&C.areas.every(ra))};function P(C,O,se,we){if(ra(we))return se?Math.max(...se):O;const D=L();if(se)return se[D];const h=a.CONFIG.TIME_WEIGHTS[C];return h?O*h[D]:O}let j=L();function Oa(C=!1){const O=L();O===j&&!C||(j=O,a.dispatchEvent(new CustomEvent("daytime",{detail:t[O]})))}function xe(C){r=C,Oa(!0)}dr(Oa,3e4);const $=C=>{const O=a.CONFIG.TIME_WEIGHTS[C];return O?O[2]<Math.max(O[0],O[1]):a.CONFIG.CONDITIONAL_WILD.RULES.some(se=>se.when.every(we=>we==="morning"||we==="day")&&se.add?.some(we=>we[0]===C))},o={sunday:"Dimanche",monday:"Lundi",tuesday:"Mardi",wednesday:"Mercredi",thursday:"Jeudi",friday:"Vendredi",saturday:"Samedi"},Je=C=>t.find(O=>O.key===C)||a.CONFIG.WEATHER.TYPES[C]||a.STORY.TIDES[C]||(O=>O&&{key:O.key,icon:O.icon,name:e(O.name)})(Se.find(O=>O.key===C))||{icon:"📅",name:o[C]?e(o[C]):C},Se=[{key:"spring",name:"Printemps",icon:"🌸"},{key:"summer",name:"Été",icon:"☀️"},{key:"autumn",name:"Automne",icon:"🍂"},{key:"winter",name:"Hiver",icon:"❄️"}];let K=null;const be=(C=a.Clock?.now()??Date.now())=>{const O=new Date(C);return Math.floor(Date.UTC(O.getFullYear(),O.getMonth(),O.getDate())/864e5)};return{PHASES:t,phase:la,cond:Je,index:L,indexAt:n,matches:X,until:F,weight:P,diurnal:$,indoorArea:ra,indoorNode:ua,force:xe,get forced(){return r},SEASONS:Se,season:C=>K?Se.find(O=>O.key===K):Se[Math.floor(be(C)/3)%4],seasonUntil:C=>{const O=(Math.floor(be(C)/3)+1)*3,se=new Date(O*864e5);return new Date(se.getUTCFullYear(),se.getUTCMonth(),se.getUTCDate()).getTime()},forceSeason:C=>{K=C||null,a.dispatchEvent(new CustomEvent("weather"))}}}(),a.WEATHER=function(){const t=()=>a.CONFIG.WEATHER;let r=null;const n=h=>Math.floor(h/t().SLOT_MS),U=()=>a.Game?.now?.()??a.Clock?.now()??Date.now(),L=h=>{let _=2166136261;for(const J of h)_=Math.imul(_^J.charCodeAt(0),16777619);return _^=_>>>16,_=Math.imul(_,2246822507),_^=_>>>13,_=Math.imul(_,3266489909),_^=_>>>16,(_>>>0)/4294967296},la=h=>{const _=(typeof h?.climate=="string"?t().CLIMATES[h.climate]:h?.climate)||t().CLIMATES[h?.bg],J=a.STORY?.regionOf(h.ch??a.Adventure?.state?.chapter)?.key,z=_&&t().REGION_OFF?.[J],V=_&&t().REGION_WEIGHTS?.[J];if(!z&&!V)return _||null;const y={..._};for(const k of z||[])delete y[k];for(const k of[V?.all,V?.[h.bg]])for(const[Y,p]of Object.entries(k||{}))y[Y]&&(y[Y]*=p);return Object.keys(y).length?y:null},X={};function F(h){if(X[h])return X[h];const _={};for(const J of a.STORY?.CHAPTERS?.[h]?.steps||[])if(!(J.kind!=="route"||J.indoor))for(const[z,V]of Object.entries(la({...J,ch:h})||{}))_[z]=(_[z]||0)+V;return X[h]=Object.keys(_).length?_:null}function Xe(h,_){if(!la(h)||a.DAYTIME.indoorNode(h))return null;const J=h.ch??a.Adventure?.state?.chapter,z=J!=null&&a.STORY?.CHAPTERS?.[J]&&h.name!=="Parc de la pension"?"ch"+J:h.name,V=la(h),y=z===h.name?V:F(J)||V,k=re=>L(z+"|"+re)<t().CHANCE;let Y=0;for(;Y<64&&k(_-Y);)Y++;if(Y%2===0)return null;const p=a.DAYTIME,fe=_===n(U())?p.index()===2:p.indexAt(new Date(_*t().SLOT_MS))===2,oe=Object.entries(y).filter(([re])=>!(fe&&t().TYPES[re]?.daylight));if(!oe.length)return null;const le=oe.reduce((re,[,he])=>re+he,0);let A=L(_+"|"+z)*le,me=oe[0][0];for(const[re,he]of oe)if((A-=he)<=0){me=re;break}return ra(me,V,fe)}function ra(h,_,J){const z=V=>_[V]&&!(J&&t().TYPES[V]?.daylight);return z(h)?h:(t().TRANSLATE?.[h]||[]).find(z)||null}const Ie=(h,_)=>{const J=a.STORY?.CHAPTERS?.[h?.ch??a.Adventure?.state?.chapter]?.weather;return!J||h?.name==="Parc de la pension"?null:Array.isArray(J)?J[_%J.length]:J},ua=h=>h?.name==="Parc de la pension"?null:a.Roaming?.weatherAt(h?.ch??a.Adventure?.state?.chapter)||null,P=(h,_)=>h?.name==="Parc de la pension"?null:a.MegaChapters?.weatherAt?.({...h,ch:h?.ch??a.Adventure?.state?.chapter},_)||null,j=(h,_)=>P(h,_)||a.MegaChapters.calm(h,Xe(h,_));function Oa(h){return h&&h.weather!==void 0?h.weather:!h||a.DAYTIME.indoorNode(h)?null:r?r==="clear"?null:r:Ie(h,n(U()))||ua(h)||j(h,n(U()))}function xe(h,_=4){if(!h||h.weather!==void 0||r||a.DAYTIME.indoorNode(h))return null;const J=n(U());if(Ie(h,J)){for(let V=J+1;V<=J+_;V++)if(Ie(h,V)!==Ie(h,J))return{key:Ie(h,V),at:V*t().SLOT_MS};return null}const z=j(h,J);if(ua(h)){const V=a.Roaming.here(h.ch??a.Adventure?.state?.chapter);return V?{key:j(h,n(V.until)),at:V.until}:null}for(let V=J+1;V<=J+_;V++){const y=j(h,V);if(y!==z)return{key:y,at:V*t().SLOT_MS}}return null}function $(h,_=3,J=16){if(!h||h.weather!==void 0||r||a.DAYTIME.indoorNode(h))return[];const z=[],V=n(U());let y=Oa(h);for(let k=V+1;k<=V+J&&z.length<_;k++){const Y=j(h,k);Y!==y&&(z.push({key:Y,at:k*t().SLOT_MS}),y=Y)}return z}function o(h,_=24){if(!h||h.weather!==void 0||r||a.DAYTIME.indoorNode(h))return null;const J=n(U()),z=h.ch??a.Adventure?.state?.chapter,V=h.name!=="Parc de la pension"?a.Roaming?.here(z):null,y=ua(h),k=[];for(let Y=J;Y<J+_;Y++){const p=Y*t().SLOT_MS;k.push({at:p,key:Y===J?Oa(h):Ie(h,Y)||(y&&V&&p<V.until?y:null)||j(h,Y)})}return k.some(Y=>Y.key)||la(h)?k:null}const Je=h=>h?t().TYPES[h]:null,Se=()=>(n(U())+1)*t().SLOT_MS;function K(h,_){const J=Je(Oa(h));return J?a.Game.DEX[_].types.reduce((z,V)=>z*(J.encounters[V]??1),1):1}const be=h=>a.DAYTIME?.phase().key==="night"?a.CONFIG.NIGHT_DAMAGE?.[h]??1:1,ha=(h,_)=>(h?.weatherDamage?h.weatherDamage[_]??1:Je(Oa(h))?.damage?.[_]??1)*be(_),ae=()=>(a.Roaming?.update()||[]).map(h=>h.id+":"+h.ch).join();let Ye=n(U()),C=ae();dr(()=>{const h=n(U()),_=ae();(h!==Ye||_!==C)&&(Ye=h,C=_,a.dispatchEvent(new CustomEvent("weather")))},3e4);function O(h){r=h,a.dispatchEvent(new CustomEvent("weather"))}function se(){const h=a.STORY,_=a.Game?.S?.adv,J=h?.firstChapterOf("hoenn")??-1;return{name:"Parc de la pension",scene:63,bg:"prairie",...J>=0&&!!_&&_.unlocked>=J&&h.REGIONS.find(V=>V.key==="hoenn")?.open?{ch:J,climate:{rain:2,sun:2,storm:.5,snow:1}}:{}}}return{chance:(h,_)=>L(h+"|"+_),slot:()=>n(U()),current:Oa,forecast:xe,changes:$,hours:o,info:Je,endsAt:Se,climateOf:la,encounterMult:K,damageMult:ha,force:O,parkNode:se,get forced(){return r}}}();const X=/gift|static|npc-trade|pokeflute|squirt-bottle|roaming|honey-tree|pokemon-ranger|feebas-tile/,F=()=>n.S.adv;const C=(c,g)=>(a.FORMS?.baseOf(c)??c)<=(r.regionOf(g??F()?.chapter??0)?.dex?.[1]??151),O=(c,g)=>!g?.dex||c>=g.dex[0]&&c<=g.dex[1],se=(c,g)=>{for(;!O(c,g)&&n.PREVO[c];)c=n.PREVO[c].from;return c};function we(c,g,Re=!1,sa){const Te=Va=>C(Va.to,sa)&&(Va.level?Va.level<=g:Re&&g>=t.TRAINER_ITEM_EVO_LEVEL);for(let Va;Va=(a.EVOLUTIONS[c]||[]).find(Te);)c=Va.to;return c}function D(c,g,Re,sa=!1){const Te=Ya=>C(Ya.to,Re)&&(Ya.level?Ya.level<=g:sa&&g>=t.TRAINER_ITEM_EVO_LEVEL),Va=[c];for(let Ya;Va.length<3&&(Ya=(a.EVOLUTIONS[c]||[]).find(Te));)Va.push(c=Ya.to);return Va}const h=(c,g)=>{const Re=t.STAGE_ODDS.slice(0,c.length),sa=g?Re:[...Re].reverse(),Te=sa.reduce((Va,Ya)=>Va+Ya,0);return c.map((Va,Ya)=>({id:Va,p:sa[Ya]/Te}))},_=(c,g,Re=h(c,g))=>{let sa=la();for(const Te of Re)if((sa-=Te.p)<0)return Te.id;return c[c.length-1]},J=(c,g,Re)=>{const sa=D(c,g,Re);return _(sa,!0,fe(sa))};function z(c,g=F().chapter,Re=null){const sa=[];for(const Va of c||[]){const Ya=(a.ENCOUNTERS[Va]||[]).every(ct=>/static/.test(ct[4]));for(let[ct,lt,Gt,Cs,Bt,ge]of a.ENCOUNTERS[Va]||[]){if(X.test(Bt)&&!/walk|surf|rod/.test(Bt)&&!(Ya&&/static/.test(Bt))||Gt>=100)continue;let De=a.DAYTIME?a.DAYTIME.weight(ct,Cs,ge,Va):Cs;if(!De)continue;const Ja=/walk/.test(Bt);/rod/.test(Bt)&&!Ja&&!/surf/.test(Bt)?(De*=.15,Gt=Math.min(Gt,lt+10)):/surf/.test(Bt)&&!Ja?De*=.5:/headbutt|rock-smash/.test(Bt)&&!Ja&&(De*=.25),!(n.isLegend(ct)||n.DEX[ct]?.baby)&&(Re?sa.push({id:ct,min:Re[0],max:Re[1],w:De}):sa.push({id:ct,min:r.levelAt(g,lt),max:r.levelAt(g,Gt),w:De}))}}const Te=(c||[]).flatMap(Va=>r.RARE_WILD[Va]||[]);if(sa.length&&Te.length){const Va=sa.reduce((lt,Gt)=>lt+Gt.w,0),Ya=Math.min(...sa.map(lt=>lt.min)),ct=Math.max(...sa.map(lt=>lt.max));for(const lt of Te){const{id:Gt,share:Cs=r.RARE_SHARE,final:Bt}=typeof lt=="number"?{id:lt}:lt,ge=Re?we(Gt,(Re[0]+Re[1])/2,!1,g):Gt,De=Bt!=null&&ge!==Gt&&!(a.EVOLUTIONS[ge]||[]).length;sa.push({id:ge,min:Ya,max:ct,w:Va*(De?Bt:Cs)})}}return y(sa)}function V(c){let g=c;for(;n.PREVO[g]&&!n.DEX[n.PREVO[g].from]?.baby;)g=n.PREVO[g].from;return g}function y(c){const g=new Set(c.map(sa=>sa.id)),Re=[];for(const sa of c){const Te=V(sa.id);Te===sa.id||g.has(Te)||n.isLegend(Te)||(g.add(Te),sa.w/=2,Re.push({...sa,id:Te}))}return c.concat(Re)}const k=()=>!F().event&&!F().zone&&!F().league&&(!!n.buff("rare")||n.buffMult("dex")>1),Y=c=>{const g=n.buff("rare"),Re=g&&t.BUFF_BERRIES[g.key],sa=Re&&n.tierOf(c).key;return Re?Re.only?sa===Re.only?1:0:sa===Re.tier?Re.mult:1:1},p=c=>k()?Y(c)*(n.caughtHere(c)?1:n.buffMult("dex")):1;function fe(c){const g=h(c,!0);if(!k())return g;const Re=g.map(Te=>({id:Te.id,p:Te.p*p(Te.id)})),sa=Re.reduce((Te,Va)=>Te+Va.p,0);return sa>0?Re.map(Te=>({id:Te.id,p:Te.p/sa})):g}function oe(c,g){if(!k())return c;const Re=c.map(sa=>{const Te=h(D(sa.id,sa.max,g),!0).reduce((Va,Ya)=>Va+Ya.p*p(Ya.id),0);return Te===1?sa:{...sa,w:sa.w*Te}});return Re.some(sa=>sa.w>0)?Re:c}function re(c,g=la){const Re=c.reduce((Te,Va)=>Te+Va.w,0);let sa=g()*Re;for(const Te of c)if(sa-=Te.w,sa<=0)return{id:Te.id,level:Te.min+Math.floor(g()*(Te.max-Te.min+1))};return{id:c[0].id,level:c[0].min}}const he=(c,g="wildsp")=>{let Re=0;return()=>n.fixedRoll(g,c,Re++)},ne=c=>z(r.CHAPTERS[c].steps.flatMap(g=>g.areas||[]),c,r.bandOf(c)),qe=c=>c.pool||(c.species&&c.lv?c.species.filter(g=>!n.DEX[g]?.baby).map(g=>({id:g,min:c.lv[0],max:c.lv[1],w:1})):null),Ne={};function M(c){if(Ne[c])return Ne[c];const g=new Set;for(let Re=Math.max(0,r.firstChapterOf(r.regionOf(c)?.key||"kanto"));Re<=c;Re++)for(const sa of r.CHAPTERS[Re]?.steps||[])for(const Te of qe(sa)||(sa.areas?z(sa.areas,Re,sa.lv):[]))g.add(Te.id);return Ne[c]=g}function W(c,g,Re){if(!a.WEATHER||!c.length||(c=c.map(Bt=>({...Bt,w:Bt.w*a.WEATHER.encounterMult(g,Bt.id)})),!g?.bg))return c;const sa=a.DAYTIME.indoorNode(g),Te=t.CONDITIONAL_WILD,Va=new Set([a.DAYTIME.phase().key,a.WEATHER.current(g)]),Ya=g.dex?.[1]??r.regionOf(Re)?.dex?.[1]??151,ct=M(Re),lt=c.reduce((Bt,ge)=>Bt+ge.w,0),Gt=Math.min(...c.map(Bt=>Bt.min)),Cs=Math.max(...c.map(Bt=>Bt.max));for(const Bt of Te.RULES){if(Bt.area||Bt.place?!(Bt.area?(g.areas||[]).includes(Bt.area):g.name===Bt.place):sa||Bt.bg&&Bt.bg!==g.bg)continue;const ge=Bt.when.every(De=>Va.has(De));ge&&Bt.drop&&(c=c.map(De=>Bt.drop.includes(De.id)?{...De,w:De.w*Te.DROP}:De));for(const[De,Ja]of Bt.add||[]){const Qt=Bt.evolve?we(De,(Gt+Cs)/2,!1,Re):De;Qt<=Ya&&!n.isLegend(Qt)&&!n.DEX[Qt]?.baby&&(Bt.only||ct.has(Qt))&&c.push({id:Qt,min:Gt,max:Cs,w:lt*Ja*(ge?1:Te.OFF),off:!ge,when:Bt.when,on:ge,wOn:lt*Ja})}}return c}const ee=c=>c?.habitat?c.habitat:c?.areas?.length?`${c.name}|${c.areas.join("+")}`:c?.species?.length?`${c.name}|species`:null,ie=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit"}),B=()=>{const c=Object.fromEntries(ie.formatToParts(n.time()).map(g=>[g.type,g.value]));return Date.UTC(+c.year,c.month-1,+c.day)/864e5},Ee=c=>u(c,B()),G=c=>(c=Math.imul(c^c>>>16,2146121005),c=Math.imul(c^c>>>15,2221713035),((c^c>>>16)>>>0)/4294967296),Ve=new Map;function u(c,g){const Re=c.rare&&Math.floor(Date.parse(c.from)/864e5);if(!c.rare||g<Re)return c.zones[(Math.imul(g,2654435761)>>>0)%c.zones.length];let sa=Ve.get(c);if(!sa){const[Te,Va]=c.gap,Ya=c.zones.filter(ct=>!c.rare.some(lt=>lt.includes(ct)));Ve.set(c,sa={days:[],lo:Te,hi:Va,common:Ya,round:[],seen:0,at:c.rare.map(()=>0),next:c.rare.map((ct,lt)=>Re+2+lt*3)})}for(;sa.days.length<=g-Re;){const Te=Re+sa.days.length,Va=sa.next.indexOf(Te);if(Va>=0){const Ya=c.rare[Va],ct=sa.at[Va]++;sa.days.push(Ya[ct%Ya.length]);let lt=Te+sa.lo+Math.floor(G(Va*7919+ct*104729+1)*(sa.hi-sa.lo+1));sa.next.includes(lt)&&(lt+=lt-Te<sa.hi?1:-1),sa.next[Va]=lt}else{if(!sa.round.length){const Ya=Math.floor(sa.seen/sa.common.length),ct=[...sa.common];for(let lt=ct.length-1;lt>0;lt--){const Gt=Math.floor(G(Ya*31337+lt*7+2)*(lt+1));[ct[lt],ct[Gt]]=[ct[Gt],ct[lt]]}ct[0]===sa.days.at(-1)&&([ct[0],ct[1]]=[ct[1],ct[0]]),sa.round=ct}sa.seen++,sa.days.push(sa.round.shift())}}return sa.days[g-Re]}const Be=(c,g)=>c===g||g?.startsWith(c+"|"),He=c=>c?.type==="wild"&&(t.DAILY_SPOTS||[]).some(g=>g.honey&&Be(Ee(g),ee(c))),Ta={412:{cave:41201,mountain:41201,town:41202}},Z=(c=B())=>{const g=t.SAFARI_DAYS?.types||[];return g.length?g[(c%g.length+g.length)%g.length]:null},ka=c=>!!t.SAFARI_DAYS&&Be(t.SAFARI_DAYS.zone,ee(c));function ja(c){const g=Z(),Re=Te=>n.DEX[Te]?.types?.includes(g),sa={};for(const[Te,Va]of Object.entries(c))sa[Te]=Va&&typeof Va=="object"&&!Array.isArray(Va)&&Te!=="lv"?Object.fromEntries(Object.entries(Va).filter(([Ya])=>Re(+Ya))):Va;return sa}function et(c){const g=ee(c),Re=a.HABITATS?.[g]||null,sa=Re&&ka(c)?ja(Re):Re,Te=[...(t.DAILY_SPOTS||[]).filter(lt=>Be(Ee(lt),g)),...Object.entries(t.ZONE_EXTRAS||{}).filter(([lt])=>Be(lt,g)).map(([,lt])=>lt)];if(!sa||!Te.length)return sa;const Va={...sa.base},Ya=Object.values(sa.base||{}).reduce((lt,Gt)=>lt+Gt,0),ct=[];for(const lt of Te){const Gt=lt.pool||{[lt.id]:1},Cs=Object.values(Gt).reduce((ge,De)=>ge+De,0),Bt=Ya*lt.share/(1-lt.share);for(const[ge,De]of Object.entries(Gt)){const Ja=Ta[ge]?.[c.bg]??+ge;Va[Ja]=Math.round(((Va[Ja]||0)+Bt*De/Cs)*100)/100,lt.babies&&ct.push(Ja)}}return{...sa,base:Va,allow:ct}}function Ma(c,g,Re,sa=null){const Te=a.DAYTIME,Va=new Set;sa?Te?.indoorNode(g)||(Va.add(sa.phase),Va.add(sa.weather)):Te?Te.indoorNode(g)||(Va.add(Te.phase().key),Va.add(a.WEATHER?.current(g)),Te.season&&Va.add(Te.season().key)):Va.add("day"),Va.has("morning")&&Va.add("day");const Ya=!sa&&Te?.season?Te.season().key:null,ct=new Set((Te?.SEASONS||[]).map(l=>l.key)),lt=l=>Ya&&a.FORMS?.seasonOf?.(+l)?Ya:null,Gt=(l,v)=>Va.has(l)||ct.has(l)&&l===lt(v),Cs=l=>{let v=0;for(let b=l;n.PREVO[b]&&!n.DEX[n.PREVO[b].from]?.baby;b=n.PREVO[b].from)v++;return v},Bt=z(g.areas,Re,g.lv),ge=g.lv||r.bandOf(Re),De=Bt.filter(l=>!Cs(l.id)),Ja=De.length?De:Bt,Qt=Ja.length?Math.min(...Ja.map(l=>l.min)):ge?.[0]??2,ws=Ja.length?Math.max(...Ja.map(l=>l.max)):ge?.[1]??5,sn=l=>{const v=Bt.filter(S=>S.id===l),b=c.lv?.[l]??Cs(l)*(t.WILD_EVOLVED_LEVELS||0),w=S=>Math.min(t.MAX_LEVEL,S+b);return v.length?{min:w(Math.min(...v.map(S=>S.min))),max:w(Math.max(...v.map(S=>S.max)))}:{min:w(Qt),max:w(ws)}},tn=r.regionOf(Re)?.dex?.[1]??151,Mn=l=>l<=tn||a.UNOWN?.isUnown(l)&&tn>=201||a.FORMS?.isForm(l)&&a.FORMS.baseOf(l)<=tn,Dn=l=>Mn(l)&&!n.isLegend(l)&&(!n.DEX[l]?.baby||c.allow?.includes(l)),Ot=c.base||{},Es={...Ot},xn={},so={},Ks=new Set,Co=n.S.adv?.gifts||{},Lo=new Set;for(const[l,v]of Object.entries(c))if(l.startsWith("quest:")&&!Co[l.slice(6)])for(const b of Object.keys(v))Lo.add(+b);for(const[l,v]of Object.entries(c))if(l!=="base"&&l!=="lv"&&l!=="allow"&&!l.startsWith("quest:"))for(const[b,w]of Object.entries(v))Ot[b]>0?(l==="night"||l==="day")&&w===0&&(xn[b]=[l==="night"?"day":"night"],so[b]=Ot[b]):w>0&&((xn[b]||(xn[b]=[])).push(l),so[b]??=w),Gt(l,b)&&(w===0&&Ks.add(b),Es[b]=Ot[b]>0?Es[b]*w/Ot[b]:w);const Do={},Uo=(Te?.SEASONS||[]).map(l=>l.key).find(l=>Va.has(l));for(const l of Te?.SEASONS||[])for(const[v,b]of Object.entries(c[l.key]||{}))b>0&&((Do[v]||=[]).push(l.key),so[v]=Math.max(so[v]||0,b));for(const[l,v]of Object.entries(Do)){xn[l]=v;const b=Uo||lt(l);b&&!v.includes(b)&&Ks.add(l)}for(const l of Ks)Es[l]=0;const Ao=Object.entries(Es).filter(([l,v])=>v>0&&Dn(+l)&&!Lo.has(+l)).map(([l,v])=>({id:+l,...sn(+l),w:v,when:xn[l],on:!0}));for(const l of Object.keys(xn))Dn(+l)&&!Lo.has(+l)&&!Ao.some(v=>v.id===+l)&&Ao.push({id:+l,...sn(+l),w:0,off:!0,on:!1,when:xn[l],wOn:so[l]});const R=l=>{const v=n.PREVO[l];return v?.level>1&&n.DEX[v.from]&&!n.DEX[v.from].baby&&sn(l).max<v.level?v.from:null},m=new Map;for(const l of Ao){for(let b;b=R(l.id);)Object.assign(l,{id:b,...sn(b)});const v=m.get(l.id);if(!v||v.off&&!l.off){m.set(l.id,l);continue}l.off||(v.w+=l.w,v.min=Math.min(v.min,l.min),v.max=Math.max(v.max,l.max),v.when=v.when&&l.when?[...new Set([...v.when,...l.when])]:void 0)}return[...m.values()]}const fa=c=>{const g=a.DAYTIME,Re=new Set;if(!g||g.indoorNode(c))return Re;const sa=g.phase().key;Re.add(sa==="morning"?"day":sa);const Te=a.WEATHER?.current(c.special?{...c,bg:"prairie",climate:null}:c);return Te&&Re.add(Te),g.season&&Re.add(g.season().key),Re};function T(c){const g={},Re=r.CHAPTERS[c].steps,sa=Re.filter(Te=>Te.kind==="route");return sa.forEach((Te,Va)=>{if(!Te.wild)return;const Ya={name:Te.name,bg:Te.bg,areas:Te.areas,species:Te.species,habitat:Te.habitat,indoor:Te.indoor,climate:Te.climate,ch:c,lv:Te.lv||r.routeBand(c,Va,sa.length)};for(const ct of Pe(Ya,c,!0)){const lt=g[ct.id]||={id:ct.id,pct:0,max:ct.max,when:ct.when?[]:null};if(lt.pct=Math.max(lt.pct,ct.pct||0),lt.max=Math.max(lt.max,ct.max),!ct.when)lt.when=null;else if(lt.when)for(const Gt of ct.when)lt.when.includes(Gt)||lt.when.push(Gt)}}),Object.values(g)}const ve=(c,g)=>{const Re=$e(c,g);return c?.dex?Re.filter(sa=>O(sa.id,c)):Re},$e=(c,g)=>{const Re=et(c);if(Re){const Te=Ma(Re,c,g).filter(Va=>Va.w>0);if(Te.length)return Te}if(c.special&&c.pool){const Te=fa(c),Va=c.pool.filter(Ya=>!Ya.when||Ya.when.some(ct=>Te.has(ct)));if(Va.length)return Va}if(qe(c))return W(qe(c),c,g);const sa=z(c.areas,g,c.lv);return sa.length?W(sa,c,g):ne(g)};
+ const raidHours=typeof roamIntervals==="function"?roamIntervals(save):[]
  const raidOpen=(adv.unlocked>100||adv.badges?.includes("Maître Kalos"))&&typeof MEGA_CHAPTER_BY_CH!=="undefined"
  const raidAt=h=>{const x=raidOpen&&h?.ch<=adv.unlocked&&MEGA_CHAPTER_BY_CH[h.ch];return x&&x.at.includes(h.name)?x:null}
  a.MegaChapters={
-   weatherAt(h,slot){const x=raidAt(h);return x&&isMegaChapterActiveAt(x.key,slot)?x.when:null},
+   weatherAt(h,slot){const x=raidAt(h);return x&&isMegaChapterActiveAt(x.key,slot,raidHours)?x.when:null},
    calm(h,w){const x=raidAt(h);return x&&w===x.when?({storm:"rain",blizzard:"snow"})[w]||w:w}
  }
  const registered=new Set(Object.keys(save.dex||{}).filter(x=>save.dex[x]&&+x<70000).map(base))
@@ -15003,6 +15027,30 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(!(scan.next%128)&&now()>until)break;
           }
         }
+        // legTries counts completed throws. The native game tests the bonus before incrementing.
+        function regularForecast(s,z,id,now){
+          if(z.elite||z.chroma||z.mch||z.mcap||z.riddle||z.wb||z.mega||z.id===493||id===493||
+            !Number.isSafeInteger(id)||!isLegendId(id)||isMegaId(id)||s.adv?.battle?.enemy?.shiny)return null
+          const tries=s.legTries?.[id]??0
+          if(!Number.isSafeInteger(tries)||tries<0)return null
+          const b=s.buffs?.capture
+          const mult=b?.until>now&&!(b.side==='from'&&s.link?.side==='to')?
+            b.key==='golden-razz-berry'?1.5:b.key==='razz-berry'?1.25:1:1
+          const odds=n=>Math.min(.6,3/255+Math.max(0,n-249)*.001)*mult
+          let miss=1,mean=0,median=0,p90=0,p95=0,in50=0,in100=0
+          for(let i=1;i<=1000;i++){
+            mean+=miss
+            miss*=1-odds(tries+i-1)
+            if(!median&&miss<=.5)median=i
+            if(!p90&&miss<=.1)p90=i
+            if(!p95&&miss<=.05)p95=i
+            if(i===50)in50=1-miss
+            if(i===100)in100=1-miss
+            if(i>=100&&miss<1e-13)break
+          }
+          return {id,kind:'普通传说 / 幻之宝可梦',regular:true,tries,done:!!z.won,limit:Infinity,p:odds(tries),
+            mean,median,p90,p95,in50,in100,mult}
+        }
         function bossForecast(s,now=Date.now()){
           const z=s?.adv?.zone,e=s?.adv?.event
           let id,done,kind,tries,limit=Infinity,p=.01
@@ -15023,6 +15071,8 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(buff?.until>now&&!(buff.side==='from'&&s.link?.side==='to'))
               p*=buff.key==='golden-razz-berry'?1.5:buff.key==='razz-berry'?1.25:1
             kind='异色团体战'
+          }else if(z&&typeof clientNow==='function'&&clientNow().pity){
+            return regularForecast(s,z,+(z.foe??z.id),now)
           }else return null
           if(!Number.isSafeInteger(id)||id<=0||!Number.isSafeInteger(tries)||tries<0)return null
           const m=catchMetrics(1,p),by=n=>n>=limit?1:-Math.expm1(n*Math.log1p(-p))
@@ -15393,10 +15443,11 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               tag=document.createElement('small')
               tag.dataset.frBossOdds=''
               tag.style.cssText='display:inline-block;margin-left:5px;color:var(--green,#71d6ba);font-size:11px;white-space:nowrap'
-              tag.textContent='胜后 1% · 均需 100 次'
-              tag.title='从现在起平均需 100 次有效投球，无保底。详见捕获预期。'
               head.append(tag)
             }
+            const line='胜后 '+pct(f.p)+' · 平均还需 '+(+f.mean.toFixed(1))+' 球'
+            if(tag.textContent!==line)tag.textContent=line
+            tag.title=f.regular?'累计 250 次失败后逐球提升。详见捕获预期。':'按有效投球计算，无保底。详见捕获预期。'
           }
           function renderBoss(f,now){
             const raid=Number.isFinite(f.limit)
@@ -15410,14 +15461,14 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               '<small>'+(pace.windows?pace.windows+'<br>':'')+(pace.latest&&pace.fights>1?'上一把 '+pace.latest+' · ':'')+pace.fights+' 把投球 '+pace.throws+' 次</small><br>':
               '<small>'+(lastS.adv.paused?'已暂停，恢复后重新计时':'正在计时，完成一整把后估算')+'</small><br>'
             const timing=valid?' · 约 '+eta(f.mean)+'<br>折合约 '+num(f.mean*pace.fights/pace.throws)+' 把':''
-            const extra=raid?'第 150 次保底 · 含本次最多 '+f.limit+' 次':'无保底 · 树果不加成'
+            const extra=f.regular?'累计失败 250 次后基础概率每球增加 0.1 个百分点 · 树果 ×'+f.mult:raid?'第 150 次保底 · 含本次最多 '+f.limit+' 次':'无保底 · 树果不加成'
             put('detail','<div class="fr-detail"><b>'+name+'</b> · 已失败 '+num(f.tries)+' 次<br>'+
               '胜后单次 <strong>'+pct(f.p)+'</strong> · '+extra+'<br>'+speed+
               '<strong>平均还需 '+(+f.mean.toFixed(1))+' 球'+timing+'</strong><br>'+
               (valid?'50% 约 '+eta(f.median)+' · 90% 约 '+eta(f.p90)+'<br>':'')+
               '从本次起 · 50% / 90% / 95%<br><b>'+[f.median,f.p90,f.p95].map(num).join(' / ')+' 球内</b><br>'+
               '未来 50 / 100 球成功 '+pct(f.in50)+' / '+pct(f.in100)+
-              '<br><small>按当前概率、独立投球和近期速度估算，含战败与重开耗时。'+
+              '<br><small>'+(f.regular?'逐球计入递增概率，假定当前树果倍率持续。':'按当前概率、独立投球和近期速度估算，含战败与重开耗时。')+
               (pace&&!valid?'还没有投球，暂无法估时。':valid&&pace.throws<5?'样本较少，用时可能波动。':'')+'</small></div>')
           }
           let worker=null,workerOff=false,flight=null,workerTimer=0
@@ -16039,7 +16090,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.2.22</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.2.23</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -16478,7 +16529,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.2.22';
+  const VERSION = '2.2.23';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -16757,11 +16808,23 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
   }
 
   /** Extract the game's static tables from its own bundle. */
+  // Match a single shared table owner. Never normalize the input to compatibility checks.
+  function tableScope(raw) {
+    const owners = new Set();
+    for (const m of raw.matchAll(/(?<![\w$])([A-Za-z_$][\w$]*)\.POKEDEX=\[/g)) {
+      if (['MOVES','CONFIG','HABITATS','EVOLUTIONS'].every(key=>raw.includes(m[1]+'.'+key+'='))) owners.add(m[1]);
+    }
+    if (owners.size !== 1) throw Error('无法唯一识别游戏数据表');
+    const owner = [...owners][0];
+    if (owner==='a') return raw;
+    return raw.replace(/(?<![\w$])([A-Za-z_$][\w$]*)\.(?=[A-Z])/g,(all,id)=>id===owner?'a.':all);
+  }
   async function parseBundle(url) {
     const t0 = Date.now();
     log('info', 'bundle: fetching', url);
-    const src = await httpGet(url);
-    hub.checkClient?.(url,src);
+    const raw = await httpGet(url);
+    hub.checkClient?.(url,raw);
+    const src = tableScope(raw);
     log('debug', 'bundle: fetched', { bytes: src.length, ms: Date.now() - t0 });
 
     const table = (label, required, fn) => {
@@ -16970,6 +17033,9 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     // The learnset builder keeps three exception tables side by side: moves protected from its
     // redundancy drop, the species that finish their list by borrowing a parent's graded one, and the
     // moves a species gives up before merging ancestors. Read them instead of hard-coding species ids.
+    const patchAt = src.search(/\{389:\{"leaf-storm":\d+,"wood-hammer":/);
+    const moveLevels = patchAt < 0 ? {} : JSON.parse(literalAt(src,patchAt)
+      .replace(/([{,])(\d+|[a-zA-Z]+):/g,'$1"$2":'));
     const learnExceptions = (() => {
       const anchor = src.search(/[A-Za-z_$][\w$]*=\{[0-9]+:\["[a-z-]+"\][^{}]*\},[A-Za-z_$][\w$]*=new Set\(\[[0-9]+\]\),[A-Za-z_$][\w$]*=\{[0-9]+:\["/);
       if (anchor < 0) return null;
@@ -17031,7 +17097,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       forms,
       formLearn,
       formSingles,
-      learnExceptions,
+      learnExceptions, moveLevels,
       kalos,
       daytime,
       cfg: {
@@ -17285,7 +17351,14 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
         for (const l of borrowed) if (!have.has(l[1])) merged.push([l[0], l[1]]);
         merged.sort((a, b) => a[0] - b[0]);
       }
-      learnAll[sp.id] = merged.map(l => [l[0], l[1]]);
+      const levels = data.moveLevels?.[sp.id] || (sp.mega && data.moveLevels?.[sp.baseId]) || {};
+      const finalRows = merged.map(l => [l[0], l[1]]);
+      for (const [key,level] of Object.entries(levels)) {
+        const known = finalRows.find(l=>l[1]===key);
+        if (!known) finalRows.push([level,key]);
+        else if (!sp.mega) known[0]=level;
+      }
+      learnAll[sp.id] = finalRows.sort((a,b)=>a[0]-b[0]);
     }
     return { learnAll, movePower, moveAcc, PREVO };
   }
@@ -17704,9 +17777,9 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
      *  Pass the foe mon, not just its types, and the pick uses the game's own damage term:
      *  a physical attack loses to a high Def exactly the way the fight plays out. Moves the
      *  player banned for this mon are out of the pool, as they are in the game. */
-    const bestMove = (mon, defTypes, foe) => {
+    const bestMove = (mon, defTypes, foe, conditions) => {
       const banSig = mon.ban?.length ? '|' + mon.ban.join(',') : '';
-      const cacheKey = mon.id + '|' + mon.level + '|' + (mon.shiny ? 1 : 0) + '|' + (mon.status || '') + '|' + defTypes.join(',') + '|' + statSig(mon) + banSig
+      const cacheKey = (conditions?JSON.stringify(conditions):"") + mon.id + '|' + mon.level + '|' + (mon.shiny ? 1 : 0) + '|' + (mon.status || '') + '|' + defTypes.join(',') + '|' + statSig(mon) + banSig
         + (foe ? '|' + foe.id + '|' + foe.level + '|' + (foe.status || '') + '|' + statSig(foe) : '');
       if (moveCache.has(cacheKey)) return moveCache.get(cacheKey);
       const sp = species[mon.id];
@@ -17732,7 +17805,8 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           ? ((2 * mon.level / 5 + 2) * power * atkStat / Math.max(1, (phys ? ds.def : ds.spd) * statFx(foe, phys ? 'def' : 'spd')) / 50 + 2)
             * acc * stab * eff
           : power * acc * stab * eff * atkStat;
-        if (val > bestVal) { bestVal = val; best = { key, name: mv.name, type: mv.type, cat: mv.cat, power, acc: acc * 100 }; }
+        const adjusted = conditions ? val*gameMnFactor(mv.type,conditions,cfg) : val;
+        if (adjusted > bestVal) { bestVal = adjusted; best = { key, name: mv.name, type: mv.type, cat: mv.cat, power, acc: acc * 100 }; }
       }
       moveCache.set(cacheKey, best);
       return best;
@@ -17767,7 +17841,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     };
 
     /** Strongest move a mon has against a target (the boss picks the best one it knows). */
-    const bestDamage = (att, def) => {
+    const bestDamage = (att, def, conditions) => {
       let best = 0;
       for (const [lv, key] of learnAll.learnAll[att.id] || []) {
         if (lv > att.level) continue;
@@ -17777,7 +17851,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
         if (!mv) continue;
         const power = movePower(key, att);
         if (power <= 0) continue;
-        const d = moveDamage(att, def, { key, type: mv.type, cat: mv.cat, power, acc: moveAcc(key, att) });
+        const d = moveDamage(att, def, { key, type: mv.type, cat: mv.cat, power, acc: moveAcc(key, att) }) * (conditions?gameMnFactor(mv.type,conditions,cfg):1);
         if (d > best) best = d;
       }
       return best;
@@ -18654,6 +18728,8 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
         const w=r.wild,owned=w.keys.some(k=>[inv.g?.[k],inv.s?.[k]].some(a=>a?.some(Boolean)));
         w.dry=inv.nd?.[w.tag]??(owned?0:r.tries);
         const from=({0.01:100,0.015:75,0.03:50})[w.rate]??Math.round(1.5/w.rate);
+        if(data.cfg?.LEGEND_PITY&&hub.hordeStoneRate)
+          w.groupRate=hub.hordeStoneRate(w.rate,w.dry,data.cfg.HORDE?.SIZE||5);
         w.rate=Math.min(1,w.rate+Math.max(0,w.dry+2-from)*.005);
       }
       if(r.mine&&ms.cave.PITY){
@@ -19300,7 +19376,9 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     for (const node of nodes) {
       if (node.type === 'heal') { plan.push({ kind: 'heal' }); continue; }
       // the node's own weather/night table (the game's mn reads it per damage roll)
-      const conds = { night: gameNight(data, save, at), weather: gameStepWeather(data, save, node, at), indoor: indoorNode(data, node) };
+      const zone = save.adv?.zone && [...(data.legends?.zones||[]),...(data.legends?.megas||[])].find(z=>z.id===save.adv.zone.id);
+      const zoneNight = !!(node.night || zone?.night || zone?.when==='night' || zone?.moon);
+      const conds = { weatherDamage:node.weatherDamage??zone?.weatherDamage, night: zoneNight||(!(save.adv?.zone||save.adv?.tower||save.adv?.event)&&gameNight(data, save, at)), weather: gameStepWeather(data, save, node, at), indoor: indoorNode(data, node) };
       if (node.type === 'wild' || node.type === 'trainer') {
         plan.push({
           kind: 'battle', type: node.type, name: node.name,
@@ -20353,7 +20431,9 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
 
     // the raw hit on one target is constant for a zone: memoize it per projected mon
     const memo = (eng.hitMemo ||= new Map());
-    const zoneKey = zone.id + '|' + (zone.dmgMult ?? 1);
+    const conditions = {weather:zone.weather,weatherDamage:zone.weatherDamage,night:!!(zone.night||zone.when==='night'||zone.moon)};
+    const factor=type=>gameMnFactor(type,conditions,cfg);
+    const zoneKey = JSON.stringify(conditions)+'|'+zone.id + '|' + (zone.dmgMult ?? 1);
     const perZone = memo.get(zoneKey) || memo.set(zoneKey, new WeakMap()).get(zoneKey);
     const rawHit = target => {
       let v = perZone.get(target);
@@ -20362,12 +20442,12 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     };
     const damageTo = target => rawHit(target) * powerKnob;
     const rawHitOf = target => {
-      const main = eng.bestDamage(mon, target);
+      const main = eng.bestDamage(mon, target, conditions);
       // the real fight's counter: the zone's move, else the median-power STAB move (the game's yn)
       const cm = zoneCounterMove(mon, target, zone, eng, data);
-      const c = cm ? eng.moveDamage(mon, target, cm) : 0;
+      const c = cm ? eng.moveDamage(mon, target, cm)*factor(cm.type) : 0;
       // no zone burst move: the game bursts with the boss's best move against the team
-      const b = burst ? eng.moveDamage(mon, target, { type: burst.type, cat: burst.cat, power: eng.movePower(zone.burst), acc: eng.moveAcc(zone.burst) }) : main;
+      const b = burst ? eng.moveDamage(mon, target, { type: burst.type, cat: burst.cat, power: eng.movePower(zone.burst), acc: eng.moveAcc(zone.burst) })*factor(burst.type) : main;
       const lz = cfg.LEGEND_ZONE || {};
       // the counter and the burst come from the boss's rage handler, which hardcodes ENEMY_DAMAGE.static
       // (=1); only its ordinary hit eats the fight kind's own multiplier (a Mega chapter boss is kind wild).
@@ -20375,7 +20455,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       return main / cfg.TEAM_SIZE * dm + (lz.COUNTER ?? .3) * c + (cfg.TEAM_SIZE / (lz.RAGE ?? 8)) * (lz.BURST ?? 1) * b;
     };
 
-    return { zone, mon, types: sp.types, level, maxHp, hp, resist, powerKnob, damageTo, aura };
+    return { zone, conditions, mon, types: sp.types, level, maxHp, hp, resist, powerKnob, damageTo, aura };
   }
 
   /** The game's Ma(): the divisor of one boss DoT tick, per elite tier. */
@@ -20409,7 +20489,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     if (!canStatus(boss.mon, 'poison') && !canStatus(boss.mon, 'burn')) return { land: {}, dotP: 0, paraP: 0 };
     const canLand = { poison: 0, burn: 0, paralysis: 0 };
     const sm = simStatusMove(c.proj, boss.mon);            // the game's dt(): its status move
-    const atk = eng.bestMove(c.proj, boss.types, boss.mon);          // the game's un(): its attack
+    const atk = eng.bestMove(c.proj, boss.types, boss.mon, boss.conditions);          // the game's un(): its attack
     if (sm && sm.status in canLand) canLand[sm.status] += (cfg.STATUS_MOVE_CHANCE ?? .3) * sm.chance / 100;
     const sec = atk && data.statusMoves?.[atk.key];
     if (sec && sec[0] in canLand && canStatus(boss.mon, sec[0]))
@@ -20472,8 +20552,8 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
   /** The per-mon constants of one boss fight (move, damage, the boss's hit on it, status plan): computed once. */
   function legendPrep(team, boss, tier, eng, data) {
     return team.map(c => {
-      const mv = eng.bestMove(c.proj, boss.types, boss.mon);
-      const base = mv ? eng.damage(c.proj, boss.mon, mv, eng.typeEff(mv.type, boss.types)) : 0;
+      const mv = eng.bestMove(c.proj, boss.types, boss.mon, boss.conditions);
+      const base = mv ? eng.damage(c.proj, boss.mon, mv, eng.typeEff(mv.type, boss.types))*gameMnFactor(mv.type,boss.conditions,data.cfg) : 0;
       return {
         c, hp: c.hpCur != null ? c.hpCur : c.hp, base, acc: mv ? mv.acc / 100 : 0,
         hit: boss.damageTo(c.proj), plan: legendStatusPlan(c, boss, tier, eng, data),
@@ -20670,9 +20750,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
   /** The game's mn per-move multiplier: the node's weather damage table times the night bonus (Be). */
   function gameMnFactor(type, conds, cfg) {
     const w = conds?.weather;
-    const base = conds?.weatherDamage?.[type]
-      ?? (w != null ? cfg?.WEATHER?.TYPES?.[w]?.damage?.[type] : null)
-      ?? 1;
+    const base = (conds?.weatherDamage ?? cfg?.WEATHER?.TYPES?.[w]?.damage)?.[type] ?? 1;
     return base * (conds?.night ? (cfg?.NIGHT_DAMAGE?.[type] ?? 1) : 1);
   }
 
@@ -21843,7 +21921,8 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     let bySlot = byStep.get(step);
     if (!bySlot) byStep.set(step, bySlot = new Map());
     const slot = Math.floor(slotMs / W.SLOT_MS);
-    if (bySlot.has(slot)) return bySlot.get(slot);
+    const adjusted=raw=>typeof hub!=="undefined"&&hub.trialWeather?hub.trialWeather(save,ch,step,slotMs,raw):raw;
+    if (bySlot.has(slot)) return adjusted(bySlot.get(slot));
     const B = chapterClimate(data, ch) || own;
     const key = 'ch' + ch;
     let run = 0;
@@ -21862,7 +21941,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       }
     }
     bySlot.set(slot, out);
-    return out;
+    return adjusted(out);
   }
 
   /** One wild source: any of its conditions admits the slot; a season entry replaces them. */
@@ -22931,12 +23010,14 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           why:pending?'':!clear?'需通关卡洛斯':needs(r.spot?.team)});
       }
     }
-    const signature=JSON.stringify([roamOwner(s),Math.floor(now/60000),a.unlocked,a.badges,team,night,s.trainer?.tz]);
+    const groups=mode==='mega'&&d.cfg?.LEGEND_PITY&&hordeOpen(d,s);
+    const groupChance=groups?Math.min(1,d.cfg.HORDE.CHANCE*buffMult(d,s,'horde',now)):0;
+    const signature=JSON.stringify([mode,roamOwner(s),Math.floor(now/60000),a.unlocked,a.badges,team,night,s.trainer?.tz,groupChance,s.buffs?.roam,s.mega?.nd]);
     let cache=itemRoutes.get(d);
     if(cache?.signature!==signature){cache={signature,pools:new Map(),routes:new Map()};itemRoutes.set(d,cache)}
     for(const job of jobs){
       if(job.done||job.why){add(job);continue}
-      const key=job.item+'|'+!!job.pending;
+      const key=job.item+'|'+!!job.pending+'|'+(job.cfg?.rate??'');
       if(!cache.routes.has(key)){
         const cfg=job.cfg,at=cfg.at?[].concat(cfg.at):null;
         let best=null,why='暂无已解锁的匹配路线';
@@ -22964,7 +23045,11 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
                 let total=0,hit=0;
                 for(const [id,weight] of cache.pools.get(step)){
                   total+=weight;
-                  if(cfg.fam?.includes(id)||cfg.type&&d.species[id]?.types?.includes(cfg.type))hit+=weight;
+                  if(cfg.fam?.includes(id)||cfg.type&&d.species[id]?.types?.includes(cfg.type)){
+                    const chance=groups&&!step.way&&!step.phenom&&!step.special&&!d.species[id]?.mythical?
+                      (d.cfg.HORDE.ONLY?.includes(id)?1:canEvolveMore(d,id)?groupChance:0):0;
+                    hit+=weight*(1+chance*(cfg.groupRate&&cfg.rate>0?cfg.groupRate/cfg.rate-1:0));
+                  }
                 }
                 if(!hit)continue;
                 share=hit/total;
@@ -24158,8 +24243,8 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     }
     if (r.wild) {
       const where = r.wild.at?.length ? r.wild.at.map(gemPlace).join('、') : '全地区野外';
-      bits.push(['wild', `野生 · ${where}${gemCond(r.wild.when)} · 下次有效捕获 ${gemPct(r.wild.rate)}`,
-        `家族：${(r.wild.fam || []).map(name).join('、')}（进化链任一形态捕获都算） · 累计尝试 ${r.tries} 次 · 闪光 ${gemPct(data.megaStones?.shiny)}`]);
+      bits.push(['wild', `野生 · ${where}${gemCond(r.wild.when)} · 单次判定 ${gemPct(r.wild.rate)}${r.wild.groupRate!=null?" · 群战至少一石 "+gemPct(r.wild.groupRate):""}`,
+        `家族：${(r.wild.fam || []).map(name).join('、')}（匹配的野战胜利后判定） · 累计尝试 ${r.tries} 次 · 闪光 ${gemPct(data.megaStones?.shiny)}`]);
     }
     if (r.spot) {
       bits.push(['spot', `定点 · ${gemPlace(r.spot.at)}${gemCond(r.spot.when)} · ${r.pending!=null?'待拾取':'下次 '+Math.round(r.spot.rate*1000)/10+'%'}`,
@@ -25338,7 +25423,7 @@ function makeEngine(D) {
     const b = bossOf(ch); if (!b || !DEX[b.id]) return null;
     const lv = b.level != null ? Math.min(game.MAX_LEVEL || 100, b.level + (((__pcTmp)=>__pcTmp==null?void 0:__pcTmp.offset)(region(ch)) || 0)) : aceOf(ch), reg = regKey(ch);
     return { ch, key: `${reg}:${ch}`, reg, name: `${DEX[b.id].name} (${CH[ch].name})`, region: CH[ch].region, cap: capOf(ch), power: b.power || 1, reward: 0,
-      leader: [[b.id, lv]], trainers: () => [], trDmg: CFG.TRAINER_DAMAGE, trHp: 1, double: false, boss: true, shiny: !!b.shiny, weather:b.weather };
+      leader: [[b.id, lv]], trainers: () => [], trDmg: CFG.TRAINER_DAMAGE, trHp: 1, double: false, boss: true, shiny: !!b.shiny, weather:b.weather, weatherDamage:b.weatherDamage };
   }
   function fightOf(ch) {
     const original = gymOf(ch); if (!original) return bossFightOf(ch);
@@ -25372,6 +25457,7 @@ function makeEngine(D) {
   function run(teamMons, F, N, levelFor, wx) {
     if (!teamMons.length || !N) return {win:0,hp:0};
     let wins = 0, hpLeft = 0;
+    if (wx===undefined && F.weatherDamage) wx=F.weatherDamage;
     if (wx===undefined && F.weather) wx=((__pcTmp)=>__pcTmp==null?void 0:((__pcTmp)=>__pcTmp==null?void 0:((__pcTmp)=>__pcTmp==null?void 0:__pcTmp.damage)(__pcTmp[F.weather]))(__pcTmp.TYPES))(game.WEATHER);
     for (let n = 0; n < N; n++) {
       const allies = teamMons.map(m => ally(m,F,levelFor(m)));
@@ -25418,7 +25504,7 @@ return makeEngine;
   let cachedFactory
   const createFormulaCore=d=>(cachedFactory??=formulaFactory())(d)
   function formulaInput(d){
-    return {...formulaExtras,CONFIG:d.cfg,POKEDEX:Object.values(d.species),MOVES:d.moves,
+    return {...formulaExtras,LEARN_ALL:d===state.data?state.learnAll?.learnAll:undefined,CONFIG:d.cfg,POKEDEX:Object.values(d.species),MOVES:d.moves,
       TYPE_CHART:d.chart,EVOLUTIONS:d.evo,CHAPTERS:d.chapters,REGIONS:d.regions,LEAGUE_TEAMS:d.leagueTeams}
   }
   function fixtureReport(e,list,fights,n){
@@ -26390,7 +26476,7 @@ return makeEngine;
       if (!url) { state.errors = ['游戏 bundle 尚未加载']; log('warn', 'data: the game bundle is not on the page yet'); return; }
       // Raise the number whenever parseBundle's output shape changes: an optional table that a cached
       // parse never contained (eliteChroma, megaStones, megaRaids.gem) would otherwise stay missing silently.
-      const cacheKey = 'fr3:v35:' + url;
+      const cacheKey = 'fr3:v36:' + url;
       let data = store.get(cacheKey, null);
       if (data && !dataLooksValid(data)) {
         log('warn', 'data: the cached tables are invalid, parsing the bundle again');
