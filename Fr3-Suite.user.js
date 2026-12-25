@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.2.21
+// @version      2.2.22
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.2.21';
+hub.version='2.2.22';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -10298,7 +10298,7 @@ document.addEventListener('error',hub.fallback,true);
         const mean=(lo+hi)/2,fee=[75000,300000,1125000][tier]
         return {lo,hi,prob,mean,fee,cost:fee/prob,wait:mean+180*(1/prob-1)}
     }
-    function tradePlans(save,snap,from,to,mode,singles,reserved=[]){
+    function tradePlans(save,snap,from,to,mode,singles,reserved=[],selected=null){
         if(snap.legacy||save.link)return '旧版或跨区连接状态下暂停配对估算。'
         const team=new Set(save.team||[]),counts=new Map(),best=new Map()
         const mons=(Array.isArray(save.mons)?save.mons:[]).filter(m=>m?.shiny&&!m.lent&&m.id>0&&m.id<=721)
@@ -10309,7 +10309,7 @@ document.addEventListener('error',hub.fallback,true);
             locked.add(p.want)
             if(mons.some(m=>m.uid===p.uid))counts.set(p.id,counts.get(p.id)-1)
         }
-        const safe=snap.singleShiny&&mons.length?swapCopies(save):null
+        const safe=snap.singleShiny&&mons.length?swapCopies(save,selected!=null):null
         const targets=snap.tiers.map(t=>t.ids.filter(id=>save.dex[id]?.n===1&&!snap.shiny.has(id)&&!locked.has(id)&&match(id,to)))
         if(!targets.some(a=>a.length))return '没有符合条件的缺图目标。需已捕获普通形态，且没有预计成交的同目标挂单。'
         // Expected fees if every predicted failure is immediately withdrawn.
@@ -10317,15 +10317,15 @@ document.addEventListener('error',hub.fallback,true);
         const cmp=(a,b)=>a.blocked-b.blocked||(Number(!!a.unsafe)-Number(!!b.unsafe))||(mode==='cost'?spend(a)-spend(b):a.wait-b.wait)||spend(a)-spend(b)||a.wait-b.wait||a.rank-b.rank||a.level-b.level||a.want-b.want
         let eligible=0
         for(const m of mons){
-            if(reserved.some(p=>p.uid===m.uid))continue
+            if((selected!=null&&m.uid!==selected)||reserved.some(p=>p.uid===m.uid))continue
             const tier=snap.tierOf(m.id),t=snap.tiers[tier],single=counts.get(m.id)===1
-            if(!t?.ids.includes(m.id)||m.fav||!m.uid||team.has(m.uid)||(!singles&&single)||!match(m.id,from)||!targets[tier].length)continue
+            if(!t?.ids.includes(m.id)||m.fav||!m.uid||team.has(m.uid)||(selected==null&&!singles&&single)||!match(m.id,from)||!targets[tier].length)continue
             eligible++
             for(const want of targets[tier]){
                 if(want===m.id)continue
                 const f=tradeEstimate(m,want,t.rate,tier,snap.modern?snap.now:null,snap.rounds,snap.reduced,snap.singleShiny)
                 if(!f)continue
-                const plan={...f,uid:m.uid,id:m.id,want,tier,single,unsafe:safe&&!safe(m),level:+m.level||1,rank:+m.rank||0,blocked:!t.left?1:0}
+                const plan={...f,uid:m.uid,id:m.id,want,tier,single,explicit:selected!=null,unsafe:safe&&!safe(m),level:+m.level||1,rank:+m.rank||0,blocked:!t.left?1:0}
                 if(!best.has(want)||cmp(plan,best.get(want))<0)best.set(want,plan)
             }
         }
@@ -10341,7 +10341,7 @@ document.addEventListener('error',hub.fallback,true);
 
     // The game picker shows species and level, not UID. A tie is unsafe even
     // when one copy is protected. Only count permanent, locally held copies.
-    function swapCopies(s){
+    function swapCopies(s,manual=false){
         const groups=new Map(),busy=new Set([...(s.team||[]),...(s.road||[]),
             ...(s.worldOuts||[]).map(o=>o.mon?.uid),s.tradeOut?.mon?.uid,...(s.mktOut||[]).map(o=>o.mon?.uid)])
         const held=[...s.mons,...(s.pension?.mons||[]).map(p=>p.mon),
@@ -10354,8 +10354,10 @@ document.addEventListener('error',hub.fallback,true);
         return m=>{
             const group=groups.get(m.id)||[]
             return m.uid&&m.shiny&&!m.lent&&!m.fav&&!busy.has(m.uid)&&
-                Number.isInteger(m.level)&&m.level>0&&group.some(v=>v.uid!==m.uid)&&
-                group.filter(v=>v.level===m.level).length===1&&
+                Number.isInteger(m.level)&&m.level>0&&(manual||group.some(v=>v.uid!==m.uid))&&
+                (manual?Number.isInteger(m.rank??0)&&retryRanks[m.rank??0]!=null&&
+                  group.filter(v=>v.level===m.level&&(v.rank??0)===(m.rank??0)).length===1:
+                  group.filter(v=>v.level===m.level).length===1)&&
                 !s.worldOuts?.some(v=>v.mon?.uid===m.uid)
         }
     }
@@ -11602,7 +11604,7 @@ document.addEventListener('error',hub.fallback,true);
           const sleep=ms=>new Promise(r=>setTimeout(r,ms))
           // Keep the queue in this tab only. A target and a specific spare are pinned together.
           const queue=[]
-          const pairText=p=>monName(p.id)+' Lv.'+p.level+' → '+monName(p.want)
+          const pairText=p=>(p.single?'⚠ 最后一只 · ':'')+monName(p.id)+' Lv.'+p.level+(p.rank?' · '+retryRanks[p.rank]:'')+' → '+monName(p.want)
           function renderQueue(){
             field('plans')._reserved=queue.slice()
             field('plans')._refresh?.()
@@ -11614,8 +11616,9 @@ document.addEventListener('error',hub.fallback,true);
             if(!s?.trainer?.id||s.trainer.id!==p.user||s.trainer.since!==p.since||s.link||!clientNow().singleShiny||
                !Array.isArray(s.team)||s.team.length<6||!Array.isArray(s.mons))throw Error('请核对账号、地区、游戏版本并带满 6 只')
             const snap=tradeSnapshot(s),m=s.mons.find(v=>v.uid===p.uid),t=snap.tiers[p.tier]
-            if(!m||m.id!==p.id||m.level!==p.level||(m.rank||0)!==p.rank||!swapCopies(s)(m)||retryIdentity(s,m,true))
-              throw Error('重复闪光已变化、受保护或无法唯一识别')
+            if(!m||m.id!==p.id||m.level!==p.level||(m.rank||0)!==p.rank||!swapCopies(s,!!p.explicit)(m)||retryIdentity(s,m,true)||
+               (p.single?!p.explicit:!s.mons.some(v=>v.shiny&&!v.lent&&v.id===m.id&&v.uid!==m.uid)))
+              throw Error('送出个体已变化、受保护或无法唯一识别')
             if(!t?.left||!t.ids.includes(m.id)||!t.ids.includes(p.want)||s.dex[p.want]?.n!==1||snap.shiny.has(p.want)||
                m.id===p.want||shinyPair(m,p.want)?.grade!==p.grade||p.fee!==[75000,300000,1125000][p.tier])
               throw Error('目标、需求或今日额度已变化')
@@ -11627,12 +11630,13 @@ document.addEventListener('error',hub.fallback,true);
             if(!b||active)return
             try{
               const s=save(),p=field('plans')._choices?.[+b.dataset.enqueue]
-              if(!p||p.single||p.unsafe||p.blocked)throw Error('候选已变化')
+              if(!p||(p.single&&!p.explicit)||p.unsafe||p.blocked)throw Error('候选已变化')
               verifyPair(s,p)
               if(queue.some(v=>v.want===p.want||v.uid===p.uid))throw Error('已选择该目标或送出个体，请换一组')
               const snap=tradeSnapshot(s)
               if(snap.orders.some(o=>o.shiny&&o.want===p.want)||queue.filter(v=>v.tier===p.tier).length>=snap.tiers[p.tier].left)
                 throw Error('目标已有挂单或队列已占满本档额度')
+              if(p.single&&!window.confirm(pairText(p)+'\n成交后将不再持有这只闪光。确认加入队列？'))return
               queue.push(p);renderQueue();field('qmsg').textContent='已加入 · '+pairText(p)
             }catch(err){field('qmsg').textContent=err.message}
           })
@@ -11672,16 +11676,18 @@ document.addEventListener('error',hub.fallback,true);
             if(active||!queue.length)return
             const s=save(),limit=Number(field('limit').value)
             try{
-              if(![1,3,5,10].includes(limit))throw Error('队列请先选有限重挂次数，单笔仍可不限')
+              if(![1,3,5,10,Infinity].includes(limit))throw Error('请重新选择重挂上限')
               if(hub.busyRoute?.()||hub.dexBusy?.()||hub.badgeActive?.()||document.hidden)throw Error('请先停止其他任务并保持前台')
               queue.forEach(p=>verifyPair(s,p))
               const snap=tradeSnapshot(s),pending=snap.orders.filter(o=>o.shiny)
               const prev=s.worldOuts?.find(v=>v.id===pending[0]?.key)
               if(pending.length&&(pending.length!==1||pending[0].kind!=='yes'||!prev?.world||prev.friends||!prev.mon?.uid||!prev.expires||snap.shiny.has(prev.want)||queue.some(p=>p.want===prev.want)))
                 throw Error('请先处理当前闪光单，队列不会撤回已有订单')
-              const budget=queue.reduce((sum,p)=>sum+p.fee*(1+limit),0)
+              const budget=Number.isFinite(limit)
+                ?'每笔首挂后最多重挂 '+limit+' 次，合计最多 '+queue.reduce((sum,p)=>sum+p.fee*(1+limit),0).toLocaleString()+' ₽。'
+                :'每笔不限次数，直到预计成交。手续费无上限，可能耗尽游戏币。'
               if(!window.confirm('闪光队列 · '+queue.length+' 笔'+(prev?'，先等待现有闪光单成交':'')+'\n'+queue.map(p=>pairText(p)+' · 每次 '+p.fee.toLocaleString()+' ₽').join('\n')+
-                '\n每笔首挂后最多主动重挂 '+limit+' 次，撤单不退款。合计最多 '+budget.toLocaleString()+' ₽。预计成交后等待到账。保持前台，操作页面会停止，已提交订单保留。确认启动？'))return
+                '\n'+budget+'主动撤单不退款。预计成交后等待到账。保持前台，操作页面会停止，已提交订单保留。确认启动？'))return
               const job=active={queue:true,since:s.trainer.since,user:s.trainer.id,build:hub.gameBuild(),rounds:true,spent:0,done:0}
               hub.retrySince=Date.now()
               document.addEventListener('pointerdown',interrupt,true)
@@ -11760,7 +11766,7 @@ document.addEventListener('error',hub.fallback,true);
                    row.mon.id!==original.id||row.want!==w||row.paid!==price)throw Error('候选或原单变化，保留原单')
                 return
               }
-              if(job.queue&&(!current.mons.some(v=>v.shiny&&!v.lent&&v.id===m.id&&v.uid!==m.uid)||current.dex?.[w]?.shiny))
+              if(job.queue&&((!job.plan.single&&!current.mons.some(v=>v.shiny&&!v.lent&&v.id===m.id&&v.uid!==m.uid))||current.dex?.[w]?.shiny))
                 throw Error('保留个体或目标已变化，保留当前挂单')
               if(job.swap&&(!row||retryBlock(current,row,Date.now(),'repeat')||current.dex?.[w]?.shiny||
                   current.worldOuts.some(v=>v!==row&&v.want===w&&v.mon?.shiny)||
@@ -11777,7 +11783,8 @@ document.addEventListener('error',hub.fallback,true);
                 check()
                 show('队列 · 正在首挂 '+pairText(job.plan))
               }else{
-                show('重挂 '+(job.count+1)+' / '+(Number.isFinite(job.max)?job.max:'不限')+' · 核对订单中，请勿操作')
+                const offset=job.queue?1:0
+                show('重挂 '+(job.count+1-offset)+' / '+(Number.isFinite(job.max)?job.max-offset:'不限')+(job.queue?' · 队列已付 '+job.spent.toLocaleString()+' ₽':'')+' · 核对订单中，请勿操作')
                 await tab('mine')
                 const wd=await wait(()=>one(screen(),'button[data-wd="'+x.id+'"]'),'未找到原挂单')
                 const row=wd.closest('.ot-link')
@@ -11841,7 +11848,7 @@ document.addEventListener('error',hub.fallback,true);
               if(predicted)return '预计成交，已停止重挂。保留订单等待 '+new Date(job.rounds?roundResult(x):x.ready).toLocaleTimeString('zh-CN')+' 结算'
               if(job.count>=job.max)return '达到重挂上限，最后一单保留'
               validate()
-              show('仍预计退回 · 已重挂 '+job.count+' 次，3 秒后继续')
+              show('仍预计退回 · 已重挂 '+(job.count-(job.queue?1:0))+' 次'+(job.queue?' · 队列已付 '+job.spent.toLocaleString()+' ₽':'')+'，3 秒后继续')
               await sleep(3000);check()
             }
           }
@@ -11954,11 +11961,15 @@ document.addEventListener('error',hub.fallback,true);
             <input type="search" data-want placeholder="想换的精灵名或编号（可留空）" aria-label="想换的精灵">
             <select data-mode aria-label="优化目标"><option value="time">最快补图</option><option value="cost">最省手续费</option></select>
           </div>
+          <div data-chooser hidden>
+            <label>送出个体 <select data-individual style="max-width:100%;min-height:36px;background:#17263b;color:inherit;border:1px solid #435572;border-radius:7px"></select></label>
+            <small>用上方送出名称筛选。手选可送最后一只，收藏、队员和无法区分的个体不列出。</small>
+          </div>
           <label><input type="checkbox" data-single> 允许列出仅有一只的闪光</label>
           <small>沿用上方送出条件。只比较盒中基础物种，排除队员、收藏和已预计换到的目标。各方案独立比较，游戏内确认资格与余额。</small>
           <div data-qpanel hidden style="padding:12px;border:1px solid #41627c;border-radius:10px;margin:10px 0">
             <b>闪光交易队列</b>
-            <small>从上方配对加入重复闪光，保留至少一只。只挂一笔，到账再继续。每笔沿用上方重挂上限，请选有限次数。切后台、点击或按键停止，刷新清空队列。</small>
+            <small>默认保留一只，手选可送最后一只。只挂一笔，到账再继续。每笔沿用上方重挂上限。选「不限次数」后，预计退回就重挂，预计成交即停。切后台、点击或按键停止，刷新清空队列。</small>
             <div data-qlist></div><small data-qmsg role="status"></small>
             <button type="button" class="dxbtn" data-qstart disabled>启动队列（0）</button>
           </div>
@@ -11993,23 +12004,43 @@ document.addEventListener('error',hub.fallback,true);
             const target=field('want').value.trim().replace(/^#/,'')
             const mode=field('mode').value,singles=!!field('single').checked
             const reserved=snap.singleShiny?field('plans')._reserved||[]:[]
-            if(snap.singleShiny)field('plans')._refresh=display
-            const key=JSON.stringify([reserved.map(p=>[p.uid,p.want]),snap.day,snap.singleShiny,snap.reference,snap.legacy,snap.rounds,snap.reduced,snap.modern&&Math.floor(now/60000),query,target,mode,singles])
+            let selected=null
+            field('chooser').hidden=!snap.singleShiny
+            if(snap.singleShiny){
+              field('plans')._refresh=display
+              const picker=field('individual')
+              picker.onchange=display
+              const key=JSON.stringify([query,reserved.map(p=>p.uid)])
+              if(lastSave!==s||key!==picker._key){
+                const old=picker.value,mons=Array.isArray(s.mons)?s.mons:[],valid=mons.length&&swapCopies(s,true)
+                const counts=new Map(),used=new Set(reserved.map(p=>p.uid))
+                for(const m of mons)if(m?.shiny&&!m.lent&&!used.has(m.uid))counts.set(m.id,(counts.get(m.id)||0)+1)
+                picker._list=mons.filter(m=>m&&m.id>0&&m.id<=721&&!used.has(m.uid)&&valid(m)&&
+                  (!query||(/^\d+$/.test(query)?+query===m.id:monName(m.id).includes(query)))).sort((a,b)=>a.id-b.id||a.level-b.level)
+                put('individual','<option value="">自动推荐</option>'+picker._list.map(m=>'<option value="'+esc(encodeURIComponent(JSON.stringify(m.uid)))+'">'+
+                  esc(monName(m.id))+' Lv.'+m.level+(m.rank?' · '+retryRanks[m.rank]:'')+(counts.get(m.id)===1?' · 最后一只':'')+'</option>').join(''))
+                picker.value=old||''
+                if(picker.selectedIndex<0)picker.value=''
+                picker._key=key
+              }
+              if(picker.value)selected=JSON.parse(decodeURIComponent(picker.value))
+            }
+            const key=JSON.stringify([selected,reserved.map(p=>[p.uid,p.want]),snap.day,snap.singleShiny,snap.reference,snap.legacy,snap.rounds,snap.reduced,snap.modern&&Math.floor(now/60000),query,target,mode,singles])
             if(lastSave!==s||key!==lastPlan){
-              const plans=tradePlans(s,snap,query,target,mode,singles,reserved)
+              const plans=tradePlans(s,snap,query,target,mode,singles,reserved,selected)
               if(snap.singleShiny)field('plans')._choices=Array.isArray(plans)?plans.map(p=>({...p,user:s.trainer.id,since:s.trainer.since,grade:['','低需求','中需求','高需求'].indexOf(p.demand)})):[]
               const mins=n=>n<60?Math.round(n)+' 分':(n/60).toFixed(1)+' 小时'
               const price=n=>Math.round(n).toLocaleString('zh-CN')+' ₽'
               put('plans',typeof plans==='string'?'<small>'+plans+'</small>':plans.map((p,i)=>`<article>
                 <small>${p.blocked?'本档暂无可用次数':snap.orders.length>=3||snap.singleShiny&&snap.orders.some(o=>o.shiny)?'等待空位':i?'备选':'首选'} · ${TIER_DATA.meta[p.tier][2]}</small>
-                ${label(p.id)} Lv.${p.level} → ${label(p.want)}
-                ${p.single?'<div style="color:#ffd78c">仅有一只，送出后将失去该个体</div>':''}
+                ${label(p.id)} Lv.${p.level}${p.rank?' · '+retryRanks[p.rank]:''} → ${label(p.want)}
+                ${p.single?'<div style="color:#ffd78c">'+(p.explicit?'最后一只，成交后不再持有':'仅有一只，请在「送出个体」中手选')+'</div>':''}
                 <br>${p.demand?p.demand+' · 估算':''}单次成交 <strong>${pct(p.prob)}</strong>
                 <br>成功时约 ${Math.floor(p.lo)}–${Math.ceil(p.hi)} 分
                 <br>平均总耗时 ${mins(p.wait)}${p.demand?'<small>按当前行情估算，未成交等到期退款再挂。挂出后以「我的挂单」为准。</small>':''}
                 <small>单次 ${price(p.fee)} · 自然到期模式每笔 ${price(p.cost)}</small>
                 ${snap.singleShiny?'<small>预计退回即撤单重挂时，平均每笔约 '+price(p.fee/p.prob)+'</small>':''}
-                ${snap.singleShiny&&!p.blocked&&!p.single&&!p.unsafe?'<button class="dxbtn" type="button" data-enqueue="'+i+'">加入队列</button>':''}</article>`).join(''))
+                ${snap.singleShiny&&!p.blocked&&(!p.single||p.explicit)&&!p.unsafe?'<button class="dxbtn" type="button" data-enqueue="'+i+'">加入队列</button>':''}</article>`).join(''))
               lastSave=s;lastPlan=key
             }
             const expiring=snap.orders.filter(o=>o.kind==='expire'&&o.at>now).length
@@ -16008,7 +16039,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.2.21</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.2.22</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -16447,7 +16478,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.2.21';
+  const VERSION = '2.2.22';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
