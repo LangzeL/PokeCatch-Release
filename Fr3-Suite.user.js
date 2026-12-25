@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.2.23
+// @version      2.2.24
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.2.23';
+hub.version='2.2.24';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -10035,6 +10035,18 @@ document.addEventListener('error',hub.fallback,true);
     registerClient('app.84d26a2ecc.js','v0.6.32','wild retry rounds swap eggs daily reduced topup')
     // Independent of other feature flags. Keep full checks enabled for new builds.
     registerClient('app.109dfe8b29.js','v0.6.33','wild pity megaHours hordeDrops retry rounds swap eggs daily topup reduced singleShiny')
+    registerClient('app.b88fc5fa8a.js','v0.6.33','wild pity megaHours hordeDrops retry rounds swap eggs daily topup reduced singleShiny')
+    // Require an exact match for both trade modules (including settlement and UI)
+    // and both pricing tables. The rest of the game may change independently.
+    function marketSource633(src){
+      const cfg=src.indexOf('WORLD_TRADE:{'),end=src.indexOf('},MARKET:',cfg)
+      const pop=src.indexOf('t.WORLD_POP={'),split='}(),function(){'
+      const mid=src.indexOf(split,pop),tail=src.indexOf(split,mid+split.length)
+      if(cfg<0||end<=cfg||end>=pop||mid<=pop||tail<=mid||
+         cfg!==src.lastIndexOf('WORLD_TRADE:{')||pop!==src.lastIndexOf('t.WORLD_POP={')||
+         !src.includes('bag-cell'))return ''
+      return src.slice(cfg,end+1)+'\n'+src.slice(pop,tail)
+    }
     const remoteEggClients=new Set()
     const eggClients=new Set(['app.a96e004254.js'])
     const clientProfile=name=>clientProfiles.get(name)||(eggClients.has(name)?{eggs:true,label:'已核对培育屋规则'}:{})
@@ -10087,6 +10099,16 @@ document.addEventListener('error',hub.fallback,true);
       if(!eggClients.has(name)&&await digest(daycareRules(src))==='23c07322b6822e6eee15717b355ac81767e73eb9921d9d827c2f26e43f4b35f8'){
         eggClients.add(name)
         if(typeof hub!=='undefined')hub.refreshCompatibility?.()
+      }
+      const marketCode=marketSource633(src)
+      if(marketCode&&[
+        'cec2bf99ed1fe02035b74f5da9835c0e4432c16c9e38e53b1dff03ec8f26ba41',
+        '6373d3387c3038ea4bd50f9ecde24a0303ae0d5e1414bb5109af30ec30d2cf97'
+      ].includes(await digest(marketCode))){
+        registerClient(name,'交易规则同 v0.6.33','retry rounds swap reduced singleShiny'+
+          (eggClients.has(name)&&!remoteEggClients.has(name)?' eggs':''))
+        if(typeof hub!=='undefined')hub.refreshCompatibility?.()
+        return
       }
       const section=async(start,end,hash)=>{
         const a=start?src.indexOf(start):0,b=end?src.indexOf(end,a+1):src.length
@@ -11909,7 +11931,7 @@ document.addEventListener('error',hub.fallback,true);
             if(o.kind==='yes')return '<small>预计成交，无需重挂</small>'
             if(o.kind==='cap')return '<small>本档额度已用完，重挂无法恢复额度，保留原单</small>'
             if(o.kind!=='expire')return '<small>未确认会退回，保留原单</small>'
-            if(!supported())return '<small>当前游戏版本未核对，暂不自动重挂</small>'
+            if(!supported())return '<small>交易规则未核对（'+esc(hub.gameBuild?.()||'未识别游戏包')+'），保留原单。请检查插件更新或下载游戏包核对</small>'
             const x=s.worldOuts?.find(v=>v?.id===o.key)
             if(x?.dem===0&&clientNow().swap){
               const reason=retryBlock(s,x,Date.now(),'swap')
@@ -12017,7 +12039,7 @@ document.addEventListener('error',hub.fallback,true);
             const snap=tradeSnapshot(s,now)
 
             if(field('qpanel'))field('qpanel').hidden=!snap.singleShiny
-            put('rule',snap.singleShiny?'v0.6.33 · 闪光挂单 '+snap.orders.filter(o=>o.shiny).length+' / 1 · 市场'+snap.market.name+'。高需求基础间隔 12 分钟，保底目标 120 分钟。自然到期退费，主动撤回不退。':snap.rounds?(snap.reference?'参考预测 · 沿用上版分轮规则':clientNow().label||'分轮交易')+' · 市场'+snap.market.name+'。闪光按需求分轮判定，高需求最迟 30 分钟。自然到期退费，主动撤回不退。':snap.modern?'市场'+snap.market.name+' · 成交按预定判定时段计算，最高 95%。自然到期退费，主动撤回不退。':snap.legacy?'v0.6.27 · 可用次数已扣除挂单占用。':'v0.6.272 · 按挂单日计，可用次数已扣除当天挂单占用。未成交到期退回不扣次数。')
+            put('rule',snap.singleShiny?esc(clientNow().label)+' · 闪光挂单 '+snap.orders.filter(o=>o.shiny).length+' / 1 · 市场'+snap.market.name+'。高需求基础间隔 12 分钟，保底目标 120 分钟。自然到期退费，主动撤回不退。':snap.rounds?(snap.reference?'参考预测 · 沿用上版分轮规则':clientNow().label||'分轮交易')+' · 市场'+snap.market.name+'。闪光按需求分轮判定，高需求最迟 30 分钟。自然到期退费，主动撤回不退。':snap.modern?'市场'+snap.market.name+' · 成交按预定判定时段计算，最高 95%。自然到期退费，主动撤回不退。':snap.legacy?'v0.6.27 · 可用次数已扣除挂单占用。':'v0.6.272 · 按挂单日计，可用次数已扣除当天挂单占用。未成交到期退回不扣次数。')
             put('rates',snap.tiers.map((t,i)=>`<article>${TIER_DATA.meta[i][2]}　<strong>${t.left} / ${t.cap}</strong>　已用 ${t.used} · 占用 ${t.pending}
              <small>闪光收集 ${t.got} / ${t.ids.length} · ${pct(t.ratio)}</small>
              ${snap.modern?'按交易双方的需求估算':'接受率 '+(t.ids.length?pct(t.rate):'—')}</article>`).join(''))
@@ -16090,7 +16112,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.2.23</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.2.24</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -16529,7 +16551,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.2.23';
+  const VERSION = '2.2.24';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
