@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.2.27
+// @version      2.2.28
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.2.27';
+hub.version='2.2.28';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -10533,7 +10533,7 @@ document.addEventListener('error',hub.fallback,true);
         function chaseShell(){return `<div data-chase style="flex:none;background:#153439;border:1px solid #33655f;border-radius:9px;padding:9px;margin:5px 0;line-height:1.6;font-size:12px;white-space:normal">
           <button type="button" class="dxbtn" style="background:#83e6c6;color:#0c2431;font-weight:700;margin-right:8px">开始追闪</button><b>稀有优先 · 补闪图 › 补持有 › 交易</b>
           <label style="display:inline-flex;gap:4px;align-items:center;margin-left:6px;cursor:pointer"><input type="checkbox" data-grass-only checked>只走草</label>
-          <small style="display:block">只走草在野战结束时核对进度，优先刷开局草丛，仅追首段路闪。关闭可走更远路线。同档优先补闪图，锁定缺图目标后只顺抓能补闪图的候选。只选所有形态预计可抓的路线。开启自动捕获和异色优先，保持游戏运行。游戏更新自动重载续追，重复可能转糖。</small>
+          <small style="display:block">只走草在野战结束时核对进度，优先刷开局草丛，仅追首段路闪。关闭可走更远路线。同档优先补闪图。为主目标留足切图距离，沿途各档闪光都顺抓，包括重复闪。只选所有形态预计可抓的路线。开启自动捕获和异色优先，保持游戏运行。游戏更新自动重载续追，重复可能转糖。</small>
           <details><summary style="cursor:pointer;color:#91e4d1">效率诊断 · 分段耗时</summary>
           <div data-chase-times style="font-variant-numeric:tabular-nums">启动追闪后统计，停止后保留本次结果。</div>
           <div style="opacity:.8">按页面和存档采样估算，投球含动画。连续 30 秒未过帧会尝试同步，仍无进展时重新定位。暂停、投球或需选择时等待。插件耗时已包含在各阶段中。</div></details></div>`}
@@ -14118,17 +14118,19 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               const end=s.buffs?.[k]?.until
               return end>t&&end-t<(primary.idx-s.wildN+1)*5000+30000
             })
-            const safe=r=>primary.idx-s.wildN+1>=primary.first&&r.idx<primary.idx&&primary.idx-r.idx>=gap&&r.first===1&&
-              !expires&&r.ids.every(id=>
-              (!(s.buffs?.dex?.until>t)||r.reg!==primary.reg||s.dex?.[base(id)]?.regs?.[primary.reg]))
+            // Only detour if the main route can still be entered from scratch.
+            // Hybrid mode changes routes on the encounter itself, so needs first grass.
+            const safe=r=>!expires&&primary.idx-r.idx>=gap&&
+              (r.first===1||(!grass&&!hybrid&&r.first<=r.idx-s.wildN+1))&&
+              (!(s.buffs?.dex?.until>t)||r.reg!==primary.reg||
+                r.ids.every(id=>s.dex?.[base(id)]?.regs?.[primary.reg]))
             let next=primary
+            // Sorted by tier and dex first. Keep the first safe choice per frame.
             for(const r of valid){
-              if(r.idx>=next.idx)continue
-              // A trade stop must never displace a guaranteed new shiny entry.
-              if(primary.missing&&!r.missing)continue
-              if(hybrid||safe(r))next=r
+              if(r.idx<next.idx&&safe(r))next=r
             }
-            return {primary,targets:[next,...valid.filter(r=>r!==next&&r.idx===next.idx&&r.priority===next.priority&&r.first===next.first)]}
+            return {primary,targets:[next,...valid.filter(r=>r!==next&&r.idx===next.idx&&
+              r.priority===next.priority&&r.first===next.first&&(next===primary||safe(r)))]}
           }
           function chaseTarget(j,s,t){
             const a=s.adv
@@ -16122,7 +16124,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.2.27</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.2.28</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -16561,7 +16563,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.2.27';
+  const VERSION = '2.2.28';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
