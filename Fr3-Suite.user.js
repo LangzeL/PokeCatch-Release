@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.2.25
+// @version      2.2.26
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.2.25';
+hub.version='2.2.26';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -14046,33 +14046,47 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           for(const box of chasePanels)box.querySelector('button').onclick=()=>launchChase()
           hub.chase=()=>launchChase()
           function confirmChaseCard(j,s,modal){
-            // The capture animation can finish before the post-battle save is flushed.
-            if(!modal.matches('#modal-root.open > .modal.dexcard-modal')||modal.matches('.ot-dlg')||document.querySelectorAll('.modal').length!==1||j.confirmed.has(modal))return false
+            if(!modal.matches('#modal-root.open > .modal.dexcard-modal')||
+               modal.matches('.ot-dlg,.gf-modal,.mon-modal,.up-modal,.oc-modal,.gift-dlg')||
+               document.querySelectorAll('.modal').length!==1||j.confirmed.has(modal)||
+               modal.querySelector('.dc-x,.dc-nav,form,input,select,textarea,a[href],[role="button"],.modal-body button'))return false
             const head=modal.querySelector(':scope > .modal-body > .dexcard.v2 > .dc-head')
             const actions=modal.querySelector(':scope > .modal-actions.solo')
             const button=actions?.querySelector(':scope > button.btn.gold:only-child')
-            if(!head?.querySelector('.dc-new')||!button||button.disabled||
-               modal.querySelector('.dc-x,.dc-nav,form,input,select,textarea')||!button.getClientRects().length)return false
-            const number=head.querySelector('.dc-sum > span > b')?.textContent.trim().match(/^(\d{1,4})(?:-.*)?$/)
+            if(!head?.querySelector('.dc-new')||!button||button.disabled||button.matches('.danger,.primary,[aria-disabled="true"]')||
+               modal.querySelectorAll('button').length!==1||!button.getClientRects().length)return false
+            const label=head.querySelector('.dc-sum > span > b')||head.querySelector('.dc-sum > span')
+            const number=label?.textContent.trim().match(/^(?:(?:N[°ºo.]?|No\.|#|编号|編號)\s*)?(\d{1,4})(?:-.*)?$/i)
             if(!number||!+number[1])return false
-            const shiny=!!head.querySelector('h2 .shiny-mk')
-            const match=m=>m&&!!m.shiny===shiny&&base(m.id)===+number[1]&&(shiny?
+            const id=+number[1],shiny=!!head.querySelector('h2 .shiny-mk')
+            const species=m=>m&&!!m.shiny===shiny&&base(m.id)===id
+            const match=m=>species(m)&&(shiny?
               Number.isInteger(m.wk)&&m.wk>=0&&m.wk===s.wildN-1:
               m.uid&&j.fresh?.get(m.uid)===s.wildN)
             const b=s.adv.battle
-            const inBattle=b?.kind==='wild'&&!b.roam&&!b.megaRaid&&b.enemies?.some(m=>match(m)&&!m.nocatch)
+            const wild=b?.kind==='wild'&&!b.roam&&!b.megaRaid
+            const inBattle=wild&&b.enemies?.some(m=>match(m)&&!m.nocatch)
             const caught=s.mons.some(match)
-            if(!(caught||inBattle)||job!==j||read()!==s||!button.isConnected)return false
-            j.confirmed.add(modal)
+            // The game's catch handler uses a single gold Continue action. This
+            // card can precede the save, or follow a horde by more than one frame.
+            const captureCard=shiny&&(j.chase||j.hybrid)&&
+              modal.querySelector(':scope > .modal-body > .dexcard.v2 > .dc-top .dc-hero.caught .dc-ball')&&
+              /^(?:继续|繼續|继续游戏|繼續遊戲|Continuer|Continue|Continuar|Weiter|Continua|つづける|계속)[！!。]?$/i.test(button.textContent.trim())
+            const recent=shiny&&s.mons.some(m=>species(m)&&m.uid&&!m.orig&&!m.egg&&m.caughtAt>=j.since&&
+              Date.now()-m.caughtAt<120000&&(m.wk==null||m.wk>=j.startN-1))
+            const live=wild&&b.enemies?.some(m=>species(m)&&!m.nocatch)
+            if(!(caught||inBattle||captureCard||recent||live&&shiny)||job!==j||read()!==s||!button.isConnected)return false
             if(shiny){
               // In 0.6.291 reselecting the active pace flushes local game progress
               // without changing speed or requesting a manual cloud upload.
-              const speed=inBattle&&document.querySelector('#speed-btns button.on[data-speed]:not([disabled])')
+              const speed=(inBattle||live)&&document.querySelector('#speed-btns button.on[data-speed]:not([disabled])')
               if(speed&&+speed.dataset.speed===s.adv.speed&&s.adv.speed>0&&speed.getClientRects().length)speed.click()
               if(job!==j||!button.isConnected)return false
               j.returnUntil=Date.now()+2500
               j.scanKey=null;j.estimate='';j.tries=0;j.rowAt=0
             }
+            if(job!==j||!button.isConnected||button.disabled||!modal.contains(button))return false
+            j.confirmed.add(modal)
             button.click()
             if(shiny)queueMicrotask(()=>{if(job===j)poll()})
             return true
@@ -16100,7 +16114,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.2.25</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.2.26</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -16539,7 +16553,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.2.25';
+  const VERSION = '2.2.26';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
