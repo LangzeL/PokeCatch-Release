@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.2.29
+// @version      2.2.30
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.2.29';
+hub.version='2.2.30';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -14114,15 +14114,11 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const primary=valid[0]
             if(!primary)return {primary:null,targets:[]}
             const gap=Math.max(4,primary.first+2)
-            const ends=['shiny','rare','capture','dex'].map(k=>s.buffs?.[k]?.until-t).filter(ms=>ms>0)
-            const distance=primary.idx-s.wildN+1
-            // Expiry well before the main frame causes a rescan either way. Guard
-            // nearby stops and the main arrival window, not the whole search horizon.
-            const risk=ends.some(ms=>ms>=distance*2000&&ms<=distance*5000+30000)
+            // Forecast with active berries. Replan on actual changes, never veto
+            // a passing stop based on a projected expiry or an assumed frame rate.
             const block=r=>{
               if(primary.idx-r.idx<gap)return '预留切图距离'
               if(r.first!==1&&(grass||hybrid||r.first>r.idx-s.wildN+1))return '路段来不及进入'
-              if(risk||ends.some(ms=>ms<=(r.idx-s.wildN+1)*5000+30000))return '树果到期风险'
               if(s.buffs?.dex?.until>t&&r.reg===primary.reg&&
                  r.ids.some(id=>!s.dex?.[base(id)]?.regs?.[primary.reg]))return '保护地区图鉴加成'
               return ''
@@ -14139,8 +14135,8 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           }
           function chaseTarget(j,s,t){
             const a=s.adv
-            const key=[Math.floor(t/60000),a.unlocked,j.dexCount,j.registered.size,j.grass,...['shiny','capture','dex','rare'].map(k=>s.buffs?.[k]?.until>t?s.buffs[k].key:'')].join('/')
-            if(key!==j.scanKey||s.wildN>j.until||j.chain&&s.wildN===j.targets?.[0]?.idx&&j.lastAim!==s.wildN){
+            const key=[Math.floor(t/60000),a.unlocked,j.dexCount,j.registered.size,j.grass,...['shiny','capture','dex','rare'].map(k=>s.buffs?.[k]?.until>t?[s.buffs[k].key,s.buffs[k].until].join(':'):'')].join('/')
+            if(key!==j.scanKey||s.wildN>j.until||s.wildN===j.targets?.[0]?.idx&&j.lastAim!==s.wildN){
               const {rows}=forecastMaps(s,'auto',-1,t,{chase:true,grassOnly:j.grass,nearest:true,registered:j.registered})
               j.pool=rows.filter(r=>(!j.grass||r.first===1)&&!r.locked&&!r.closed&&r.pass===true&&[0,1,2].includes(r.tradeTier)&&r.dist>0&&r.ids.length)
               j.lastAim=s.wildN;j.sorted=null;j.scanKey=key;j.until=s.wildN+500
@@ -16140,7 +16136,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.2.29</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.2.30</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -16579,7 +16575,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.2.29';
+  const VERSION = '2.2.30';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
