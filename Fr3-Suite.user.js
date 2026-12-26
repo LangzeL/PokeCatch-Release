@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.2.26
+// @version      2.2.27
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.2.26';
+hub.version='2.2.27';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -10533,7 +10533,7 @@ document.addEventListener('error',hub.fallback,true);
         function chaseShell(){return `<div data-chase style="flex:none;background:#153439;border:1px solid #33655f;border-radius:9px;padding:9px;margin:5px 0;line-height:1.6;font-size:12px;white-space:normal">
           <button type="button" class="dxbtn" style="background:#83e6c6;color:#0c2431;font-weight:700;margin-right:8px">开始追闪</button><b>稀有优先 · 补闪图 › 补持有 › 交易</b>
           <label style="display:inline-flex;gap:4px;align-items:center;margin-left:6px;cursor:pointer"><input type="checkbox" data-grass-only checked>只走草</label>
-          <small style="display:block">只走草在野战结束时核对进度，优先刷开局草丛，仅追首段路闪。关闭可走更远路线。先锁主目标，留足换图距离才顺抓。只选所有形态预计可抓的路线。开启自动捕获和异色优先，保持游戏运行。游戏更新自动重载续追，重复可能转糖。</small>
+          <small style="display:block">只走草在野战结束时核对进度，优先刷开局草丛，仅追首段路闪。关闭可走更远路线。同档优先补闪图，锁定缺图目标后只顺抓能补闪图的候选。只选所有形态预计可抓的路线。开启自动捕获和异色优先，保持游戏运行。游戏更新自动重载续追，重复可能转糖。</small>
           <details><summary style="cursor:pointer;color:#91e4d1">效率诊断 · 分段耗时</summary>
           <div data-chase-times style="font-variant-numeric:tabular-nums">启动追闪后统计，停止后保留本次结果。</div>
           <div style="opacity:.8">按页面和存档采样估算，投球含动画。连续 30 秒未过帧会尝试同步，仍无进展时重新定位。暂停、投球或需选择时等待。插件耗时已包含在各阶段中。</div></details></div>`}
@@ -13475,7 +13475,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     const search=rank===-1
     let hits=0
     for(const pos of plan.chase?framesFor(den):search?targets(den):[idx]){
-      if(plan.chase&&hits>=12)break
+      if(plan.chase&&!nearest&&hits>=12)break
       if(search&&pos-start+1<row.first&&!(plan.chase&&ch===cur&&remaining[pos-start]?.name===row.name))continue
       const roll=he(pos)
       const special=myth&&!node.way&&roll()<r.MEW_CHANCE
@@ -13509,7 +13509,11 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    }catch(err){row.label="无法推算";row.error=String(err)}
   }
  }
- if(nearest&&horizon<50000&&!rows.some(v=>v.tradeTier===2))return forecastMaps(save,mode,rank,now,{...plan,fullWindow:true})
+ if(nearest&&horizon<50000){
+   const registered=plan.registered??new Set(Object.keys(save.dex||{}).filter(id=>save.dex[id]?.shiny).map(base))
+   if(!rows.some(v=>v.tradeTier===2&&v.ids.every(id=>!registered.has(base(id)))))
+     return forecastMaps(save,mode,rank,now,{...plan,fullWindow:true})
+ }
  return {meta,rows:rows.sort((x,y)=>rank===-1?((x.dist??Infinity)-(y.dist??Infinity)||y.current-x.current):y.current-x.current||x.ch-y.ch)}
 }
         const sf=id=>$("sf-"+id),mapBody=$("tbody-sf-map"),summaryBody=$("tbody-sf-summary")
@@ -14092,14 +14096,16 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             return true
           }
           function chooseChase(rows,s,registered,grass,t,hybrid){
-            const owned=new Set(s.mons.filter(m=>m.shiny).map(m=>base(m.id)))
+            const owned=new Set()
+            for(const m of typeof iterLivingMons==='function'?iterLivingMons(s):s.mons)
+              if(m.shiny&&!m.lent)owned.add(base(m.id))
             for(const r of rows){
               const ids=r.ids.map(base)
-              r.missing=ids.every(id=>!registered.has(id)&&!owned.has(id))
+              r.missing=ids.every(id=>!registered.has(id))
               r.duplicate=ids.some(id=>owned.has(id))
-              const group=r.missing?0:r.duplicate?2:1
-              r.reason=['补闪图','补持有','交易'][group]
-              r.priority=[[5,7,9],[4,6,8],[1,2,3]][r.tradeTier][group]
+              const group=r.missing?0:ids.some(id=>!registered.has(id))?2:r.duplicate?3:1
+              r.reason=['补闪图','补持有','可能补闪图','交易'][group]
+              r.priority=(2-r.tradeTier)*4+group
             }
             const a=s.adv,live=grass?[]:(a.nodes||[]).slice(a.node).filter(n=>n.type==='wild')
             const valid=rows.filter(r=>r.idx>=s.wildN&&(r.idx-s.wildN+1>=r.first||
@@ -14118,15 +14124,17 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             let next=primary
             for(const r of valid){
               if(r.idx>=next.idx)continue
+              // A trade stop must never displace a guaranteed new shiny entry.
+              if(primary.missing&&!r.missing)continue
               if(hybrid||safe(r))next=r
             }
             return {primary,targets:[next,...valid.filter(r=>r!==next&&r.idx===next.idx&&r.priority===next.priority&&r.first===next.first)]}
           }
           function chaseTarget(j,s,t){
             const a=s.adv
-            const key=[Math.floor(t/60000),a.unlocked,j.dexCount,j.grass,...['shiny','capture','dex','rare'].map(k=>s.buffs?.[k]?.until>t?s.buffs[k].key:'')].join('/')
+            const key=[Math.floor(t/60000),a.unlocked,j.dexCount,j.registered.size,j.grass,...['shiny','capture','dex','rare'].map(k=>s.buffs?.[k]?.until>t?s.buffs[k].key:'')].join('/')
             if(key!==j.scanKey||s.wildN>j.until||j.chain&&s.wildN===j.targets?.[0]?.idx&&j.lastAim!==s.wildN){
-              const {rows}=forecastMaps(s,'auto',-1,t,{chase:true,grassOnly:j.grass,nearest:true})
+              const {rows}=forecastMaps(s,'auto',-1,t,{chase:true,grassOnly:j.grass,nearest:true,registered:j.registered})
               j.pool=rows.filter(r=>(!j.grass||r.first===1)&&!r.locked&&!r.closed&&r.pass===true&&[0,1,2].includes(r.tradeTier)&&r.dist>0&&r.ids.length)
               j.lastAim=s.wildN;j.sorted=null;j.scanKey=key;j.until=s.wildN+500
             }
@@ -16114,7 +16122,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.2.26</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.2.27</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -16553,7 +16561,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.2.26';
+  const VERSION = '2.2.27';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
