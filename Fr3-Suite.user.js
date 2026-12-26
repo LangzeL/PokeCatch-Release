@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.2.30
+// @version      2.2.31
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.2.30';
+hub.version='2.2.31';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -16136,7 +16136,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.2.30</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.2.31</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -16575,7 +16575,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.2.30';
+  const VERSION = '2.2.31';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -16740,29 +16740,122 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     return out;
   }
 
-  const evalLit = (lit, stub = {}) => Function('a', 'return (' + lit + ')')(stub);
-
-  /**
-   * Evaluate a data literal that reads minified variables of the bundle scope
-   * (game helpers, cond constants). Unknown identifiers become door conditions.
-   * Table names are rebuilt by the minifier on every game update, so the parser
-   * never depends on them: it only looks at the shape of the data.
-   */
-  const JS_GLOBALS = new Set(['Infinity', 'NaN', 'undefined', 'Math', 'JSON', 'Object', 'Array',
-    'String', 'Number', 'Boolean', 'Date', 'Symbol', 'parseInt', 'parseFloat', 'isNaN',
-    'isFinite', 'RegExp', 'Map', 'Set', 'BigInt', 'Promise', 'Error', 'console']);
-  function evalSandbox(lit, defaults = {}) {
-    const scope = new Proxy(defaults, {
-      has: (t, k) => typeof k === 'string' && !JS_GLOBALS.has(k) && !(k in t),
-      get: (t, k) => {
-        if (k === Symbol.unscopables) return undefined;
-        if (k in t) return t[k];
-        return (...args) => ({ cond: { kind: 'door', key: String(args[0] ?? k) } });
+  // Parse table data only. No global name lookup, JS execution or bundle callbacks.
+  function readData(text, stub = {}, conds = new Map()) {
+    let i=0, depth=0, budget=500000, vars=new Map([['a',stub],['true',true],['false',false],['null',null],['undefined',undefined]])
+    const fail=()=>{throw Error('不支持的数据格式 @'+i+' '+text.slice(i,i+36))}
+    const space=()=>{while(/\s/.test(text[i]||''))i++}
+    const take=s=>{space();if(!text.startsWith(s,i))return false;i+=s.length;return true}
+    const need=s=>{if(!take(s))fail()}
+    const id=/[\p{L}_$][\p{L}\p{N}_$]*/uy, num=/-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/iy
+    function token(re){space();re.lastIndex=i;const m=re.exec(text);if(!m)fail();i=re.lastIndex;return m[0]}
+    function clean(k){if(['__proto__','constructor','prototype'].includes(k))fail();return k}
+    function string(){
+      const start=i, quote=text[i++]
+      let out=''
+      while(i<text.length){
+        const ch=text[i++]
+        if(ch===quote)return quote==='"'?JSON.parse(text.slice(start,i)):out
+        if(ch==='\\'){out+=text[i++];continue}
+        if(quote==='\x60'&&ch==='$'&&take('{')){out+=value();need('}')}
+        else if(quote!=='"')out+=ch
       }
-    });
-    return new Function('__scope', 'with (__scope) { return (' + lit + '); }')(scope);
+      fail()
+    }
+    function sequence(array){
+      const result=array?[]:{}, end=array?']':'}'
+      while(!take(end)){
+        if(take('...')){
+          if(!array){
+            const door=/^[\w$]+\("([\w-]+)"\)/.exec(text.slice(i,i+90))
+            if(!door)fail()
+            i+=door[0].length
+            result.cond={kind:'door',key:door[1]}
+          }else{
+            const part=value()
+            if(!Array.isArray(part)||part.length>20000)fail()
+            for(const item of part)result.push(item)
+          }
+        }else if(array)result.push(value())
+        else{
+          space()
+          const k=clean(/["']/.test(text[i])?string():token(/[\p{L}\p{N}_$]+/uy))
+          need(':');result[k]=value()
+        }
+        if(!take(',')){need(end);break}
+      }
+      return result
+    }
+    // The forms and legend tables expand tuples into object or array literals.
+    function expand(rows,flat){
+      if(!Array.isArray(rows)||!rows.length||rows.length>256)fail()
+      need('(')
+      const tuple=take('('), keys=[]
+      let index
+      if(tuple){
+        need('[');do{keys.push(token(id))}while(take(','));need(']')
+        if(take(','))index=token(id)
+        need(')')
+      }else keys.push(token(id))
+      need('=>')
+      const paren=take('('), start=i, outer=vars, out=[]
+      for(const [j,row] of rows.entries()){
+        i=start;vars=new Map(outer)
+        keys.forEach((key,n)=>vars.set(key,tuple?row[n]:row))
+        if(index)vars.set(index,j)
+        const v=value()
+        if(flat){if(!Array.isArray(v))fail();out.push(...v)}else out.push(v)
+      }
+      vars=outer
+      if(paren)need(')')
+      need(')')
+      return out
+    }
+    function atom(){
+      space()
+      if(take('{'))return sequence(false)
+      if(take('['))return sequence(true)
+      if(take('!0'))return true
+      if(take('!1'))return false
+      if(take('new Set(')){const rows=value();need(')');return new Set(rows)}
+      if(/["'\x60]/.test(text[i]))return string()
+      if(/[.\d-]/.test(text[i]))return Number(token(num))
+      const name=token(id)
+      if(vars.has(name))return vars.get(name)
+      if(conds.has(name))return conds.get(name)
+      // Chapter metadata can reference an external callback. Never invoke it.
+      if(/^[,}\]]/.test(text[i]))return null
+      fail()
+    }
+    function term(){
+      let v=atom()
+      while(true){
+        if(take('.map'))v=expand(v,false)
+        else if(take('.flatMap'))v=expand(v,true)
+        else if(take('.')){const k=clean(token(id));if(!v||!Object.hasOwn(v,k))fail();v=v[k]}
+        else if(take('[')){const k=clean(String(value()));need(']');if(!v||!Object.hasOwn(v,k))fail();v=v[k]}
+        else return v
+      }
+    }
+    function value(){
+      if(++depth>80||--budget<0)fail()
+      let v=term()
+      while(true){if(take('*'))v*=term();else if(take('/'))v/=term();else break}
+      while(take('+'))v+=term()
+      depth--;return v
+    }
+    const data=value();space();if(i!==text.length)fail()
+    return data
   }
-
+  function readConfig(lit){
+    // The calculator derives pace from PACE. Skip unused getters, event setup
+    // and reward callbacks without reading their bodies as data.
+    const plain=lit.replace(/get (VERSION|CHAPTER_TIME_RATIO|XP_LEVEL_GROWTH)\(\)\{[^{}]*\},/g,'')
+      .replace(/FETE15:\(\(\)=>\{.*?\}\)\(\),/,'')
+      .replace(/(UNLOCK|WILD_MONEY|TRAINER_MONEY):(?:\(\)|[\w$]+)=>[^,}]+/g,'$1:null')
+      .replace(/Date\.UTC\(([\d,]+)\)/g,(_,args)=>String(Date.UTC(...args.split(',').map(Number))))
+    return readData(plain)
+  }
   /** Minified names may contain $ (v0.6.2 ships ELITE_CHROMA:$a), so escape before regex use. */
   const rxId = n => String(n).replace(/[$.*+?^{}()|[\]\\]/g, '\\$&');
 
@@ -16806,13 +16899,13 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
   function parseMegaStones(src, cfg) {
     const wild = src.indexOf('[{gem:"venusaurite"');
     if (wild < 0) throw new Error('未找到野生 Mega 石表');
-    const out = { wild: evalLit(literalAt(src, wild)), spots: [], rank: {}, legendStones: {} };
+    const out = { wild: readData(literalAt(src, wild)), spots: [], rank: {}, legendStones: {} };
     const shiny = /(?:[\w$]+)=([\d.]+),[\w$]+=$/.exec(src.slice(Math.max(0, wild - 80), wild));
     out.shiny = shiny ? +shiny[1] : 0.1;
     out.pity252=src.includes('FROM:{.01:100,.015:75,.03:50}')
     const spot = src.indexOf('[{gem:"gengarite"');
     if (spot >= 0) {
-      out.spots = evalLit(literalAt(src, spot));
+      out.spots = readData(literalAt(src, spot));
       const before=src.slice(Math.max(0,spot-760),spot);
       const pity=/[\w$]+=([\d.]+),[\w$]+=(\d+),[\w$]+=\{FROM:(\d+),STEP:([\d.]+)\},.{0,590}$/.exec(before);
       const knobs=pity||/[\w$]+=([\d.]+),[\w$]+=(\d+),[\w$]+=$/.exec(before);
@@ -16821,17 +16914,17 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       out.spotEvery = knobs ? +knobs[2] : 15;
     }
     const rank = /=\{\d+:"gardevoirite",\d+:"salamencite",\d+:"garchompite"[^}]*\}/.exec(src);
-    if (rank) out.rank = evalLit(rank[0].slice(1));
+    if (rank) out.rank = readData(rank[0].slice(1));
     const tower = /=\{key:"metagrossite",floor:\d+,shiny:\d+\}/.exec(src);
     if (tower) {
-      out.tower = evalLit(tower[0].slice(1));
+      out.tower = readData(tower[0].slice(1));
       // the milestone ids follow it, in the order the game reads them: the pension egg species, the
       // species whose hatches feed the Audino counter, and how many hatches the stone needs.
       const tail = /=(\d+),[\w$]+=(\d+),[\w$]+=(\d+),/.exec(src.slice(tower.index + tower[0].length));
       if (tail) { out.eggSpecies = +tail[1]; out.hatchSpecies = +tail[2]; out.hatchNeed = +tail[3]; }
     }
     const legend = /=\{\d+:"mewtwonite-x"[^}]*\}/.exec(src);
-    if (legend) out.legendStones = evalLit(legend[0].slice(1));
+    if (legend) out.legendStones = readData(legend[0].slice(1));
     // the game hall coin pusher keeps one stone to itself: a Mega ball surfaces every N balls.
     const push = src.indexOf('="alakazite"');
     if (push >= 0) {
@@ -16848,7 +16941,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
   function parseMegaRaids(src) {
     const at = /=\[\{key:"[a-z-]+",mega:\d+,reg:"[a-z]+",chapter:"/.exec(src);
     if (!at) throw new Error('未找到 Mega 首领表');
-    const rows = evalLit(literalAt(src, at.index + 1));
+    const rows = readData(literalAt(src, at.index + 1));
     if (!Array.isArray(rows) || !rows.length || !rows.every(r => r && r.key && r.chapter)) throw new Error('Mega 首领表形状不符');
     return rows;
   }
@@ -16887,7 +16980,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     };
     const read = (marker, defaults) => () => {
       const lit = literalAfter(src, marker);
-      try { return evalLit(lit, defaults); } catch { return evalSandbox(lit, defaults); }
+      return marker==='a.CONFIG='?readConfig(lit):readData(lit,defaults);
     };
 
     const dex = table('POKEDEX', true, read('a.POKEDEX='));
@@ -16895,13 +16988,13 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     const chart = table('TYPE_CHART', true, read('a.TYPE_CHART='));
     const evo = table('EVOLUTIONS', true, read('a.EVOLUTIONS='));
     const enc = table('ENCOUNTERS', true, read('a.ENCOUNTERS='));
-    for (const lit of literalsAfter(src, 'Object.assign(a.ENCOUNTERS,')) Object.assign(enc, evalLit(lit));
+    for (const lit of literalsAfter(src, 'Object.assign(a.ENCOUNTERS,')) Object.assign(enc, readData(lit));
     const regions = table('REGIONS', true, () => {
       const at = src.indexOf('REGIONS:[{key:');
       if (at < 0) throw new Error('未找到标记');
       // v0.6 pads the list with name-only placeholders (Alola, Galar, Paldea): no key, no dex,
       // and the whole script addresses regions by key, so they are not regions yet.
-      const all = evalSandbox(literalAt(src, at + 8));
+      const all = readData(literalAt(src, at + 8));
       const playable = all.filter(r => r && r.key);
       if (playable.length < all.length) log('debug', 'bundle: region placeholders skipped', { skipped: all.length - playable.length });
       return playable;
@@ -16913,7 +17006,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       if (cfg[knob] == null) log('warn', 'bundle: knob missing — feature off', { knob });
     const chapters = table('CHAPTERS', true, () => {
       const lit = literalAfter(src, 'CHAPTERS:[').replace(/a\.UNOWN\.ids/g, JSON.stringify(UNOWN_IDS));
-      try { return evalLit(lit); } catch { return evalSandbox(lit); }
+      return readData(lit);
     });
     const leagueTeams = table('LEAGUE_TEAMS', false, read('a.LEAGUE_TEAMS=')) || {};
     // v0.6 Mega stones: {key, mega} rows (no region field — the game defaults them to kalos). The
@@ -16930,26 +17023,25 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     // …a.KALOS?.forms||[], …(a.KALOS?.megas||[]).filter(B=>a.POKEDEX.some(m=>m.id===B.base))
     // .map(B=>({…B,mega:!0,region:"kalos"}))]` and then registers `a.EVOLUTIONS[B.id]=B.evo` for
     // the forms that evolve on their own. The array is found by its shape (= [{id:<n>,base:)
-    // because the minified names change with every update, and evalLit binds `a` so the Kalos
-    // spreads resolve against the tables parsed above.
-    const kalos = table('KALOS', false, () => evalSandbox(literalAfter(src, 'a.KALOS='))) || null;
+    // because the minified names change. Merge Kalos forms from their parsed tables.
+    const kalos = table('KALOS', false, () => readData(literalAfter(src, 'a.KALOS='))) || null;
     const formsAnchor = src.indexOf('a.FORMS=function(){');
     const formList = table('FORMS', false, () => {
       if (formsAnchor < 0) throw new Error('未找到标记');
       const at = /=\[\{id:\d+,base:/.exec(src.slice(formsAnchor));
       if (!at) throw new Error('未找到形态数组');
       const lit = literalAt(src, formsAnchor + at.index + 1);
-      try { return evalLit(lit, { KALOS: kalos, POKEDEX: dex, EVOLUTIONS: evo }); }
-      catch (e) {
-        log('warn', 'bundle: FORMS spreads unreadable — Kalos forms and Mega missing', e.message);
-        return evalSandbox(lit);
-      }
+      const tail=lit.indexOf('...a.KALOS');
+      const rows=readData(tail<0?lit:lit.slice(0,tail)+']');
+      if(tail>=0)rows.push(...(kalos?.forms||[]),...(kalos?.megas||[])
+        .filter(m=>dex.some(p=>p.id===m.base)).map(m=>({...m,mega:true,kalos:true,region:'kalos'})));
+      return rows;
     }) || [];
     // the Mega move overrides the game keeps in the map beside that array
     const formLearn = table('FORMS.LEARN', false, () => {
       const at = /a\.FORMS=function\(\)\{const [\w$]+\s*=\s*\{/.exec(src);
       if (!at) throw new Error('未找到标记');
-      return evalSandbox(literalAt(src, at.index + at[0].length - 1));
+      return readData(literalAt(src, at.index + at[0].length - 1));
     }) || {};
     const forms = {};
     for (const f of formList) {
@@ -16979,7 +17071,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       try {
         const lit = literalAt(src, m.index + m[0].length - 1)
           .replace(/^\[\s*\.\.\.a\.EVOLUTIONS\[\d+\]\s*(?:\|\|\s*\[\])?\s*,?\s*/, '[');
-        const rows = evalLit(lit);
+        const rows = readData(lit);
         if (Array.isArray(rows) && rows.length) evo[m[1]] = [...(evo[m[1]] || []), ...rows];
       } catch (e) { log('debug', 'bundle: EVOLUTIONS append skipped', e.message); }
     }
@@ -16987,14 +17079,14 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     const daytime = table('DAYTIME', false, () => {
       const at = src.indexOf('[{key:"morning",from:');
       if (at < 0) throw new Error('未找到标记');
-      return evalSandbox(literalAt(src, at)).map(p => ({ key: p.key, from: +p.from }));
+      return readData(literalAt(src, at).replace(/name:[\w$]+\(("[^"]*")\)/g,'name:$1')).map(p => ({ key: p.key, from: +p.from }));
     }) || [{ key: 'morning', from: 8 }, { key: 'day', from: 10 }, { key: 'night', from: 20 }];
     const baseExp = table('BASE_EXP', false, read('a.BASE_EXP=')) || {};
     // item names: the base table, then the game's own story/berry extension
     const itemNames = table('ITEM_NAMES', false, () => {
       const out = read('a.ITEM_NAMES=')();
       for (const lit of literalsAfter(src, 'Object.assign(a.ITEM_NAMES||{},'))
-        try { Object.assign(out, evalLit(lit, { CONFIG: { PENSION: { BERRIES: {} }, BUFF_BERRIES: {} } })); } catch { /* plain pair table only */ }
+        try { Object.assign(out, readData(lit, { CONFIG: { PENSION: { BERRIES: {} }, BUFF_BERRIES: {} } })); } catch { /* plain pair table only */ }
       return out;
     }) || {};
     // the moves that can inflict a status: the learnset grading counts them as usable
@@ -17002,7 +17094,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       const anchor = src.indexOf('a.STATUS=function(){');
       if (anchor < 0) throw new Error('未找到标记');
       const brace = src.indexOf('{', anchor + 'a.STATUS=function(){'.length);
-      return evalLit(literalAt(src, brace));
+      return readData(literalAt(src, brace));
     }) || {};
     // the adventure page's own art: the scene catalog, the French place -> scene table and the bg fallback
     const scenes = table('SCENES', false, () => {
@@ -17018,16 +17110,22 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
         return body.indexOf('{', m.index);
       };
       const placesAt = decl(names[2]);
-      // the catalog is built by its own statements (named scenes are added in loops), so run them: srcs like
-      // johto-lac-colere-v2 come from the catalog entry, never from its key
-      const catAt = body.search(new RegExp('const\\s+' + rxId(names[1]) + '\\s*=\\s*\\{'));
-      const placesDecl = body.search(new RegExp('const\\s+' + rxId(names[2]) + '\\s*=\\s*\\{'));
-      const full = evalSandbox('(function(){' + body.slice(catAt, placesDecl) + '\nreturn ' + names[1] + ';})()');
       const catalog = {};
-      for (const [k, v] of Object.entries(full || {})) if (v && v.src) catalog[k] = v.src;
+      const full=readData(literalAt(body,decl(names[1])));
+      for(const [k,v] of Object.entries(full))if(v?.src)catalog[k]=v.src;
+      const extra=body.slice(decl(names[1]),placesAt);
+      for(const m of extra.matchAll(/\["([\w-]+)"\]=\{src:"([^"]+)"/g))catalog[m[1]]=m[2];
+      for(const m of extra.matchAll(/(?:[\w$]+=|of)(\["[\w-]+"(?:,"[\w-]+")*\])/g)){
+        const tail=extra.slice(m.index+m[0].length,m.index+m[0].length+110);
+        const prefix=tail.includes('src:`assets/bg/scenes/${')?'':m[0].startsWith('of')?null:'hoenn-';
+        if(prefix!==null)for(const key of readData(m[1])){
+          const scene=prefix+key;
+          catalog[scene]??='assets/bg/scenes/'+scene+'-710x400.webp';
+        }
+      }
       if (!catalog[1] || !catalog[50] || Object.keys(catalog).length < 100) throw new Error('catalog 数据不合理');
       const bgAt = body.search(/\{prairie:\d+,forest:\d+/);
-      const bg = bgAt < 0 ? {} : evalLit(literalAt(body, bgAt));
+      const bg = bgAt < 0 ? {} : readData(literalAt(body, bgAt));
       // the Unova name -> scene table sits just before the bg map; the game resolves its nodes from it, not from places
       let unova = {};
       if (bgAt > 0) {
@@ -17035,11 +17133,11 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
         const start = body.indexOf('{', body.lastIndexOf('const ', end));
         try {
           const litAt = start < 0 ? '' : literalAt(body, start);
-          const t = litAt && start + litAt.length - 1 === end ? evalLit(litAt) : null;
+          const t = litAt && start + litAt.length - 1 === end ? readData(litAt) : null;
           if (t && t['Route 1'] && Object.values(t).some(v => /^unys-/.test(v))) unova = t;
         } catch { /* a different table: Unova keeps the places fallback */ }
       }
-      return { catalog, places: evalLit(literalAt(body, placesAt)), bg, unova };
+      return { catalog, places: readData(literalAt(body, placesAt)), bg, unova };
     }) || null;
     // the badge order the game itself draws: the chapters name badges in French, the boards in English
     const badges = table('BADGE_IMG', false, () => {
@@ -17054,7 +17152,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           log('warn', 'bundle: badge board missing — names shown in French', { reg });
           continue;
         }
-        out[reg] = evalLit(literalAt(src, at + marker.length));
+        out[reg] = readData(literalAt(src, at + marker.length));
       }
       return out;
     }) || {};
@@ -17087,10 +17185,10 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       if (anchor < 0) return null;
       try {
         const first = src.indexOf('{', anchor);
-        const protectedMoves = evalLit(literalAt(src, first));
+        const protectedMoves = readData(literalAt(src, first));
         const setAt = src.indexOf('new Set([', first);
-        const borrowParent = evalLit(literalAt(src, setAt + 8));
-        const ownMoves = evalLit(literalAt(src, src.indexOf('{', src.indexOf(')', setAt))));
+        const borrowParent = readData(literalAt(src, setAt + 8));
+        const ownMoves = readData(literalAt(src, src.indexOf('{', src.indexOf(')', setAt))));
         return { protectedMoves, borrowParent, ownMoves };
       } catch (e) { logError('bundle: learn exceptions', e); return null; }
     })();
@@ -17415,18 +17513,12 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * so the zone list is located by its data and the elite table through the
    * public LegendZones export, never by a minified name.
    * `stub` is what the zone literals may read from the bundle scope (v0.6 reads a.CONFIG.CELLS
-   * for the Zygarde zones); evalLit binds it to `a`, so the rows evaluate instead of throwing.
+   * for the Zygarde zones); readData binds it to `a`, so the rows evaluate instead of throwing.
    */
   function parseLegends(src, stub = {}) {
     const looksLikeZones = v => Array.isArray(v) && v.length > 5 && v.every(z => z && typeof z.id === 'number' && z.region);
     // the rows read bundle-scope names: a.CONFIG for the Zygarde cells, and since v0.6 shared
     // condition objects by their minified name (bound below from the definition just above the table).
-    // Anything still unreadable resolves to a permissive stub — an unreadable condition kind costs that
-    // one row, not all 50 zones, and the stub is never treated as a matching condition.
-    const STUB = new Proxy(function () {}, {
-      get: (t, k) => (k === Symbol.unscopables ? undefined : STUB),
-      apply: () => STUB,
-    });
     const condDefs = new Map();
     // A row can name a shared condition object defined just above the table (`cond:o`) rather than
     // carry it. Bind those names from their nearest definition so the row reads like the others.
@@ -17445,12 +17537,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     };
     const readRows = (lit, at = src.length) => {
       bindConds(lit, at);
-      const scope = new Proxy({ a: stub }, {
-        has: (t, k) => typeof k === 'string' && !JS_GLOBALS.has(k),
-        get: (t, k) => (k === Symbol.unscopables ? undefined : (k in t ? t[k] : condDefs.get(k) || STUB)),
-      });
-      try { return new Function('__scope', 'with (__scope) { return (' + lit + '); }')(scope); }
-      catch { return evalSandbox(lit); }
+      return readData(lit,stub,condDefs);
     };
     const names = moduleNames(src, 'LegendZones');
     let zones = null, via = '';
