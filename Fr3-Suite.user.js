@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.2.31
+// @version      2.2.32
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.2.31';
+hub.version='2.2.32';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -177,7 +177,15 @@ hub.mountUpdates=(actions,shell)=>{
     }
   }
   btn.onclick=()=>check(true);
-  check(false);
+  // Passive update checks share a 30 minute window across game reloads.
+  const stampKey='fr3.update.checked.'+hub.version;
+  let due=true;
+  try{
+    const age=Date.now()-Number(localStorage.getItem(stampKey));
+    due=!(age>=0&&age<1800000);
+    if(due)localStorage.setItem(stampKey,String(Date.now()));
+  }catch{}
+  if(due)check(false);
 };
 // End cloud update channel
 
@@ -7016,7 +7024,8 @@ document.addEventListener('error',hub.fallback,true);
     }
     const eggRate=(sp,berry)=>(sp?(+sp===2?1/16:.1):1/512)*(berry?2:1)
     const eggSeed=s=>s.trainer.since+':'+s.trainer.id
-    function eggStatus(s,e,verified){
+    function eggStatus(s,e,verified,build){
+      if(+e.id===490&&(clientProfile(build).manaphy||(!build&&typeof document!=='undefined'&&clientNow().manaphy)))return e.shiny===true||e.shiny===1
       if(Number.isInteger(e.so))return e.so===1
       if('shiny' in e)return !!e.shiny
       if(!verified||!Number.isInteger(e.k))return null
@@ -10036,6 +10045,7 @@ document.addEventListener('error',hub.fallback,true);
     // Independent of other feature flags. Keep full checks enabled for new builds.
     registerClient('app.109dfe8b29.js','v0.6.33','wild pity megaHours hordeDrops retry rounds swap eggs daily topup reduced singleShiny')
     registerClient('app.b88fc5fa8a.js','v0.6.33','wild pity megaHours hordeDrops retry rounds swap eggs daily topup reduced singleShiny')
+    registerClient('app.dcec7d513c.js','v0.6.34','wild eggs rounds reduced retry swap threeSlots manaphy mystery daily topup pity')
     const remoteEggClients=new Set()
     const eggClients=new Set(['app.a96e004254.js'])
     const clientProfile=name=>clientProfiles.get(name)||(eggClients.has(name)?{eggs:true,label:'已核对培育屋规则'}:{})
@@ -10147,7 +10157,7 @@ document.addEventListener('error',hub.fallback,true);
     function marketModel(){
         if(typeof hub!=='undefined'&&hub.liveMarket)return hub.liveMarket.slots
         const p=clientNow()
-        return p.singleShiny?1:p.hourly||p.rounds||p.retry?0:typeof hub!=='undefined'&&hub.gameBuild?3:0
+        return p.threeSlots?3:p.singleShiny?1:p.hourly||p.rounds||p.retry?0:typeof hub!=='undefined'&&hub.gameBuild?3:0
     }
     const hasRounds=x=>x?.tx!=null||x?.tf!=null||x?.sure!=null
     function roundDraw(id,i){
@@ -10233,6 +10243,82 @@ document.addEventListener('error',hub.fallback,true);
         const fee=[75000,300000,1125000][tier],mean=sum/prob
         return {lo,hi,prob,mean,fee,cost:fee,wait:mean+180*(1/prob-1)}
     }
+    // v0.6.34 mystery orders use their own timeline, not the named-offer clock.
+    function mysteryRoll(key){
+      let state=2166136261
+      for(const ch of key)state=Math.imul(state^ch.charCodeAt(0),16777619)
+      return ()=>{
+        state=(state+1831565813)|0
+        let n=Math.imul(state^(state>>>15),state|1)
+        n=(n+Math.imul(n^(n>>>7),61|n))^n
+        return ((n^(n>>>14))>>>0)/4294967296
+      }
+    }
+    const mysteryFamilies=new WeakMap()
+    function mysteryPool(save,mon,ids,data){
+      if(!data?.evo||!data.species||!Array.isArray(save.mons))return null
+      const held=new Set()
+      if(!mysteryFamilies.has(data)){
+        const prev=new Map(),kids=new Map()
+        for(const [from,links] of Object.entries(data.evo)){
+          const list=[]
+          for(const link of links){
+            if(!data.species[link.to])continue
+            if(!prev.has(link.to))prev.set(link.to,+from)
+            if(prev.get(link.to)===+from)list.push(link.to)
+          }
+          kids.set(+from,list)
+        }
+        mysteryFamilies.set(data,{prev,kids})
+      }
+      const {prev,kids}=mysteryFamilies.get(data)
+      const mons=[mon,...save.mons,...(save.pension?.mons||[]).map(x=>x?.mon),
+        ...(save.under?.slots||[]).flatMap(x=>x?.mons||[])]
+      for(const m of mons)if(m?.shiny){held.add(m.id);held.add(baseIdOf(m.id))}
+      for(const id of [...held]){
+        let p=id
+        for(let i=0;i<10&&prev.has(p);i++)held.add(p=prev.get(p))
+        p=id
+        for(let i=0;i<10&&kids.get(p)?.length===1;i++)held.add(p=kids.get(p)[0])
+      }
+      const all=ids.filter(id=>id!==mon.id&&data.species[id]&&!data.species[id].unique&&
+        !data.species[id].legendary&&!data.species[id].mythical&&!data.species[id].mega)
+      const missing=all.filter(id=>!held.has(id))
+      return {ids:missing.length?missing:all,held}
+    }
+    function mysteryForecast(x,pool,now){
+      if(x.no===true)return {ready:0}
+      if(!pool?.ids.length||!/^world-\d+$/.test(x.id)||!Number.isFinite(x.at)||!Number.isFinite(x.expires)||
+         x.expires<=x.at+300000||typeof x.sure!=='boolean'||!(x.pop>=0&&x.pop<=1)||!Number.isFinite(x.pop)||
+         !Number.isSafeInteger(x.mk??0)||(x.mk??0)<0||(x.mk&&(!Number.isFinite(x.mt)||x.mt<x.at)))return null
+      const m=x.mon,base=baseIdOf(m.id),ivs=Object.values(m.ivs||{})
+      if(!shinyValues[base]||ivs.some(v=>!Number.isFinite(v)||v<0||v>31))return null
+      const factor=1+2*.5**(Math.max(0,Math.floor((now-Date.UTC(2026,11,7))/86400000))/18)
+      const score=id=>shinyValues[id]*(id>=650?factor:1)
+      const iv=ivs.length?ivs.reduce((a,b)=>a+b,0)/(31*ivs.length):.5
+      const weight=id=>score(id)/(score(base)*(.9+.2*iv))
+      function pick(band,tag,fallback=false){
+        const [lo,hi]=[[.8,1.25],[.5,1],[0,.8]][band]
+        const list=pool.ids.filter(id=>weight(id)>=lo&&weight(id)<=hi)
+        if(!list.length&&fallback)return [...pool.ids].sort((a,b)=>weight(a)-weight(b))[0]
+        return list[Math.floor(mysteryRoll(x.id+':'+tag)()*list.length)]
+      }
+      if(x.ready>0&&x.anyId)return {ready:x.ready,id:pool.held.has(x.anyId)?pick(x.mb||0,'again')||null:x.anyId}
+      const end=x.expires-300000,third=(x.expires-x.at)/3
+      const phase=v=>Math.min(2,Math.floor((v-x.at)/third))
+      let time=x.mt||x.at
+      for(let i=x.mk||0;i<1000;i++){
+        const roll=mysteryRoll(x.id+':'+i),chance=roll()
+        const mins=i?[7.5,15,10][phase(time)]:2+6*roll()
+        time+=mins*60000/marketHour(time).speed
+        if(time>end)return x.sure?{ready:end,id:pick(2,'end',true)}:{ready:0}
+        if(chance<.02+.108*x.pop){
+          const id=pick(phase(time),i+':pick')
+          if(id)return {ready:Math.round(time),id}
+        }
+      }
+      return null
+    }
     function tradeSnapshot(save,now=Date.now()){
         const profile=marketRules(),rounds=profile.rounds||!!save.worldOuts?.some(hasRounds)||hasRounds(save.tradeOut)
         const modern=rounds||!!profile.hourly||!!save.worldOuts?.some(x=>x?.ask!=null||x?.roll!=null)
@@ -10265,12 +10351,14 @@ document.addEventListener('error',hub.fallback,true);
         const posts=[save.tradeOut,...(Array.isArray(save.worldOuts)?save.worldOuts:[])].filter(x=>x?.mon?.id)
         const orders=posts.map(x=>{
             const tier=tierOf(x.mon.id),t=tiers[tier],expires=Number(x.expires)||0
+            const mystery=!!(x.myst&&x.world&&x.mon.shiny&&x.want===0)
+            const forecast=mystery&&t&&typeof hub!=='undefined'?mysteryForecast(x,mysteryPool(save,x.mon,t.ids,hub.marketData),now):null
             const tick=x.mon.shiny&&x.world&&hasRounds(x)
-            const ready=tick?roundResult(x):Number(x.ready)||0
+            const ready=mystery?(forecast?.ready??null):tick?roundResult(x):Number(x.ready)||0
             const shiny=!!x.mon.shiny
             const today=legacy||!x.day||x.day===day
             if(today&&shiny&&t&&x.world&&save.worldOuts?.includes(x))t.pending++
-            const predicted=tick?(ready===null?null:ready>0):shiny&&x.world?worldResult(x,modern):true
+            const predicted=mystery?(ready===null?null:ready>0):tick?(ready===null?null:ready>0):shiny&&x.world?worldResult(x,modern):true
             let label="无法判定",kind="na",at=0
             if(!x.world||x.sending||!x.id)label=x.sending?"发送中":"非世界挂单，结果未知"
             else if(x.restUntil>now){label="暂停展示";at=x.restUntil}
@@ -10288,7 +10376,8 @@ document.addEventListener('error',hub.fallback,true);
             }
             if(tick&&[1,2,3].includes(x.dem))label=['','低需求','中需求','高需求'][x.dem]+' · '+label
             if(x.friends)label='好友限定 · '+label
-            return {key:x.id,reason:kind==="expire"&&!legacy?(x.dem===0?"无需求 · 换个组合":tick?"预计各轮均未成交":x.no&&ready===0?"未通过接受判定，且无有效成交时间":predicted===false&&ready>0?"未通过接受判定":ready===0&&x.dem>0?"本次等待时间超限":""):"",id:+x.mon.id,want:+x.want,shiny,tier,label,kind,at,expires,paid:Number(x.paid)||0}
+            if(mystery)label='神秘交换 · '+(ready===null?'等待候选池或结算数据':label)
+            return {key:x.id,mystery,prize:forecast?.id,reason:mystery?'按当前持有及进化家族估算，结算前可能变化':kind==="expire"&&!legacy?(x.dem===0?"无需求 · 换个组合":tick?"预计各轮均未成交":x.no&&ready===0?"未通过接受判定，且无有效成交时间":predicted===false&&ready>0?"未通过接受判定":ready===0&&x.dem>0?"本次等待时间超限":""):"",id:+x.mon.id,want:+x.want,shiny,tier,label,kind,at,expires,paid:Number(x.paid)||0}
         })
         for(const t of tiers)t.left=Math.max(0,t.left-t.pending)
         return {tiers,orders,shiny,day,tierOf,legacy,modern,rounds,singleShiny:!!marketModel(),slots:marketModel()||3,reference:profile.reference,reduced:profile.reduced,now,market:modern?marketHour(now):null}
@@ -10428,6 +10517,7 @@ document.addEventListener('error',hub.fallback,true);
 
     function retryBlock(s,x,now=Date.now(),mode=""){
         const m=x?.mon
+        if(x?.myst)return '神秘交换仅预测，保留原单'
         if(x?.friends)return '好友限定挂单，请手动处理'
         if(!x?.world||!m?.shiny||m.lent||!m.uid||!/^world-\d+$/.test(x.id)||x.sending||x.restUntil||s.link)
             return '仅支持已发布的公开闪光世界挂单'
@@ -10910,7 +11000,7 @@ document.addEventListener('error',hub.fallback,true);
               const uid=ids[i],known=Number.isInteger(e.so)||typeof e.shiny==='boolean'
               if(!uid||ids.indexOf(uid)!==ids.lastIndexOf(uid))return
               if(!known&&('shiny' in e||!Number.isSafeInteger(e.k)||e.k<0))return
-              if(eggStatus(s,e,!input.error)===true)marks.push([uid,known?'异色':input.reference?'参考闪':'预计闪'])
+              if(eggStatus(s,e,!input.error,name)===true)marks.push([uid,known?'异色':input.reference?'参考闪':'预计闪'])
             })
             return marks
           }
@@ -11041,8 +11131,8 @@ document.addEventListener('error',hub.fallback,true);
             let live=a.error?lead(a.error):lead((a.pause?a.pause+' · ':'')+'当前配置 '+(r?.next?dist(r.next.n)+' 闪光 '+monName(r.next.child):r?'范围内未见闪光':'暂停排程'))
             if(!a.error)live+=mut((a.reference?'参考预测 · 下个序号 ':'本地判定 · 下个序号 ')+a.start+' · 每颗靛莓果使一颗新蛋的闪光率翻倍，已在孵化的蛋不受影响。赠蛋会占号，条件变化后重算。')
             live+='<h3>孵化槽</h3>'+(p?.eggs?.map(e=>{
-              const v=eggStatus(s,e,!a.error)
-              return row((a.reference&&v!==null&&!('shiny' in e)?'预计 · ':'')+(v===true?'✨ ':v===null?(a.error?'待确认 · ':'缺少产蛋序号 · '):'普通 · ')+monName(e.id), (e.place?'赠蛋':e.pa?.id?'亲代 '+monName(e.pa.id):'培育屋')+' · '+(e.hatchAt?mins(e.hatchAt-Date.now()):'时间未知'))
+              const v=eggStatus(s,e,!a.error,build())
+              return row((a.reference&&v!==null&&!('shiny' in e)?'预计 · ':'')+(v===true?'✨ ':v===null?(a.error?'待确认 · ':'缺少产蛋序号 · '):'普通 · ')+monName(e.id), (+e.id===490&&clientProfile(build()).manaphy?(v?'指定闪光赠蛋':'普通赠蛋 · 锁闪'):e.place?'赠蛋':e.pa?.id?'亲代 '+monName(e.pa.id):'培育屋')+' · '+(e.hatchAt?mins(e.hatchAt-Date.now()):'时间未知'))
             }).join('')||mut('暂时没有蛋'))
             if(r)live+='<h3>不同条件下的最近闪光</h3><div class="grid">'+['普通 · 1/512','普通＋果 · 1/256','闪光亲代 · 1/16','闪光亲代＋果 · 1/8'].map((t,i)=>tile(t,dist(r.best[i]))).join('')+'</div>'+mut('每一档假定该条件持续有效；当前配置只计算实际排队的树果。')
             html($('egg-live'),live)
@@ -11916,6 +12006,7 @@ document.addEventListener('error',hub.fallback,true);
             }
           })
           return (s,o)=>{
+            if(o.mystery)return '<small>神秘交换不自动撤单或重挂</small>'
             if(!o.shiny)return '<small>仅闪光世界挂单可重挂</small>'
             if(o.kind==='yes')return '<small>预计成交，无需重挂</small>'
             if(o.kind==='cap')return '<small>本档额度已用完，重挂无法恢复额度，保留原单</small>'
@@ -12086,7 +12177,7 @@ document.addEventListener('error',hub.fallback,true);
             put('orders',snap.orders.map(o=>{
               const name=id=>o.shiny?label(id):hub.icon(id)+esc(monName(id))
 
-              return `<article data-kind="${o.kind}"><div class="tr-pair">${name(o.id)} → ${o.want?name(o.want):'神秘闪光'}</div>
+              return `<article data-kind="${o.kind}"><div class="tr-pair">${name(o.id)} → ${o.want?name(o.want):o.prize?'预计 '+name(o.prize):'神秘闪光'}</div>
                 <b>${snap.reference?'参考 · ':''}${o.shiny?'✨ ':''}${o.label}</b>
                 ${o.at?'<small>'+(o.kind==='expire'?'到期 ':'结算 ')+clock(o.at)+' · <span data-countdown></span></small>':''}
                 ${/^world-\d+$/.test(o.key)?'<small>订单 #'+o.key.slice(6)+(o.reason?' · '+o.reason:'')+'</small>':''}
@@ -16136,7 +16227,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.2.31</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.2.32</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -16575,7 +16666,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.2.31';
+  const VERSION = '2.2.32';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -16653,7 +16744,14 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     return "最近记录 "+text(h)+(old.length?" · 旧队伍合计 "+text(old):"")
   }
   // Cross-origin GET (pokemondb does not send CORS headers).
-  function httpGet(url) {
+  const activeReads=new Map();
+  function httpGet(url){
+    if(activeReads.has(url))return activeReads.get(url);
+    const task=requestText(url).finally(()=>activeReads.delete(url));
+    activeReads.set(url,task);
+    return task;
+  }
+  function requestText(url) {
     if (typeof GM_xmlhttpRequest === 'function') {
       return new Promise((resolve, reject) => {
         GM_xmlhttpRequest({
@@ -23104,9 +23202,40 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
 
   // Keep only route probabilities in the minute cache. Inventory, gifts and cooldowns are live.
   const itemRoutes = new WeakMap();
+  function manaphyGoal(d,s){
+    const a=s.adv,key='egg:490:shiny',hatched=s.stats?.hatched||0
+    const routes=[]
+    for(const [ch,chapter] of d.chapters.entries()){
+      let cost=0
+      for(const step of chapter.steps||[]){
+        cost+=1+(step.wild||0)+(step.trainers||0)
+        if(step.loot&&Object.hasOwn(step.loot,key))routes.push({ch,zone:step.name,cost})
+      }
+    }
+    if(!routes.length)return []
+    const route=routes.filter(r=>r.ch<=a.unlocked).sort((x,y)=>x.cost-y.cost)[0]
+    const all=[...(s.mons||[]),...(s.pension?.mons||[]).map(v=>v?.mon),
+      ...(s.under?.slots||[]).flatMap(v=>v?.mons||[]),s.tradeOut?.mon,s.tradeIn?.mon,
+      ...(s.worldOuts||[]).map(v=>v?.mon),...(s.mktOut||[]).map(v=>v?.mon)].filter(m=>m?.id===490)
+    const eggs=all.filter(m=>m.egg),indices=eggs.map(m=>m.ek).filter(Number.isInteger)
+    const from=a.questFrom?.[key]??(eggs.length?indices.length===eggs.length?
+      Math.min(hatched,Math.min(...indices)+1):a.questFrom?.['egg:490']??hatched:hatched)
+    const count=Math.min(100,Math.max(0,hatched-from))
+    const gift=a.gifts?.[key],queued=s.pension?.wait?.some(e=>e.id===490&&e.shiny)
+    const incubating=s.pension?.eggs?.some(e=>e.id===490&&e.shiny)
+    const done=!!(gift||queued||incubating)
+    const why=gift==='plain'?'已领取普通补发蛋':queued?'闪光赠蛋已排队':incubating?'闪光赠蛋孵化中':gift?'赠蛋已领取':
+      !a.badges?.includes('Maître Sinnoh')?'先通关神奥联盟':
+      !s.dex?.[490]?'先登记玛纳霏':all.length&&all.every(m=>m.shiny)?'仅持有闪光，游戏将补普通蛋，已停用自动领取':
+      count<100?'还需孵化 '+(100-count)+' 颗蛋':
+      !adventureTeam(s).some(uid=>s.mons?.some(m=>m.uid===uid&&m.id===490&&!m.lent))?'请将自己的玛纳霏加入出战队伍':
+      !route?'未解锁对应路线':''
+    return [{...route,key,item:key,once:key,kind:'loot',done,why,count,estimated:a.questFrom?.[key]==null}]
+  }
   function itemPlan(d,s,mode,now=Date.now()){
     const a=s?.adv;
     if(!d?.chapters||!a)return [];
+    if(mode==='manaphy')return manaphyGoal(d,s);
     const team=adventureTeam(s).map(uid=>s.mons?.find(m=>m.uid===uid)).filter(Boolean).map(m=>baseOfSim(d,m.id));
     const night=gameNight(d,s,now);
     const needs=ids=>ids?.some(id=>!team.includes(id))?'队伍需要 '+ids.map(id=>displayName(id)).join('、'):'';
@@ -23226,6 +23355,15 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       const s=readSave(),a=s?.adv,now=Date.now();
       if(!a||!this.owner||roamOwner(s)!==this.owner||s.fmt!=null&&s.fmt!==2)return this.stop('存档或训练家变化');
       if(a.event||a.zone||a.tower||a.league||s.link||activeFarmPicks(s).length)return this.stop('已进入特殊场景或其他循环');
+      if(this.sweep==='manaphy'){
+        const goal=manaphyGoal(state.data,s)[0];
+        if(!goal||goal.done||goal.why){
+          this.completed=goal?.done?1:0;
+          return this.stop(goal?.why||'任务数据不可用');
+        }
+        if(this.attempts>=3&&!this.verify&&!a.battle&&!a.pending&&!(a.chapter===goal.ch&&a.nodes?.slice(a.node).some(n=>itemNode(goal,n))))
+          return this.stop('未检测到赠蛋，请检查游戏任务条件');
+      }
       if(a.battle||a.pending||a.paused||state.busy||document.hidden||document.querySelector('.modal')){
         this.opened=0;
         return this.note(a.battle?'等待战斗结算':'等待回到前台、关闭弹窗或继续冒险');
@@ -23258,7 +23396,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       this.lastSpot=target.kind==='spot'&&!target.cool&&!keep(target)?target.key:null;
       this.spotAt=this.attempts;
       this.selected=target.key;
-      const tag=displayItem(target.item)+' · 第 '+target.ch+' 章'+(target.upTo?' · '+itemCount(s,target.item)+'/'+target.upTo:'')+' · 已补 '+this.completed+' 项';
+      const tag=(this.sweep==='manaphy'?'闪光玛纳霏赠蛋':displayItem(target.item))+' · 第 '+target.ch+' 章'+(target.upTo?' · '+itemCount(s,target.item)+'/'+target.upTo:'')+' · 已补 '+this.completed+' 项';
       if(keep(target)){
         if(this.returnOnce&&document.querySelector('#screen-map.active'))document.querySelector('#tabs [data-screen="adventure"]')?.click();
         this.returnOnce=false;this.opened=0;
@@ -23292,7 +23430,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
   }
   function startItems(mode){
     const s=readSave();
-    if(!['story','mega'].includes(mode)||!state.data||!s?.adv||state.busy||hub.busyRoute?.()||hub.dexBusy?.()||activeFarmPicks(s).length)return;
+    if(!['story','mega','manaphy'].includes(mode)||!state.data||!s?.adv||state.busy||hub.busyRoute?.()||hub.dexBusy?.()||activeFarmPicks(s).length)return;
     const job=state.loop=new ItemHunter(mode,s);
     const run=()=>{try{job.tick()}catch(e){logError('item hunter',e);job.stop('读取异常，已停止')}};
     job.timer=setInterval(run,500);run();
@@ -24703,11 +24841,19 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
         <button class="btn small ${hunt?.running ? '' : 'ghost'}" data-act="hunt" ${!hunt?.running && lockOff ? 'disabled' : ''}>${hunt?.running ? '停止' : '普通捕捉（不限位置）'}</button>
       </div>
       <div class="pcopt-mut">${huntLine}${adv?.paused ? ' · 冒险已暂停' : ''}</div>`;
-    const sweepCards = state.dashTab==='items' && state.data && adv ? ['story','mega'].map(mode=>{
+    const sweepCards = state.dashTab==='items' && state.data && adv ? ['manaphy','story','mega'].map(mode=>{
       const rows=itemPlan(state.data,save,mode);
       const left=rows.filter(t=>!t.done),ready=left.filter(t=>!t.why);
       const title=mode==='story'?'剧情与材料':'超级石';
       const busy=hunterRunning||farmLocked||hub.busyRoute?.()||hub.dexBusy?.()||state.busy;
+      if(mode==='manaphy'){
+        const t=rows[0];if(!t)return '';
+        return `<div class="pcopt-col" style="padding:10px;border:1px solid #e4c36488;border-radius:10px">
+        <div class="pcopt-row" style="justify-content:space-between;flex-wrap:wrap"><b>✨ 玛纳霏赠蛋 · ${t.estimated?'预估 ':''}${t.count}/100</b>
+        <button class="btn small" data-sweep="manaphy" ${busy||t.why||t.done?'disabled':''}>自动领取闪光蛋</button></div>
+        <div class="pcopt-mut">${esc(t.why||'准备前往 '+hub.routeLabel(t.zone))} · 神奥 220 / 223 / 226 号道路</div>
+        <div class="pcopt-mut">通关神奥、登记玛纳霏后孵满 100 颗，带玛纳霏出战。自动重进路线，领取或排队后停止，不换队、不自动孵蛋。</div></div>`;
+      }
       return `<div class="pcopt-col" style="padding:10px;border:1px solid #7894b455;border-radius:10px">
         <div class="pcopt-row" style="justify-content:space-between;flex-wrap:wrap"><b>${title} · 已齐 ${rows.length-left.length}/${rows.length}</b>
         <button class="btn small" data-sweep="${mode}" ${busy||!ready.length?'disabled':''}>${mode==='story'?'自动补道具':'自动补超级石'} · ${ready.length}</button></div>
@@ -26597,6 +26743,7 @@ return makeEngine;
 
   async function ensureData() {
     if (state.engine) return;
+    if (state.retryDataAt>Date.now()&&state.failedBundle===bundleUrl()) return;
     if (state.loading) return state.loading;      // one fetch, however many callers
     state.loading = (async () => {
       // boot.js appends the game's bundle <script> only after its CSS and service-worker checks:
@@ -26626,6 +26773,7 @@ return makeEngine;
           store.set(cacheKey, data);
           log('info', 'data: tables cached', url.split('/').pop());
         } catch (e) {
+          state.retryDataAt=Date.now()+60000;state.failedBundle=url;
           logError('data: bundle parse failed', e);
           state.errors = ['bundle解析失败：' + e.message];
           return;
@@ -26635,6 +26783,7 @@ return makeEngine;
       }
 
       state.data = data;
+      hub.marketData = data;
       try{
         const prev=cacheList(),entry=prev.find(x=>x.k===cacheKey)||{k:cacheKey,n:new Blob([JSON.stringify(data)]).size}
         store.set(cacheIndex,[entry,...prev.filter(x=>x.k!==cacheKey)]);trimCache(2)
