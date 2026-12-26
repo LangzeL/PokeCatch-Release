@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.2.28
+// @version      2.2.29
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.2.28';
+hub.version='2.2.29';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -14114,23 +14114,28 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const primary=valid[0]
             if(!primary)return {primary:null,targets:[]}
             const gap=Math.max(4,primary.first+2)
-            const expires=['shiny','rare','capture','dex'].some(k=>{
-              const end=s.buffs?.[k]?.until
-              return end>t&&end-t<(primary.idx-s.wildN+1)*5000+30000
-            })
-            // Only detour if the main route can still be entered from scratch.
-            // Hybrid mode changes routes on the encounter itself, so needs first grass.
-            const safe=r=>!expires&&primary.idx-r.idx>=gap&&
-              (r.first===1||(!grass&&!hybrid&&r.first<=r.idx-s.wildN+1))&&
-              (!(s.buffs?.dex?.until>t)||r.reg!==primary.reg||
-                r.ids.every(id=>s.dex?.[base(id)]?.regs?.[primary.reg]))
-            let next=primary
-            // Sorted by tier and dex first. Keep the first safe choice per frame.
-            for(const r of valid){
-              if(r.idx<next.idx&&safe(r))next=r
+            const ends=['shiny','rare','capture','dex'].map(k=>s.buffs?.[k]?.until-t).filter(ms=>ms>0)
+            const distance=primary.idx-s.wildN+1
+            // Expiry well before the main frame causes a rescan either way. Guard
+            // nearby stops and the main arrival window, not the whole search horizon.
+            const risk=ends.some(ms=>ms>=distance*2000&&ms<=distance*5000+30000)
+            const block=r=>{
+              if(primary.idx-r.idx<gap)return '预留切图距离'
+              if(r.first!==1&&(grass||hybrid||r.first>r.idx-s.wildN+1))return '路段来不及进入'
+              if(risk||ends.some(ms=>ms<=(r.idx-s.wildN+1)*5000+30000))return '树果到期风险'
+              if(s.buffs?.dex?.until>t&&r.reg===primary.reg&&
+                 r.ids.some(id=>!s.dex?.[base(id)]?.regs?.[primary.reg]))return '保护地区图鉴加成'
+              return ''
             }
-            return {primary,targets:[next,...valid.filter(r=>r!==next&&r.idx===next.idx&&
-              r.priority===next.priority&&r.first===next.first&&(next===primary||safe(r)))]}
+            let next=primary,skip='暂无更早可抓闪',closest=Infinity
+            for(const r of valid){
+              if(r.idx>=next.idx)continue
+              const reason=block(r)
+              if(!reason)next=r
+              else if(r.idx<closest){closest=r.idx;skip=reason}
+            }
+            return {primary,skip:next===primary?skip:'',targets:[next,...valid.filter(r=>r!==next&&r.idx===next.idx&&
+              r.priority===next.priority&&r.first===next.first&&(next===primary||!block(r)))]}
           }
           function chaseTarget(j,s,t){
             const a=s.adv
@@ -14143,7 +14148,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(j.sorted!==s||j.plannedAt!==s.wildN){
               j.sorted=s;j.plannedAt=s.wildN
               const plan=chooseChase(j.pool,s,j.registered,j.grass,t,!!j.chain)
-              j.primary=plan.primary;j.targets=plan.targets
+              j.primary=plan.primary;j.targets=plan.targets;j.skip=plan.skip
               if(j.primary)j.until=Math.min(j.until,j.primary.idx);else if(j.pool.length)j.until=s.wildN
             }
             return j.targets[0]
@@ -14316,6 +14321,13 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             }
             return false
           }
+          function shinyRecord(j,m,caught){
+            const r=j.lastAimRow
+            const match=r&&r.idx===m.wk&&r.ids.some(id=>+id===+m.id)
+            const kind=match?j.aimKind:'路线自然遇闪'
+            const name=typeof monName==='function'?monName(m.id):'#'+m.id
+            j.lastStar=kind+' · '+name+' #'+m.wk+(caught?' 已入盒':' 已遇到')
+          }
           function chaseStep(j,s,t){
             const a=s.adv,why=chaseGuard(s)
             if(why)return finish(why)
@@ -14336,11 +14348,11 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
                   continue
                 }
                 j.seen.add(m.uid)
-                if(Number.isInteger(m.wk)&&m.wk>=j.startN&&m.wk<s.wildN){j.caught++;j.scanKey=null}
+                if(Number.isInteger(m.wk)&&m.wk>=j.startN&&m.wk<s.wildN){j.caught++;j.scanKey=null;shinyRecord(j,m,true)}
               }
             }
             const b=a.battle,shiny=b?.kind==='wild'&&b.enemies?.find(m=>m.shiny&&!m.nocatch&&Number.isInteger(m.wk))
-            if(shiny&&j.lastHit!==shiny.wk){j.lastHit=shiny.wk;j.met++}
+            if(shiny&&j.lastHit!==shiny.wk){j.lastHit=shiny.wk;j.met++;if(!j.seen.has(shiny.uid)&&!s.mons.some(m=>m.shiny&&m.wk===shiny.wk))shinyRecord(j,shiny,false)}
             if(resultOverlay(j,s,t))return
             const modal=document.querySelector('.modal')
             j.diag.phase=modal||a.paused||a.pending?'pause':
@@ -14400,7 +14412,11 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const aim=j.grass?(left===1?next:null):next&&(aligned(next)||left>=next.first&&left<=next.end?next:
               left<next.first?j.targets.find(r=>r.idx===next.idx&&(aligned(r)||left>=r.first&&left<=r.end)):null)
             const describe=r=>['常见','少见','稀有'][r.tradeTier]+' '+r.label+' · '+r.reason+' #'+r.idx+'（'+(r.idx-s.wildN+1)+' 遇）'
-            j.estimate='原版捕捉率'+' · '+(next?'主目标 '+describe(j.primary)+(next!==j.primary?' ｜ 顺抓 '+describe(next):''):'暂无可抓候选，继续过帧')
+            const passing=next&&next!==j.primary
+            if(aim&&left===1){j.lastAimRow=aim;j.aimKind=passing?'顺抓':'主目标'}
+            const passText=passing?'顺抓 '+describe(next)+' · '+hub.routeLabel(next.name):'顺抓 · '+(j.skip||'暂无可抓候选')
+            j.estimate=passText+(next?' ｜ 主目标 '+describe(j.primary)+' · '+hub.routeLabel(j.primary.name):'，继续过帧')
+            if(!['missing','new'].includes(a.capture.target))j.estimate+=' ｜ 游戏自动捕获包含普通怪'
             if(hub.wildReference?.())j.estimate='参考 · '+j.estimate
             const x=j.x
             x.ch=aim?.ch??0;x.reg=aim?.reg||'kanto';x.place=aim?.name||'Route 1'
@@ -14440,7 +14456,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(end.textContent!==action)end.textContent=action
             if(hybrid.disabled!==!!job)hybrid.disabled=cross.disabled=strategy.disabled=auto.disabled=region.disabled=!!job
             if(j.chase){
-              const status=chaseStats(j,Date.now())+'｜已过 '+(j.frames||0)+' 帧 · 观测遇闪 '+j.met+' · 新增 '+j.caught+' 只｜'+msg+(active&&j.estimate?' · '+j.estimate:'')
+              const status=(active&&j.estimate?j.estimate+' ｜ ':'')+(j.lastStar?'上次 '+j.lastStar+' ｜ ':'')+chaseStats(j,Date.now())+'｜已过 '+(j.frames||0)+' 帧 · 观测遇闪 '+j.met+' · 新增 '+j.caught+' 只｜'+msg
               if(line.textContent!==status){line.textContent=status;chaseStatus(status,active)}
               tray.hidden=!active&&!explain
               return
@@ -16124,7 +16140,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.2.28</small>'
+            title.innerHTML='洛托姆 <small>Suite 2.2.29</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -16563,7 +16579,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.2.28';
+  const VERSION = '2.2.29';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
