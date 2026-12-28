@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      2.2.32
+// @version      3.0.0
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='2.2.32';
+hub.version='3.0.0';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -2164,7 +2164,7 @@ document.addEventListener('error',hub.fallback,true);
         const hit = (s) => wxHash(`mraid:${gemKey}|${s}`) < 0.075
         let streak = 0
         while (streak < 16 && hit(slot - streak)) streak++
-        return streak % 2 === 1
+        return streak % 2 === 1 || !!hub.naturalRaid?.(gemKey,slot)
     }
     const MEGA_CHAPTER_BY_CH = {
         0: { key: "pidgeotite", at: ["Route 1", "Route 2"], atZh: ["1号道路", "2号道路"], when: "gale" },
@@ -6322,6 +6322,25 @@ document.addEventListener('error',hub.fallback,true);
         return {normal:Math.round(rate(false)*1000)/10,shiny:Math.round(rate(true)*1000)/10,boss,next,n,s}
     }
 
+    const raidEstimates=new Map()
+    hub.raidWins=(s,key,n,sh,fixed,color)=>{
+      const seed=s.trainer.since+':'+s.trainer.id,mega=s.mega||{},start=mega.r?.[key]||0
+      const sig=JSON.stringify([seed,key,n,sh,fixed,color,start,mega.dry?.[key]])
+      if(raidEstimates.has(sig))return raidEstimates.get(sig)
+      const dry=mega.dry?.[key],miss=[dry?.n??start,dry?.s??Math.floor(start*.1)]
+      let wins=0
+      for(let i=0;i<500;i++){
+        const shiny=!!(fixed||n||casinoFixedRoll(seed,'mraid:'+key,start+i,0)<.1)
+        if(shiny?sh:n)continue
+        const rate=fixed?1:frStoneRate(.03,miss[+shiny]++,shiny?10:30,shiny?.01:.005)
+        if(casinoFixedRoll(seed,'mraid:'+key,start+i,1)>=rate)continue
+        if(shiny===(color==='shiny')){wins=i+1;break}
+        if(shiny)sh=true;else n=true
+      }
+      if(raidEstimates.size>=128)raidEstimates.clear()
+      raidEstimates.set(sig,wins);return wins
+    }
+    hub.raidDrop=(s,key,n,sh,fixed)=>s.trainer&&chapterDrop(s.trainer.since+':'+s.trainer.id,key,s.mega||{},n,sh,fixed)
     function computeMegaStoneRows(S, ctx, hasSave, schedMap) {
         const list = ACHIEVEMENT_DATA.megaGems || []
         const totalMax = list.length * 2
@@ -9504,6 +9523,46 @@ document.addEventListener('error',hub.fallback,true);
     }
 
     function initCasinoPanelOverlay(prefs, savePrefsFn, onLiveChange) {
+        // Approve a single profitable block. Never toggle the game's unlimited mode.
+        let batch=null
+        const stopBatch=()=>{
+          if(batch)win.clearInterval(batch.timer)
+          batch=null
+          const b=casinoSlot?.querySelector('[data-fr-slot]')
+          if(b)b.textContent='按建议代打（最多 10 次）'
+        }
+        hub.stopSlots=stopBatch
+        hub.slotsActive=()=>!!batch
+        function spinBlock(){
+          if(batch)return stopBatch()
+          readCasinoDomState()
+          const plan=latestSnapRef?.casinoPlan,act=plan?.slots?.nextAction
+          if(!plan?.hasSave||act?.tone!=='ready'||!SLOT_MULTS.includes(act.mult)||hub.busyRoute?.()||hub.dexBusy?.())return
+          const m=act.mult,count=Math.min(10,act.k),cost=SLOT_BET_UNIT*m*count
+          if(!Number.isSafeInteger(count)||count<1||cost>plan.budget||
+            !win.confirm('按建议以 ×'+m+' 代打最多 '+count+' 次，最多花费 '+cost+' ₽。切出页面或开启游戏自动模式即停止。'))return
+          const spec=m+'x3',start=casinoLive.liveSq[spec]||0
+          const run=batch={remaining:count,seq:start,last:Date.now(),timer:null}
+          const step=()=>{
+            if(run!==batch)return
+            readCasinoDomState()
+            const sc=screenEl,btn=sc?.querySelector('.cs-slots .cs-start'),mult=sc?.querySelector('.cs-slots .cs-mult')
+            const p=latestSnapRef?.casinoPlan
+            if(document.hidden||!casinoLive.inCasino||casinoLive.activeScreenTab!=='slots'||casinoLive.curSlotMult!==m||
+              casinoLive.seed!==plan.seed||p?.seed!==plan.seed||!btn?.getClientRects().length||!mult||
+              sc.querySelector('.cs-slots .cs-auto.on')||document.querySelector('.modal')||Date.now()-run.last>15000)return stopBatch()
+            if(mult.disabled||btn.disabled||casinoLive.spinning)return
+            const seq=casinoLive.liveSq[spec]||0
+            if(seq<run.seq)return
+            if(seq!==run.seq||p.slots.tracks.find(t=>t.mult===m)?.seq!==seq||p.budget<m*SLOT_BET_UNIT||p.slots.nextAction.tone!=='ready'||p.slots.nextAction.mult!==m)return stopBatch()
+            run.seq++;run.remaining--;run.last=Date.now()
+            btn.click()
+            if(!run.remaining)stopBatch()
+          }
+          run.timer=win.setInterval(step,550)
+          step()
+        }
+        document.addEventListener('visibilitychange',()=>{if(document.hidden)stopBatch()})
         let stageBoxEl = null,
             screenEl = null,
             csRootEl = null,
@@ -9989,6 +10048,7 @@ document.addEventListener('error',hub.fallback,true);
               <div class="pkc-cs-act-v">${esc(act.headline)}</div>
               <div class="pkc-cs-act-d">${esc(act.detail)}</div>
             </div>
+            <button type="button" class="btn small" data-fr-slot ${!batch&&act.tone!=='ready'?'disabled':''}>${batch?'停止代打':'按建议代打（最多 10 次）'}</button>
             ${planHtml}${hintHtml}${fallbackHtml}
           </div>
         </div>`
@@ -9999,6 +10059,8 @@ document.addEventListener('error',hub.fallback,true);
         <div class="zone-head"><b>游戏城策略</b>${walletBadge}<span class="fold" aria-hidden="true">▾</span></div>
         ${bodyHtml}
       </div>`
+            const spinButton=casinoSlot.querySelector('[data-fr-slot]')
+            if(spinButton)spinButton.onclick=()=>{spinBlock();if(batch)spinButton.textContent='停止代打'}
             bindFoldHead(casinoSlot, "casino", foldState, prefs, savePrefsFn)
         }
 
@@ -10046,6 +10108,7 @@ document.addEventListener('error',hub.fallback,true);
     registerClient('app.109dfe8b29.js','v0.6.33','wild pity megaHours hordeDrops retry rounds swap eggs daily topup reduced singleShiny')
     registerClient('app.b88fc5fa8a.js','v0.6.33','wild pity megaHours hordeDrops retry rounds swap eggs daily topup reduced singleShiny')
     registerClient('app.dcec7d513c.js','v0.6.34','wild eggs rounds reduced retry swap threeSlots manaphy mystery daily topup pity')
+    registerClient('app.443c0fff1a.js','v0.6.35','wild eggs rounds reduced retry swap threeSlots manaphy mystery daily topup pity megaHours hordeDrops')
     const remoteEggClients=new Set()
     const eggClients=new Set(['app.a96e004254.js'])
     const clientProfile=name=>clientProfiles.get(name)||(eggClients.has(name)?{eggs:true,label:'已核对培育屋规则'}:{})
@@ -10376,7 +10439,7 @@ document.addEventListener('error',hub.fallback,true);
             }
             if(tick&&[1,2,3].includes(x.dem))label=['','低需求','中需求','高需求'][x.dem]+' · '+label
             if(x.friends)label='好友限定 · '+label
-            if(mystery)label='神秘交换 · '+(ready===null?'等待候选池或结算数据':label)
+            if(mystery)label='神秘交换 · '+(!tick&&x.dem>=1&&x.dem<=3?['','低需求','中需求','高需求'][x.dem]+' · ':'')+(ready===null?'等待候选池或结算数据':label)
             return {key:x.id,mystery,prize:forecast?.id,reason:mystery?'按当前持有及进化家族估算，结算前可能变化':kind==="expire"&&!legacy?(x.dem===0?"无需求 · 换个组合":tick?"预计各轮均未成交":x.no&&ready===0?"未通过接受判定，且无有效成交时间":predicted===false&&ready>0?"未通过接受判定":ready===0&&x.dem>0?"本次等待时间超限":""):"",id:+x.mon.id,want:+x.want,shiny,tier,label,kind,at,expires,paid:Number(x.paid)||0}
         })
         for(const t of tiers)t.left=Math.max(0,t.left-t.pending)
@@ -10675,6 +10738,7 @@ document.addEventListener('error',hub.fallback,true);
         <label><input id="dx-all" type="checkbox">展开备选路线</label>
         </div>
         <div id="dx-chain" style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:12px">
+        <label>单刷 / 循环前 <input id="dx-prefix" style="width:60px" type="number" min="0" max="999" value="0"> 格（0 自动）</label>
         <label>单刷 / 循环 <select id="dx-strategy" aria-label="刷取策略"><option value="smart">智能效率</option><option value="grass">草丛循环</option><option value="full">完整路段</option></select></label>
         <select id="dx-region" aria-label="连刷地区"><option value="kanto">关都</option><option value="johto">城都</option><option value="hoenn">丰缘</option><option value="sinnoh">神奥</option><option value="unova">合众</option><option value="kalos">卡洛斯</option></select>
         <label><input type="checkbox" id="dx-hybrid" checked> 闪帧优先</label>
@@ -11150,8 +11214,8 @@ document.addEventListener('error',hub.fallback,true);
             '<h3>挂机设置</h3>'+mut('仅本次页面生效。关闭插件面板、回到冒险前台后执行。其他猎捕、重挂、特殊场景及跨区时暂停。')+
             '<div class="tile"><b>自动续果</b> <label><input type="checkbox" id="lab-fill"> 补至 8 小时</label><div class="row">'+Object.entries(berries).map(([k,v])=>'<label><input type="checkbox" data-buff="'+k+'">'+v[0]+'<small data-stock="'+k+'"></small></label>').join('')+'</div>'+
             mut('默认到期续果。补满模式会连续消耗勾选的同种树果，接近上限时首次可能只补部分时长，之后每空出 1 小时才补。不购买、不替换有效加成。捕获先用金色蔓莓果，耗尽后改用普通蔓莓果。')+'</div>'+
-            '<div class="tile"><b>练级轮换</b> <select aria-label="轮换位置" id="lab-slot"><option value="">关闭</option>'+Array.from({length:6},(_,i)=>'<option value="'+i+'">第 '+(i+1)+' 位</option>').join('')+'</select><div id="lab-team"></div>'+
-            mut('满级后从当前电脑列表中选择低等级的普通精灵。跳过收藏、闪光、借宠和特殊精灵。仅在普通章节步数变化时检查，换人可能要到下个中心才生效。')+'</div>'+
+            '<div class="tile"><b>练级轮换</b> <select aria-label="轮换位置" id="lab-slot"><option value="">关闭</option>'+Array.from({length:6},(_,i)=>'<option value="'+i+'">第 '+(i+1)+' 位</option>').join('')+'</select><label>优先培养 <select id="lab-focus" style="max-width:100%"><option value="">自动选低等级</option></select></label><div id="lab-team"></div>'+
+            mut('指定个体后会替换所选位置，达到上限即停止轮换。未指定时满级后轮换低等级个体。跳过收藏、闪光、借宠和特殊精灵。仅在普通章节步数变化时检查，换人可能要到下个中心才生效。')+'</div>'+
             '<div class="row"><b id="lab-state" role="status"></b><button id="lab-stop">停止续果和轮换</button></div>'+
             '<h3>最近闪光</h3>'+mut('按战斗中的个体编号核对，最多保留 30 条。未确认入库不代表捕获失败。')+'<div id="lab-log"></div>'
           // Only top up the same active berry. Once full, wait for a whole hour of room.
@@ -11172,10 +11236,24 @@ document.addEventListener('error',hub.fallback,true);
           let logs=[],lastSeen='',message='自动操作已关闭',timer=0,pending=null,step='',due=0,activeSince=0,interacted=0
           const enabled=()=>slot.value!==''||checks.some(c=>c.checked)
           hub.labActive=enabled
+          const focus=$('lab-focus')
+          let focusOwner=''
+          function targets(s){
+            const cap=hub.trainingCap?.(s)
+            const key=JSON.stringify([owner,s.mons?.length,cap,s.team])
+            if(!focus||key===focusOwner||focus===document.activeElement)return
+            focusOwner=key
+            const old=focus.value
+            focus.length=1
+            for(const m of s.mons||[])if(eligible(m)&&m.level<cap)
+              focus.add(new Option(monName(m.id)+' Lv.'+m.level+' · '+String(m.uid).slice(-6),String(m.uid)))
+            focus.value=old
+            if(old&&focus.value!==old&&slot.value!=='') {slot.value='';message='培养目标已完成或不可用，轮换已关闭'}
+          }
           function updateOwner(s){
             const id=owned(s)
             if(id===owner)return
-            if(owner)stop('存档变化，已停止')
+            if(owner){stop('存档变化，已停止');if(focus)focus.value=''}
             feedback.textContent='';shown='';owner=id;logs=[];lastSeen='';selected=0;preferredUid=null;cacheKey=''
             try{const past=JSON.parse(win.localStorage.getItem('fr3.stars.'+owner));if(Array.isArray(past))logs=past.filter(v=>v?.uid&&Number.isInteger(v.id)).slice(0,30)}catch{}
           }
@@ -11228,6 +11306,7 @@ document.addEventListener('error',hub.fallback,true);
               if(small.textContent!==label)small.textContent=label
             }
             const m=s.mons?.find(m=>m.uid===s.team?.[+slot.value]),cap=hub.trainingCap?.(s)
+            targets(s)
             html($('lab-team'),mut(slot.value===''?'请选择允许轮换的位置':m?monName(m.id)+' · Lv.'+m.level+' / '+(cap||'等待读取上限'):'该位置为空'))
             if($('lab-state').textContent!==message)$('lab-state').textContent=message
           }
@@ -11269,6 +11348,7 @@ document.addEventListener('error',hub.fallback,true);
             return ''
           }
           day.onchange=e=>{
+            if(e.target===focus&&!enabled()){message='已选定培养目标，请指定轮换位置';paintDay(getLatestParsedSave());return}
             if(e.target===fill){filled.clear();if(!enabled())return}
             if(e.target?.dataset?.buff)filled.delete(e.target.dataset.buff)
             if(!enabled())return hub.stopLab()
@@ -11296,7 +11376,7 @@ document.addEventListener('error',hub.fallback,true);
             const mons=new Map(s.mons.map(m=>[String(m.uid),m]))
             const active=s.team.map(uid=>mons.get(String(uid)))
             const picks=[...board.querySelectorAll('#pc-grid .pc-cell[data-uid]:not(.ghost)')].map(el=>({el,m:mons.get(el.dataset.uid)}))
-              .filter(({el,m})=>m&&el.getClientRects().length&&eligible(m)&&m.level<job.cap&&
+              .filter(({el,m})=>m&&(!job.focus||String(m.uid)===job.focus)&&el.getClientRects().length&&eligible(m)&&m.level<job.cap&&
                 !active.some(v=>!v||baseIdOf(v.id)===baseIdOf(m.id))&&!s.team.includes(m.uid))
               .sort((a,b)=>a.m.level-b.m.level)
             if(!picks.length)return false
@@ -11370,8 +11450,14 @@ document.addEventListener('error',hub.fallback,true);
               if(!a.battle&&!a.pending&&step!==key&&cap&&(!s.road?.length||s.road.join()===s.team.join())){
                 step=key
                 const m=s.mons.find(v=>v.uid===uid)
-                if(eligible(m)&&m.level>=cap&&s.team.length===6&&tab('team')){
-                  pending={time:now,index,uid,cap};tab('team').click();return schedule(450)
+                const wanted=focus?.value
+                const target=wanted&&s.mons.find(v=>String(v.uid)===wanted)
+                if(wanted&&(!eligible(target)||target.level>=cap)){
+                  slot.value='';message=target?.level>=cap?'定向养成完成':'培养目标不可用，已停轮换';return schedule(1500)
+                }
+                if(wanted&&s.team.includes(target.uid)){message='定向培养 '+monName(target.id)+' · Lv.'+target.level+'/'+cap;return schedule(1600)}
+                if(eligible(m)&&(wanted||m.level>=cap)&&s.team.length===6&&tab('team')){
+                  pending={time:now,index,uid,cap,focus:wanted};tab('team').click();return schedule(450)
                 }
                 message=eligible(m)?'等待满级或队伍满 6 只':'当前槽位受保护或为空'
               }
@@ -13164,6 +13250,7 @@ document.addEventListener('error',hub.fallback,true);
             shinyUpdate()
             journal.sample(lastParsedSave,nowMs)
             try{observeReview(lastParsedSave,nowMs)}catch{}
+            hub.sampleSession?.(lastParsedSave,nowMs)
             hub.checkStore?.()
             syncRegionLoopTags(lastParsedSave)
             tastePanel.sync(lastParsedSave)
@@ -14378,7 +14465,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               action='重新载入冒险界面';back.click()
             }else return false
             if(job!==j)return true
-            j.attempts++;j.recoveries=(j.recoveries||0)+1
+            hub.noteRecovery?.();j.attempts++;j.recoveries=(j.recoveries||0)+1
             render(j,action)
             return true
           }
@@ -14559,7 +14646,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           }
           function finish(msg){
             if(!job)return
-            const j=job;job=null;clearInterval(timer);if(j.wake)clearTimeout(j.wake);j.cards?.disconnect();j.edge?.disconnect();if(!j.chase&&!j.cash)prior=j
+            hub.noteFinish?.(msg);const j=job;job=null;clearInterval(timer);if(j.wake)clearTimeout(j.wake);j.cards?.disconnect();j.edge?.disconnect();if(!j.chase&&!j.cash)prior=j
             if(j.chase){
               measure(j,Date.now());diagnostics(j,true)
               try{win.sessionStorage.removeItem(resumeKey)}catch{}
@@ -14924,6 +15011,11 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               record(j,s);if(job!==j||j.scanning)return
               const reason=blocked(j,s);if(reason)return finish(reason)
               if(!j.chain)planFarm(j,s,t)
+              const prefix=!j.chain&&Math.min(999,Math.floor(+dx('prefix')?.value||0))
+              if(prefix>0&&a.chapter===x.ch&&a.nodes?.length){
+                if(!a.nodes.slice(0,prefix).some(n=>n.type==='wild'&&n.name===x.place))return finish('前 '+prefix+' 格没有目标路段，请调大范围')
+                j.limit=prefix-1;j.estimate='前 '+prefix+' 格重开'
+              }
               pos=locationOf(a,x,j.limit)
               if(j.repeat&&!j.verify&&!a.pending&&!a.battle&&!a.paused){
                 const why=repeatPool(j,s,t)
@@ -16227,7 +16319,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 2.2.32</small>'
+            title.innerHTML='洛托姆 <small>Suite 3.0.0</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -16413,6 +16505,9 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               <div class="fh-data"><div><small>已收录</small><b data-h="summary"></b></div><div><small>距离下次闪光</small><b data-h="next"></b></div><div><small>近 60 分钟收入 / 时</small><b data-h="hour"></b></div><div><small>近 60 分钟战斗</small><b data-h="battles"></b></div></div>
               <div class="fh-line"><button type="button" class="fh-main" data-go="guide">攻略配队 ↗</button><button data-go="dexhunt">图鉴猎人</button><button data-go="shiny">闪光预测</button><button data-go="trade">交易助手</button><button data-go="stats">挂机统计</button></div>
               <small data-h="support"></small></section>
+              <section class="fh-card"><div class="fh-line"><b>本次挂机 · 实测</b><button data-h="restartMetrics">重新计时</button><button data-go="daily">定向养成</button></div>
+              <output data-h="session" style="display:block;white-space:pre-line;line-height:1.85;overflow-wrap:anywhere"></output>
+              <small>按本页存档采样，切换训练家或刷新重计。活动剔除暂停、待处理和长采样间隔。</small></section>
               <section class="fh-card"><h3>自动任务</h3><div data-h="jobs"></div><small data-h="recap"></small><output data-h="run"></output>
               <div class="fh-line"><button data-h="resume">查看上次猎捕</button><button data-h="stop">全部停止</button></div>
               <div class="fh-line"><button data-mapto="roamer">游走神兽</button><button data-mapto="poke">定点猎捕</button><button data-mapto="items">道具猎人</button><button data-mapto="farm">地图刷取</button></div>
@@ -16434,6 +16529,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               <div class="fh-line"><a href="https://github.com/LangzeL/PokeCatch-Release/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">完整日志</a><a href="https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/2fa0faf5a2b187b0299dba570728e1dca623062b/Fr3-Suite.user.js" target="_blank" rel="noopener noreferrer">安装 2.0.0</a></div><small>回退后可在脚本管理器暂停自动更新。</small></details>`
               home.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>b.dataset.go==='guide'?hub.openGuide():selectTab('tab-'+b.dataset.go))
               home.querySelectorAll('[data-mapto]').forEach(b=>b.onclick=()=>hub.gotoMap?.(b.dataset.mapto))
+              hk('restartMetrics').onclick=()=>{session=null;hub.render()}
               hk('stop').onclick=()=>{hub.stopAll?.();hub.render()}
               hk('resume').onclick=()=>selectTab('tab-dexhunt')
               hk('export').onclick=exportData
@@ -16494,12 +16590,53 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               pages()
               home.addEventListener('toggle',ev=>{if(ev.target.open)hub.render()},true)
             }
+            // Session counters use saved deltas. Keep one sample per second, never rescan a save object.
+            let session
+            function sampleSession(s,now){
+              const owner=s?.trainer?.id==null?null:JSON.stringify([s.trainer.id,s.trainer.since])
+              if(!owner||!s.adv){session=null;return}
+              const wild=Number(s.wildN)||0,got=Number(s.stats?.shinyGot)||0
+              if(!session||session.owner!==owner||wild<session.wild||got<session.got){
+                session={owner,begin:now,last:now,active:0,combat:0,first:wild,base:got,wild,got,money:s.money,items:{...s.items},samples:[],xp:0,recover:0}
+              }
+              const p=session,dt=now-p.last
+              if(dt>=0&&dt<30000&&p.moving){p.active+=dt;if(p.fight)p.combat+=dt}
+              p.moving=!s.adv.paused&&!s.adv.pending;p.fight=!!s.adv.battle
+              p.last=now;p.wild=wild;p.got=got
+              const tail=p.samples.at(-1)
+              if(!tail||now-tail[0]>=1000)p.samples.push([now,wild])
+              while(p.samples.length>1&&p.samples[1][0]<=now-600000)p.samples.shift()
+              if(s!==p.previous){
+                if(p.previous)p.xp+=hub.xpDelta?.(p.previous,s)||0
+                p.previous=s
+              }
+            }
+            hub.sampleSession=sampleSession
+            hub.noteRecovery=()=>{if(session)session.recover++}
+            hub.noteFinish=msg=>{if(session)session.end=msg}
+            function sessionView(s,now){
+              sampleSession(s,now)
+              const p=session
+              if(!p)return '等待冒险存档'
+              const elapsed=now-p.begin,mins=t=>(t/60000).toFixed(1)+' 分'
+              const per=(n,t,unit)=>t<1000||!Number.isFinite(n)?'采样中':(n*unit/t).toFixed(1)
+              const recent=ms=>{const [at,n]=p.samples.find(v=>v[0]>=now-ms)||p.samples.at(-1)
+                return elapsed<ms||now-at<ms*.9?'采样中':per(p.wild-n,now-at,60000)}
+              const changes=[...new Set([...Object.keys(p.items),...Object.keys(s.items||{})])].map(k=>[k,(s.items?.[k]||0)-(p.items[k]||0)]).filter(x=>x[1])
+              const drops=changes.map(([k,n])=>(hub.itemLabel?.(k)||k)+' '+(n>0?'+':'')+n).join(' · ')
+              return ['本次 '+mins(elapsed)+' · 活动约 '+mins(p.active)+' · 战斗约 '+mins(p.combat),
+                '野遇 '+(p.wild-p.first)+' · 平均 '+per(p.wild-p.first,elapsed,60000)+' 遇/分 · 近 1 分 '+recent(60000)+' · 近 10 分 '+recent(600000),
+                '野闪入库 '+(p.got-p.base)+' · '+per(p.got-p.base,elapsed,3600000)+' 只/时 · 净金币 '+per(s.money-p.money,elapsed,3600000)+' ₽/时',
+                '队伍经验约 +'+p.xp+' · 自动恢复 '+p.recover+' 次'+(p.end?' · 最近结束 '+p.end:''),
+                '背包净变化 · '+(drops||'暂无')].join('\n')
+            }
             const clocks=new Map(),events=[]
             hub.render=()=>{
               if(!isOpen||prefs.activeTab!=='tab-fr3'||document.hidden)return
               if(!hk('summary'))buildHome()
               const say=(k,v)=>{const el=hk(k);if(el.textContent!==v)el.textContent=v}
               const s=getLatestParsedSave(),d=hub.dexInfo?.(),now=Date.now(),bundle=gameAsset()?.pathname.split('/').pop()
+              say('session',sessionView(s,now))
               say('trainer',s?.trainer?.name||'训练家')
               const rates=s?.trainer?journal.sideRates(s,now):null
               say('summary',new Set(Object.keys(s?.dex||{}).filter(i=>s.dex[i]&&+i<70000).map(i=>baseIdOf(+i)).filter(i=>i>=1&&i<=721)).size+' / 721')
@@ -16508,8 +16645,8 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               say('hour',rates?.[8]>=60000?Math.round(rates[0]*3600000/rates[8]).toLocaleString()+' ₽':'采样中')
               say('battles',rates?rates[1].toLocaleString()+' 场':'采样中')
               say('support',(bundle||'未识别游戏包')+' · '+hub.support(bundle))
-              const jobs=[{k:'lab',title:'续果与轮换',on:hub.labActive?.()},{k:'dex',title:d?.cash?'金币猎人':d?.chase?'连续追闪':'图鉴猎人',since:d?.since,on:!!d},...(hub.routeState?.()||[]),{k:'retry',title:'自动重挂',since:hub.retrySince,on:hub.retryActive?.()},{k:'badge',title:'擦徽章',since:hub.badgeSince,on:hub.badgeActive?.()},{k:'farm',title:'道具循环设置',on:hub.farming?.()}]
-              const stops={lab:hub.stopLab,dex:hub.stopDex,retry:hub.stopTradeRetry,badge:hub.stopBadge,farm:hub.cancelFarm}
+              const jobs=[{k:'slots',title:'游戏城代打',on:hub.slotsActive?.()},{k:'lab',title:'续果与轮换',on:hub.labActive?.()},{k:'dex',title:d?.cash?'金币猎人':d?.chase?'连续追闪':'图鉴猎人',since:d?.since,on:!!d},...(hub.routeState?.()||[]),{k:'retry',title:'自动重挂',since:hub.retrySince,on:hub.retryActive?.()},{k:'badge',title:'擦徽章',since:hub.badgeSince,on:hub.badgeActive?.()},{k:'farm',title:'道具循环设置',on:hub.farming?.()}]
+              const stops={slots:hub.stopSlots,lab:hub.stopLab,dex:hub.stopDex,retry:hub.stopTradeRetry,badge:hub.stopBadge,farm:hub.cancelFarm}
               for(const x of jobs){
                 let row=hk('task-'+x.k)
                 if(!row){
@@ -16666,7 +16803,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '2.2.32';
+  const VERSION = '3.0.0';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -17053,8 +17190,11 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     }
     if (owners.size !== 1) throw Error('无法唯一识别游戏数据表');
     const owner = [...owners][0];
-    if (owner==='a') return raw;
-    return raw.replace(/(?<![\w$])([A-Za-z_$][\w$]*)\.(?=[A-Z])/g,(all,id)=>id===owner?'a.':all);
+    // v0.6.35 writes through a proxy and reads from its backing object.
+    const backing=raw.match(/\bconst ([\w$]+)=\{ART_STILL:void 0,Adventure:void 0,/);
+    if(backing && raw.includes(owner+'=new Proxy(Object.create(null),{get:function(')
+        && raw.includes('return '+backing[1]+'['))owners.add(backing[1]);
+    return raw.replace(/(?<![\w$])([A-Za-z_$][\w$]*)\.(?=[A-Z])/g,(all,id)=>owners.has(id)?'a.':all);
   }
   async function parseBundle(url) {
     const t0 = Date.now();
@@ -18926,7 +19066,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     for (const rd of data.megaRaids || []) {
       const r = row(rd.key);
       const ch = (data.chapters || []).findIndex(c => (c.reg || 'kanto') === rd.reg && c.name === rd.chapter);
-      r.raid = { reg: rd.reg, chapter: rd.chapter, ch: ch < 0 ? null : ch, at: rd.at || [], when: rd.when || null,
+      r.raid = { mega:rd.mega, reg: rd.reg, chapter: rd.chapter, ch: ch < 0 ? null : ch, at: rd.at || [], when: rd.when || null,
         power: rd.power, hp: rd.hp, gem: rd.gem, shiny: !!rd.shiny, trainer: rd.trainer || null };
     }
     // milestone grants
@@ -22130,7 +22270,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
   };
 
   /** The weather the game computes for this node at this slot, or null (clear/indoor). */
-  function weatherAt(data, save, target, slotMs) {
+  function weatherAt(data, save, target, slotMs, naturalOnly=false) {
     const W = data?.cfg?.WEATHER;
     const ch = target?.ch;
     const stage = target?.stage || target;
@@ -22152,7 +22292,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     let bySlot = byStep.get(step);
     if (!bySlot) byStep.set(step, bySlot = new Map());
     const slot = Math.floor(slotMs / W.SLOT_MS);
-    const adjusted=raw=>typeof hub!=="undefined"&&hub.trialWeather?hub.trialWeather(save,ch,step,slotMs,raw):raw;
+    const adjusted=raw=>!naturalOnly&&typeof hub!=="undefined"&&hub.trialWeather?hub.trialWeather(save,ch,step,slotMs,raw):raw;
     if (bySlot.has(slot)) return adjusted(bySlot.get(slot));
     const B = chapterClimate(data, ch) || own;
     const key = 'ch' + ch;
@@ -23232,9 +23372,35 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       !route?'未解锁对应路线':''
     return [{...route,key,item:key,once:key,kind:'loot',done,why,count,estimated:a.questFrom?.[key]==null}]
   }
+  // Read-only planning. Native map buttons are authoritative for weather and availability.
+  function raidGoals(d,s,color,now){
+    const hour=d.cfg?.WEATHER?.SLOT_MS||3600000,slot=Math.floor(now/hour)
+    const clear=s.adv.unlocked>100||s.adv.badges?.includes('Maître Kalos')
+    const b=s.buffs?.roam
+    return megaStoneSources(d,s).filter(r=>r.raid&&!(color==='normal'&&r.raid.shiny)).map(r=>{
+      const rd=r.raid,ch=rd.ch,hasN=r.ready+r.used>0,hasS=r.sReady+r.sUsed>0
+      const done=color==='normal'?hasN:hasS
+      const step=d.chapters[ch]?.steps?.find(n=>rd.at.includes(n.name))
+      const natural=k=>['rain','snow'].includes(rd.when)&&step&&weatherAt(d,null,{ch,step},k*hour,true)===rd.when
+      function event(k){
+        let count=0
+        while(count<16&&wHash('mraid:'+r.key+'|'+(k-count))<(d.cfg.MEGA_CHAPTER?.EVENT??.075))count++
+        return count%2===1||natural(k)
+      }
+      const boosted=b&&[[b.at??b.until-8*hour,b.until],b.was].some(w=>w&&w[0]<slot*hour&&w[1]>(slot-1)*hour)
+      const active=event(slot)||boosted&&event(slot-1)
+      const drop=hub.raidDrop?.(s,r.key,hasN,hasS,rd.shiny)
+      const wins=active&&!done&&clear&&s.trainer?hub.raidWins?.(s,r.key,hasN,hasS,rd.shiny,color):0
+      const why=done?'':!clear?'需通关卡洛斯':ch==null||ch>s.adv.unlocked||!step?'地图未解锁':!active?'等时段或天气':''
+      return {wins,key:'raid|'+r.key,item:r.key,kind:'raid',done,why,ch,zoneId:9000000+rd.mega,
+        detail:[wins?'预估还需 '+wins+' 胜':'',rd.when?zhCond(rd.when):'限时',drop?(drop.boss?'异色':'普通')+'首领 · '+(drop.boss?drop.shiny:drop.normal)+'% · '+(drop.next||'未核对')+' · 未掉 '+(drop.boss?drop.s:drop.n)+' 场':''].filter(Boolean).join(' · ')}
+    })
+  }
   function itemPlan(d,s,mode,now=Date.now()){
     const a=s?.adv;
     if(!d?.chapters||!a)return [];
+    if(mode==='raidN'||mode==='raidS')return raidGoals(d,s,mode==='raidN'?'normal':'shiny',now)
+    const mega=mode==='mega'||mode==='megaN'||mode==='megaS'
     if(mode==='manaphy')return manaphyGoal(d,s);
     const team=adventureTeam(s).map(uid=>s.mons?.find(m=>m.uid===uid)).filter(Boolean).map(m=>baseOfSim(d,m.id));
     const night=gameNight(d,s,now);
@@ -23262,19 +23428,19 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           cfg.owns?.some(id=>!ownsSpecies(s,id))?'需要拥有 '+cfg.owns.map(id=>displayName(id)).join('、'):'';
         jobs.push({item:cfg.item,kind:'wild',cfg,have,upTo:cfg.need,done,why});
       }
-    }else if(mode==='mega'){
+    }else if(mega){
       const clear=a.unlocked>100||a.badges?.includes('Maître Kalos');
       for(const r of megaStoneSources(d,s)){
         if(!r.spot&&!r.wild)continue;
         const pending=r.pending!=null;
         jobs.push({item:r.key,kind:r.spot?'spot':'wild',cfg:r.spot||r.wild,pending,cool:pending?0:r.cool,
-          done:!pending&&r.ready+r.used+r.sReady+r.sUsed>0,
+          done:mode==='megaN'?r.ready+r.used>0:mode==='megaS'?r.sReady+r.sUsed>0:!pending&&r.ready+r.used+r.sReady+r.sUsed>0,
           why:pending?'':!clear?'需通关卡洛斯':needs(r.spot?.team)});
       }
     }
-    const groups=mode==='mega'&&d.cfg?.LEGEND_PITY&&hordeOpen(d,s);
+    const groups=mega&&d.cfg?.LEGEND_PITY&&hordeOpen(d,s);
     const groupChance=groups?Math.min(1,d.cfg.HORDE.CHANCE*buffMult(d,s,'horde',now)):0;
-    const signature=JSON.stringify([mode,roamOwner(s),Math.floor(now/60000),a.unlocked,a.badges,team,night,s.trainer?.tz,groupChance,s.buffs?.roam,s.mega?.nd]);
+    const signature=JSON.stringify([mega?'mega':mode,roamOwner(s),Math.floor(now/60000),a.unlocked,a.badges,team,night,s.trainer?.tz,groupChance,s.buffs?.roam,s.mega?.nd]);
     let cache=itemRoutes.get(d);
     if(cache?.signature!==signature){cache={signature,pools:new Map(),routes:new Map()};itemRoutes.set(d,cache)}
     for(const job of jobs){
@@ -23339,6 +23505,64 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
   }
 
   class ItemHunter {
+    raidTick(s,now){
+      const a=s.adv,color=this.sweep==='raidN'?'normal':'shiny'
+      if(a.zone&&(!this.raid||a.zone.mch!==this.raid.item))return this.stop('已进入其他区域')
+      const rows=raidGoals(state.data,s,color,now)
+      for(const t of rows)if(!t.done)this.goals.add(t.key)
+      this.completed=rows.filter(t=>t.done&&this.goals.has(t.key)).length
+      const here=rows.find(t=>t.item===a.zone?.mch)
+      if(here){
+        this.sent=0
+        const k=+s.mega?.r?.[here.item]||0
+        if(k!==this.counter){
+          if(k>this.counter&&this.roundAt)this.roundMs=(now-this.roundAt)/(k-this.counter)
+          this.counter=k;this.roundAt=now
+        }
+        if(!here.done&&!here.why){
+          this.opened=0
+          if(now-this.roundAt>300000)return this.stop('五分钟无挑战结算，请检查战斗状态')
+          return this.note(displayItem(here.item)+' · '+here.detail+(this.roundMs?' · 约 '+Math.round(this.roundMs/1000)+' 秒/场'+(here.wins?' · 连胜约 '+Math.ceil(here.wins*this.roundMs/60000)+' 分钟':''):''))
+        }
+      }
+      const next=rows.find(t=>!t.done&&!t.why&&!(this.skip?.get(t.key)>now))
+      if(!next&&!here){
+        this.opened=0
+        if(rows.every(t=>t.done))return this.stop('指定颜色道路石已集齐')
+        this.next=now+15000
+        return this.note('等待下一场道路天气战 · 已补 '+this.completed+' 项')
+      }
+      if(this.sent){
+        if(now-this.sent>12000)this.stop('进图未确认，未重复点击')
+        return
+      }
+      if(a.pending||a.paused||a.battle&&!here)return this.note('等待结算')
+      if(here&&a.battle&&!a.battle.megaRaid)return this.note('等待当前战斗')
+      const valid=()=>this.running&&!document.hidden&&!document.querySelector('.modal')&&readSave()===s
+      if(!valid())return
+      const ch=next?next.ch:a.zone.back
+      if(!Number.isInteger(ch)||!state.data.chapters[ch])return this.stop('无法定位返回章节')
+      const map=document.querySelector('#screen-map.active')
+      this.opened ||= now
+      if(now-this.opened>15000)return this.stop('地图未就绪，请检查窗口')
+      if(!map){document.querySelector('#tabs [data-screen="map"],.side-nav [data-screen="map"],#chapter-btn')?.click();return}
+      const row=map.querySelector('.mp-row[data-ch="'+ch+'"]')
+      if(!row){map.querySelector('.rg.open[data-rg="'+(state.data.chapters[ch].reg||'kanto')+'"]:not(.active)')?.click();return}
+      if(next&&!row.classList.contains('mr-here')){
+        (this.skip??=new Map()).set(next.key,now+60000);this.opened=0
+        return this.note('游戏尚未开放该挑战，检查其他地图')
+      }
+      if(!row.classList.contains('sel')){row.click();return}
+      const tab=map.querySelector('[data-ch-tab="'+(next?'raid':'chapter')+'"]:not(.on)')
+      if(tab){tab.click();return}
+      const button=map.querySelector(next?'.mr-act .mp-go[data-zone="'+next.zoneId+'"]:not([disabled])':
+        '.mp-restart[data-restart="'+ch+'"]:not([disabled]),.mp-go[data-go="'+ch+'"]:not([disabled])')
+      if(!button?.getClientRects().length||!valid())return
+      this.sent=now;this.opened=0;this.raid=next||this.raid;this.attempts++
+      if(next){this.roundMs=0;this.counter=+s.mega?.r?.[next.item]||0;this.roundAt=now}
+      button.click()
+      if(!next){this.sent=0;this.next=now+2500;this.returning=now}
+    }
     constructor(mode,s){
       Object.assign(this,{sweep:mode,owner:roamOwner(s),since:Date.now(),running:true,status:'waiting',
         attempts:0,last:'正在检查缺口',next:0,returnOnce:true,goals:new Set()});
@@ -23348,12 +23572,19 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     }
     stop(why){
       clearInterval(this.timer);this.running=false;this.status='idle';this.verify=null;
-      this.last=why+' · 已补 '+(this.completed||0)+' 项 · 进图 '+this.attempts+' 次';refreshUi();
+      if(typeof hub!=='undefined')hub.noteFinish?.(why);this.last=why+' · 已补 '+(this.completed||0)+' 项 · 进图 '+this.attempts+' 次';refreshUi();
     }
     tick(){
       if(!this.running)return;
       const s=readSave(),a=s?.adv,now=Date.now();
       if(!a||!this.owner||roamOwner(s)!==this.owner||s.fmt!=null&&s.fmt!==2)return this.stop('存档或训练家变化');
+      if(this.sweep==='raidN'||this.sweep==='raidS'){
+        if(a.event||a.tower||a.league||s.link||activeFarmPicks(s).length)return this.stop('其他任务已启动')
+        if(document.hidden||document.querySelector('.modal')||state.busy||now<this.next)return
+        if(this.returning&&a.zone){if(now-this.returning>10000)this.stop('未确认离开道路战');return}
+        this.returning=0
+        return this.raidTick(s,now)
+      }
       if(a.event||a.zone||a.tower||a.league||s.link||activeFarmPicks(s).length)return this.stop('已进入特殊场景或其他循环');
       if(this.sweep==='manaphy'){
         const goal=manaphyGoal(state.data,s)[0];
@@ -23430,7 +23661,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
   }
   function startItems(mode){
     const s=readSave();
-    if(!['story','mega','manaphy'].includes(mode)||!state.data||!s?.adv||state.busy||hub.busyRoute?.()||hub.dexBusy?.()||activeFarmPicks(s).length)return;
+    if(!['story','mega','megaN','megaS','raidN','raidS','manaphy'].includes(mode)||!state.data||!s?.adv||state.busy||hub.busyRoute?.()||hub.dexBusy?.()||activeFarmPicks(s).length)return;
     const job=state.loop=new ItemHunter(mode,s);
     const run=()=>{try{job.tick()}catch(e){logError('item hunter',e);job.stop('读取异常，已停止')}};
     job.timer=setInterval(run,500);run();
@@ -24683,6 +24914,30 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    *  CONFIG.UNDERGROUND. Depth and payout come from the run record in the save rather than a second
    *  simulation, so they are what this expedition actually does; only the floors it has yet to walk
    *  are priced from the band table. Reuses the 道具 tab like the Mega stones, cells and trade cards. */
+  // Reserve high level, matching species in rounds so one bay cannot take every strong candidate.
+  function underRoster(save,d,q,at){
+    const U=d.cfg.UNDERGROUND,blocked=awayUids(save),chosen=new Set(),rows=[]
+    for(const uid of [...(save.team||[]),...(save.road||[])])blocked.add(uid)
+    for(let bay=0;bay<q.bays&&rows.length<q.left;bay++){
+      if(q.slots.some((v,i)=>v&&+(v.bay??i)===bay))continue
+      const theme=U.THEMES?.find(t=>t.key===q.next[bay])
+      rows.push({bay,theme,team:[]})
+    }
+    if(!rows.length)return rows
+    const pool=(save.mons||[]).filter(m=>m?.uid&&!blocked.has(m.uid)&&!m.lent&&!m.fav&&d.species[m.id]&&
+      canUseForRegion(save,m,UNDERGROUND_REGION)&&!undergroundLock(save,m.uid,-1,at))
+    for(let i=0;i<(U.TEAM||3);i++)for(const r of rows){
+      let pick,high=-1
+      for(const m of pool){
+        if(chosen.has(m.uid)||r.team.some(x=>x.id===m.id))continue
+        const match=d.species[m.id].types?.some(t=>r.theme?.types?.includes(t))
+        const score=(m.level||1)*(1+(m.rank||0)*.15)*(match?1.2:1)
+        if(score>high){high=score;pick=m}
+      }
+      if(pick){chosen.add(pick.uid);r.team.push(pick)}
+    }
+    return rows
+  }
   function underExpHtml(save, at = Date.now()) {
     const data = state.data, U = data?.cfg?.UNDERGROUND, q = underQuota(save, at);
     if (!U || !q || !q.open) return '';
@@ -24744,6 +24999,9 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     ].filter(Boolean);
     return `<details class="pcopt-det" data-det="expedition"><summary>地下通道远征<small> 还能派 ${q.left}/${q.perDay} 次 · ${q.slots.length}/${q.bays} 槽在挖 · 最深 ${q.best} 层</small></summary>
       ${rows.join('')}
+      <details data-det="ug-plan"><summary>统筹空闲队伍 · 仅供参考</summary>
+      <div class="pcopt-mut">按等级、阶级与主题属性分配，跳过当前队伍、收藏和已占用个体。请在游戏中确认派遣。</div>
+      ${underRoster(save,data,q,at).map(r=>'<p>槽 '+(r.bay+1)+' '+esc(zhUgTheme(r.theme))+' · '+r.team.map(m=>esc(displayName(m.id))+' Lv.'+m.level+' #'+esc(String(m.uid).slice(-5))).join(' / ')+(r.team.length<(U.TEAM||3)?' · 缺人':'')+'</p>').join('')||'暂无可派遣槽位'}</details>
       ${lines.map(l => `<div class="pcopt-mut">${l}</div>`).join('')}
     </details>`;
   }
@@ -24841,10 +25099,11 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
         <button class="btn small ${hunt?.running ? '' : 'ghost'}" data-act="hunt" ${!hunt?.running && lockOff ? 'disabled' : ''}>${hunt?.running ? '停止' : '普通捕捉（不限位置）'}</button>
       </div>
       <div class="pcopt-mut">${huntLine}${adv?.paused ? ' · 冒险已暂停' : ''}</div>`;
-    const sweepCards = state.dashTab==='items' && state.data && adv ? ['manaphy','story','mega'].map(mode=>{
+    const sweepCards = state.dashTab==='items' && state.data && adv ? ['manaphy','story','mega','megaN','megaS','raidN','raidS'].map(mode=>{
       const rows=itemPlan(state.data,save,mode);
       const left=rows.filter(t=>!t.done),ready=left.filter(t=>!t.why);
-      const title=mode==='story'?'剧情与材料':'超级石';
+      const raid=mode.startsWith('raid')
+      const title=({story:'剧情与材料',mega:'超级石 · 任意颜色',megaN:'野外与拾取 · 普通石',megaS:'野外与拾取 · 异色石',raidN:'天气超级战 · 普通石',raidS:'天气超级战 · 异色石'})[mode];
       const busy=hunterRunning||farmLocked||hub.busyRoute?.()||hub.dexBusy?.()||state.busy;
       if(mode==='manaphy'){
         const t=rows[0];if(!t)return '';
@@ -24856,9 +25115,9 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
       }
       return `<div class="pcopt-col" style="padding:10px;border:1px solid #7894b455;border-radius:10px">
         <div class="pcopt-row" style="justify-content:space-between;flex-wrap:wrap"><b>${title} · 已齐 ${rows.length-left.length}/${rows.length}</b>
-        <button class="btn small" data-sweep="${mode}" ${busy||!ready.length?'disabled':''}>${mode==='story'?'自动补道具':'自动补超级石'} · ${ready.length}</button></div>
-        <div class="pcopt-mut">${mode==='story'?'按已解锁路段拾取，含断牙、灵魂和基格尔德细胞。':'仅野怪掉落和地图拾取。普通、闪光或已用任一计入，不换队。'}</div>
-        ${left.length?`<details data-det="items-${mode}"><summary>可刷 ${ready.length} · 暂缺条件 ${left.length-ready.length}</summary>${left.map(t=>`<div class="pcopt-mut">${esc(displayItem(t.item))}${t.upTo?' '+itemCount(save,t.item)+'/'+t.upTo:''} · ${esc(t.why||('第 '+t.ch+' 章'+(t.cool?' · 还需 '+t.cool+' 战':'')))}</div>`).join('')}</details>`:''}</div>`;
+        <button class="btn small" data-sweep="${mode}" ${busy||(!ready.length&&!(raid&&left.some(t=>t.why==='等时段或天气')))?'disabled':''}>${raid?'托管道路战':mode==='story'?'自动补道具':'自动补超级石'} · ${ready.length}</button></div>
+        <div class="pcopt-mut">${raid?'仅点游戏已开放的道路挑战，按缺色轮换。无目标时待机。停止托管后如仍在副本请手动返回。':mode==='megaN'||mode==='megaS'?'只统计指定颜色，含已装备。可能先获得另一颜色。':mode==='story'?'按已解锁路段拾取，含断牙、灵魂和基格尔德细胞。':'仅野怪掉落和地图拾取。普通、闪光或已用任一计入，不换队。'}</div>
+        ${left.length?`<details data-det="items-${mode}"><summary>可刷 ${ready.length} · 暂缺条件 ${left.length-ready.length}</summary>${left.map(t=>`<div class="pcopt-mut">${esc(displayItem(t.item))}${t.detail?' · '+esc(t.detail):''}${t.upTo?' '+itemCount(save,t.item)+'/'+t.upTo:''} · ${esc(t.why||('第 '+t.ch+' 章'+(t.cool?' · 还需 '+t.cool+' 战':'')))}</div>`).join('')}</details>`:''}</div>`;
     }).join('') : '';
     const itemsBody = `${lockNote}
       ${sweepCards}
@@ -26756,7 +27015,7 @@ return makeEngine;
       if (!url) { state.errors = ['游戏 bundle 尚未加载']; log('warn', 'data: the game bundle is not on the page yet'); return; }
       // Raise the number whenever parseBundle's output shape changes: an optional table that a cached
       // parse never contained (eliteChroma, megaStones, megaRaids.gem) would otherwise stay missing silently.
-      const cacheKey = 'fr3:v36:' + url;
+      const cacheKey = 'fr3:v37:' + url;
       let data = store.get(cacheKey, null);
       if (data && !dataLooksValid(data)) {
         log('warn', 'data: the cached tables are invalid, parsing the bundle again');
@@ -26801,6 +27060,17 @@ return makeEngine;
 
       state.chart = data.chart;
       state.chartSource = 'game';
+      const wetRaids=new Map()
+      for(const r of data.megaRaids||[]){
+        if(!['rain','snow'].includes(r.when))continue
+        const ch=data.chapters.findIndex(c=>(c.reg||'kanto')===r.reg&&c.name===r.chapter)
+        const step=data.chapters[ch]?.steps?.find(n=>r.at?.includes(n.name))
+        if(step)wetRaids.set(r.key,{ch,step,when:r.when})
+      }
+      hub.naturalRaid=(key,slot)=>{
+        const target=wetRaids.get(key)
+        return target&&weatherAt(data,null,target,slot*(data.cfg.WEATHER?.SLOT_MS||3600000),true)===target.when
+      }
       state.engine = makeEngine(data, state.chart, state.learnAll);
       log('info', 'data: engine ready', {
         species: Object.keys(data.species).length, legends: data.legends?.zones?.length ?? 0,
@@ -27101,14 +27371,29 @@ return makeEngine;
 
 
   function boot() {
-    hub.busyRoute=()=>!!(hub.retryActive?.()||hub.badgeActive?.()||state.farmBusy||state.hunt?.running||state.poke?.running||state.loop?.running);
+    hub.busyRoute=()=>!!(hub.slotsActive?.()||hub.retryActive?.()||hub.badgeActive?.()||state.farmBusy||state.hunt?.running||state.poke?.running||state.loop?.running);
     hub.cancelFarm=()=>{if(state.farmBusy){state.farmGen++;state.farmBusy=false;state.farmStatus="已停止，请核对游戏地图"}}
     hub.farming=()=>state.farmBusy
 
     hub.routeState=()=>[["hunt","游走追踪"],["loop","区域循环"],["poke","定点猎捕"]].map(([k,title])=>({k,title,since:state[k]?.since,on:!!state[k]?.running,msg:String(k==="loop"&&state.loop?.sweep?state.loop.last:k==="hunt"&&state.hunt?.fast?state.hunt.last:state[k]?.status||state[k]?.message||"").slice(0,90)}))
     hub.endRoute=k=>{if(!["poke","hunt","loop"].includes(k))return;if(k==="poke"&&state.poke)state.poke.resume=null;if(state[k]?.running)state[k].stop("已手动停止")}
+    hub.itemLabel=k=>displayItem(k)
+    hub.xpDelta=(before,after)=>{
+      if(!state.data||!Array.isArray(after.team)||!Array.isArray(before.mons)||!Array.isArray(after.mons))return 0
+      let total=0
+      const team=new Set(after.team.filter(uid=>before.team?.includes(uid))),old=new Map()
+      for(const m of before.mons)if(m&&team.has(m.uid))old.set(m.uid,m)
+      for(const m of after.mons){
+        const b=m&&old.get(m.uid)
+        if(!b||m.rank!==b.rank||m.level<b.level||!Number.isInteger(m.level)||!Number.isInteger(b.level)||m.level>100||b.level<1)continue
+        let delta=(+m.xp||0)-(+b.xp||0)
+        for(let level=b.level;level<m.level;level++)delta+=xpForNext({...b,level})
+        if(Number.isFinite(delta))total+=Math.max(0,delta)
+      }
+      return total
+    }
     hub.trainingCap=s=>state.data?levelCap(state.data,s):null
-    hub.stopAll=()=>{hub.stopLab?.();hub.stopTradeRetry?.();hub.stopDex?.();for(const k of ["poke","hunt","loop"])hub.endRoute(k);hub.stopBadge?.();hub.cancelFarm?.()}
+    hub.stopAll=()=>{hub.stopSlots?.();hub.stopLab?.();hub.stopTradeRetry?.();hub.stopDex?.();for(const k of ["poke","hunt","loop"])hub.endRoute(k);hub.stopBadge?.();hub.cancelFarm?.()}
     hub.render?.()
     log('info', 'boot', { version: VERSION, bundle: bundleUrl()?.split('/').pop() || null });
     // a prepared segment plan survives a reload (the templates live in the save)
@@ -27217,7 +27502,7 @@ return makeEngine;
     tradeTier, encShare, candyFamily, megaTargets, megaStoneSources, megaRaidZone, megaRaidTeam, megaThreats, roamLevel, adventureTeam, rollStage, stageChain, dexFixup, dexEligible, foeSlots, leagueXpMult, buffMult,
     topStageAt, parentEdge,
     huntDecision,huntPlacement,roamList,huntPacing,
-    itemPlan, itemNode, startItems, farmTargets, loopPlan, loopDecision, startZoneLoop, ZoneLooper,
+    underRoster, itemPlan, itemNode, startItems, farmTargets, loopPlan, loopDecision, startZoneLoop, ZoneLooper,
     wHash, weatherAt, nextWindow, specialSpawns, pokeDecision, startPokemonHunt, PokemonHunter,
     undergroundContext,banContext,banEval,optimizeBans,gameAttackValue,
     // 区域闸门（控制台抽查：canUseForRegion({link:{to:'unova',side:'to'}},{reg:'sinnoh'},'sinnoh') 应为 true，canJoinTeam 同参应为 false）
