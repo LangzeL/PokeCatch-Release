@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      3.1.4
+// @version      3.1.5
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='3.1.4';
+hub.version='3.1.5';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -11758,6 +11758,32 @@ document.addEventListener('error',hub.fallback,true);
             const d=teamDocument(getLatestParsedSave())
             labNote(!d?'暂无可用队员':await copyText(d.md)?'已复制 BOX 练度 MD，可在独立站导入。':'复制失败，请用顶部复制练度数据。')
           }
+          // A browser can silently dismiss window.confirm in an unfocused game tab.
+          function confirmCave(bay,team){
+            return new Promise((resolve,reject)=>{
+              const d=document.createElement('dialog')
+              d.id='fr3-cave-confirm'
+              d.style.cssText='margin:auto;width:min(360px,86vw);box-sizing:border-box;padding:22px;border:1px solid #50637c;background:#142035;color:#eff6ff;border-radius:16px;box-shadow:0 14px 60px #0009;font:15px/1.6 system-ui;text-align:left;max-height:85vh;overflow:auto'
+              const add=(tag,text,style)=>{
+                const el=document.createElement(tag)
+                el.textContent=text;el.style.cssText=style;d.append(el);return el
+              }
+              add('div','填入地下洞窟 '+(bay+1)+'？','font-weight:700;font-size:19px;margin-bottom:10px')
+              for(const x of team)add('div',monName(x.id)+(x.shiny?' ✦':'')+'　Lv.'+x.level+'　R'+x.rank,'padding:6px 0;border-bottom:1px solid #334660')
+              add('p','只填入空队伍，保留常规队伍。出征和起始层由你确认。','color:#bfd1e7;margin:12px 0')
+              const btn='cursor:pointer;font:inherit;padding:8px 16px;border:0;border-radius:9px;'
+              const cancel=add('button','取消',btn+'background:#304059;color:white')
+              const ok=add('button','确认填入',btn+'float:right;background:#80e4cd;color:#12293a;font-weight:700')
+              const finish=msg=>{clearTimeout(timer);d.remove();resolve(msg)}
+              const timer=setTimeout(()=>finish('填队确认已超时，请重新点击填入。'),60000)
+              cancel.onclick=()=>finish('已手动取消填队。')
+              ok.onclick=()=>finish('')
+              d.oncancel=e=>{e.preventDefault();finish('已手动取消填队。')}
+              d.onclose=()=>finish('填队窗口已关闭，请重试。')
+              document.body.append(d)
+              try{d.showModal()}catch(err){clearTimeout(timer);d.remove();reject(err)}
+            })
+          }
           function caveInfo(save,d,gems){
             const under={gems},u=save.under
             if(/^\d{4}-\d{2}-\d{2}$/.test(u?.day)){
@@ -11847,7 +11873,11 @@ document.addEventListener('error',hub.fallback,true);
               if(guard())return reply(guard())
               if(!resolveTeam(getLatestParsedSave(),j,refs,size))return reply('队员练度或账号变化，请重新同步。')
               if(cave){
-                if(!window.confirm('填入地下洞窟 '+(bay+1)+' 的空队伍？不会出征或更改常规队伍。\n'+team.map(x=>monName(x.id)+' Lv.'+x.level+' R'+x.rank).join('、')))return reply('已取消。')
+                reply('请切回游戏，在地下洞窟确认框点击「确认填入」。')
+                const reason=await confirmCave(bay,team)
+                if(reason)return reply(reason)
+                if(guard())return reply(guard())
+                if(!resolveTeam(getLatestParsedSave(),j,refs,3))return reply('队员有变，请重新同步。')
                 hub.close?.()
                 reply('正在核对洞窟和三名队员，请保持前台。')
                 return reply(await hub.labFillCave(bay,theme,team,(deep=false)=>guard()||(deep&&!resolveTeam(getLatestParsedSave(),j,refs,3)?'队员有变，请重新同步。':'')))
@@ -16414,7 +16444,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 3.1.4</small>'
+            title.innerHTML='洛托姆 <small>Suite 3.1.5</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -16898,7 +16928,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '3.1.4';
+  const VERSION = '3.1.5';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
