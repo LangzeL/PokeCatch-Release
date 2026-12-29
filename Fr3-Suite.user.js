@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      3.1.5
+// @version      3.1.6
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='3.1.5';
+hub.version='3.1.6';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -11759,6 +11759,16 @@ document.addEventListener('error',hub.fallback,true);
             labNote(!d?'暂无可用队员':await copyText(d.md)?'已复制 BOX 练度 MD，可在独立站导入。':'复制失败，请用顶部复制练度数据。')
           }
           // A browser can silently dismiss window.confirm in an unfocused game tab.
+          function caveNotice(text){
+            document.getElementById('fr3-cave-status')?.remove()
+            const note=document.createElement('div')
+            note.id='fr3-cave-status'
+            note.setAttribute('role','status')
+            note.textContent=text
+            note.style.cssText='position:fixed;z-index:2147483647;top:12px;left:50%;transform:translateX(-50%);width:max-content;max-width:88vw;padding:12px 16px;background:#142035;color:white;border:1px solid #80e4cd;border-radius:12px;font:15px/1.5 system-ui;pointer-events:none'
+            document.body.append(note)
+            setTimeout(()=>note.remove(),9000)
+          }
           function confirmCave(bay,team){
             return new Promise((resolve,reject)=>{
               const d=document.createElement('dialog')
@@ -11854,7 +11864,7 @@ document.addEventListener('error',hub.fallback,true);
             }
             const cave=type==='fr3-ug-apply',size=cave?3:6,bay=e.data.bay,theme=e.data.theme
             if((!cave&&type!=='fr3-apply')||!j.ack)return
-            const reply=text=>{labNote(text);j.peer.postMessage({type:'fr3-status',nonce,text},labOrigin)}
+            const reply=text=>{labNote(text);if(cave)caveNotice(text);j.peer.postMessage({type:'fr3-status',nonce,text},labOrigin)}
             if(cave&&(!hub.labFillCave||!Number.isInteger(bay)||bay<0||bay>3||!theme||j.info.under.bays?.[bay]!=='free'||j.info.under.themes?.[bay]!==theme))return reply('洞窟主题不匹配，请重新同步。')
             const s=getLatestParsedSave(),team=resolveTeam(s,j,refs,size)
             if(cave&&!team)return reply('三人队或练度有变，请重新同步。')
@@ -16444,7 +16454,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 3.1.5</small>'
+            title.innerHTML='洛托姆 <small>Suite 3.1.6</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -16928,7 +16938,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '3.1.5';
+  const VERSION = '3.1.6';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -27541,6 +27551,13 @@ return makeEngine;
       }
       let count=0
       try{
+        if(!root()&&!picker()&&!guard()&&!readSave()?.adv?.battle){
+          const tab=document.querySelector('#tabs [data-screen="underground"],.side-nav [data-screen="underground"]')
+          if(tab&&!tab.matches(':disabled,[aria-disabled="true"]')){
+            tab.click()
+            for(let i=0;i<20&&!root()&&!guard();i++)await sleep(75)
+          }
+        }
         check()
         if(picker())return '请先关闭选队窗口，停在地下洞窟列表。'
         const slot=root().querySelector('[data-ug-slot="'+bay+'.0"]')
@@ -27555,12 +27572,21 @@ return makeEngine;
           if(ids.length!==count||ids.some((id,i)=>id!==String(team[i].uid)))throw Error('队伍与预期不符，请检查洞窟队员。')
         }
         await sleep(240)
+        const reveal=async()=>{
+          if(!pc?.isConnected)throw Error('游戏没有打开选队窗口，请回到地下洞窟列表后重试。')
+          pc.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'})
+          // VGrid calculates its visible rows using both the window and the BOX scroll position.
+          pc.dispatchEvent(new Event('scroll'))
+          for(let i=0;i<12&&!pc.querySelector('.pc-cell[data-uid]');i++)await sleep(60)
+        }
+        await reveal()
         // Scan virtualized BOX before selecting anyone, then locate each UID again after redraw.
         const scan=async wanted=>{
           const left=new Set(wanted.map(m=>String(m.uid)))
           for(let y=0,i=0;i<180;i++){
             if(guard())throw Error('填队已中止。')
             pc.scrollTop=y
+            if(!i)pc.dispatchEvent(new Event('scroll'))
             await sleep(55)
             if(i%10===0)verify()
             for(const el of pc.querySelectorAll('.pc-cell[data-uid]')){
@@ -27580,10 +27606,19 @@ return makeEngine;
           const stale=guard(true);if(stale)throw Error(stale)
           verify()
           for(const type of ['pointerdown','pointerup'])el.dispatchEvent(new PointerEvent(type,{pointerId:812,pointerType:'mouse',bubbles:true,cancelable:true,button:0,buttons:type==='pointerdown'?1:0}))
-          await sleep(150)
           count++
+          for(let i=0;i<15&&modal.querySelectorAll('#evt-team .slot[data-uid]').length<count;i++)await sleep(60)
           verify()
+          if(count<3)await reveal()
         }
+        const saved=()=>{
+          const draft=readSave()?.eventTeams?.['under:'+bay]
+          return Array.isArray(draft)&&draft.length===3&&team.every((m,i)=>String(m.uid)===String(draft[i]))
+        }
+        for(let i=0;i<30&&!saved();i++){verify();await sleep(100)}
+        verify()
+        modal.querySelector('#evt-team').scrollIntoView({block:'center',behavior:'instant'})
+        if(!saved())return '已选中三只，但还没读到游戏保存的队伍。请核对洞窟 '+(bay+1)+'，暂勿重复填入。'
         return '洞窟 '+(bay+1)+' 已核对三名队员。请在游戏确认起始层并手动出征。'
       }catch(e){return (e.message||'填队中止')+' 未出征，请检查预选队伍。'}
     }
