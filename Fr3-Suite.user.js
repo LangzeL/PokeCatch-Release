@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      3.1.3
+// @version      3.1.4
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='3.1.3';
+hub.version='3.1.4';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -11746,8 +11746,8 @@ document.addEventListener('error',hub.fallback,true);
             const md='# 练度信息\n\n## BOX\n\n'+formatMdTable(['编号','名称','等级','等阶','异色','宝可方块','增益属性','减益属性','临时编号','形态','口味','闪光加成','禁用招式'],rows)
             return {md,refs,owner:JSON.stringify([s.trainer.id,s.trainer.since])}
           }
-          function resolveTeam(s,session,keys){
-            if(!Array.isArray(keys)||keys.length!==6||new Set(keys).size!==6)return null
+          function resolveTeam(s,session,keys,size=6){
+            if(!Array.isArray(keys)||keys.length!==size||new Set(keys).size!==size)return null
             const live=teamDocument(s)
             if(!live||live.owner!==session.owner)return null
             const current=new Map([...live.refs.values()].map(x=>[x.uid,x]))
@@ -11758,6 +11758,36 @@ document.addEventListener('error',hub.fallback,true);
             const d=teamDocument(getLatestParsedSave())
             labNote(!d?'暂无可用队员':await copyText(d.md)?'已复制 BOX 练度 MD，可在独立站导入。':'复制失败，请用顶部复制练度数据。')
           }
+          function caveInfo(save,d,gems){
+            const under={gems},u=save.under
+            if(/^\d{4}-\d{2}-\d{2}$/.test(u?.day)){
+              under.day=u.day
+              under.sentRefs=[...d.refs].filter(([,m])=>Object.hasOwn(u.used||{},m.uid)&&u.used[m.uid]).map(([k])=>k)
+            }
+            if(u?.next||u?.slots?.length)under.themes=Array.from({length:4},(_,bay)=>{
+              const key=u.slots?.find?.(x=>x?.bay===bay)?.theme||u.next?.[bay]
+              return /^(flooded|volcanic|crystal|dark|ancient|galleries|lush|industrial|frozen|ossuary|hideout|meteor)$/.test(key)?key:null
+            })
+            if(hub.labFillCave){
+              under.canFill=true
+              const taken=new Set([0,1,2,3].flatMap(i=>save.eventTeams?.['under:'+i]||[]))
+              for(const x of u?.slots||[])for(const m of x?.mons||[])taken.add(m.uid)
+              for(const m of save.candy?.run?.mons||[])taken.add(m.src)
+              under.blockedRefs=[...d.refs].filter(([,m])=>taken.has(m.uid)).map(([k])=>k)
+              const count=Math.min(4,Math.max(1+Math.min(3,Number(u?.extra)||0),u?.slots?.length||0))
+              const screen=document.querySelector('#screen-underground.active')
+              under.bays=Array.from({length:4},(_,i)=>{
+                if(u?.slots?.some(x=>x?.bay===i))return 'busy'
+                if(!u||(!u.next&&!u.slots))return 'unknown'
+                if(i>=count)return 'locked'
+                if(!under.themes?.[i])return 'unknown'
+                if(screen?.querySelector('.ug-slot.full[data-ug-slot^="'+i+'."]')||save.eventTeams?.['under:'+i]?.length)return 'draft'
+                return 'free'
+              })
+            }
+            return under
+          }
+
           function startLab(section=''){
             if(section==='optimizer')section='ug'
             const url=labOrigin+'/'+(section?'#'+section:'')
@@ -11769,15 +11799,7 @@ document.addEventListener('error',hub.fallback,true);
             const gems={},dex={}
             for(const [k,n] of Object.entries(save?.under?.gems||{}))if(/^(normal|fire|water|grass|electric|ice|fighting|poison|ground|flying|psychic|bug|rock|ghost|dragon|dark|steel|fairy):[0-4]$/.test(k)&&Number.isSafeInteger(n)&&n>=0)gems[k]=n
             for(const [k,v] of Object.entries(save?.dex||{}))if(/^\d{1,6}$/.test(k)&&v)dex[k]={shiny:!!v.shiny}
-            const under={gems},u=save.under
-            if(/^\d{4}-\d{2}-\d{2}$/.test(u?.day)){
-              under.day=u.day
-              under.sentRefs=[...d.refs].filter(([,m])=>Object.hasOwn(u.used||{},m.uid)&&u.used[m.uid]).map(([k])=>k)
-            }
-            if(u?.next||u?.slots?.length)under.themes=Array.from({length:4},(_,bay)=>{
-              const key=u.slots?.find?.(x=>x?.bay===bay)?.theme||u.next?.[bay]
-              return /^(flooded|volcanic|crystal|dark|ancient|galleries|lush|industrial|frozen|ossuary|hideout|meteor)$/.test(key)?key:null
-            })
+            const under=caveInfo(save,d,gems)
             const j=labSession={...d,section,info:{under,dex},peer,nonce:crypto.randomUUID(),until:Date.now()+30000}
             labNote('正在连接配队研究所…')
             setTimeout(()=>{if(j===labSession&&!j.ack){labSession=null;labNote('同步未确认，请复制练度 MD 后在独立站导入。')}},30000)
@@ -11798,9 +11820,18 @@ document.addEventListener('error',hub.fallback,true);
               j.ack=true;j.until=Date.now()+3600000
               return labNote('已同步 '+j.refs.size+' 只 · 更新练度后请重新同步。')
             }
-            if(type!=='fr3-apply'||!j.ack)return
+            if(type==='fr3-ug-refresh'&&j.ack&&hub.labFillCave){
+              const save=getLatestParsedSave()
+              if(!save||JSON.stringify([save.trainer?.id,save.trainer?.since])!==j.owner)return
+              j.info.under=caveInfo(save,j,j.info.under.gems)
+              return j.peer.postMessage({type:'fr3-ug-state',nonce,under:j.info.under},labOrigin)
+            }
+            const cave=type==='fr3-ug-apply',size=cave?3:6,bay=e.data.bay,theme=e.data.theme
+            if((!cave&&type!=='fr3-apply')||!j.ack)return
             const reply=text=>{labNote(text);j.peer.postMessage({type:'fr3-status',nonce,text},labOrigin)}
-            const s=getLatestParsedSave(),team=resolveTeam(s,j,refs)
+            if(cave&&(!hub.labFillCave||!Number.isInteger(bay)||bay<0||bay>3||!theme||j.info.under.bays?.[bay]!=='free'||j.info.under.themes?.[bay]!==theme))return reply('洞窟主题不匹配，请重新同步。')
+            const s=getLatestParsedSave(),team=resolveTeam(s,j,refs,size)
+            if(cave&&!team)return reply('三人队或练度有变，请重新同步。')
             if(!team)return reply('仅支持完整六人队，练度或账号变动请重新同步。')
             const reason=taskBlock()
             if(reason)return reply(reason)
@@ -11814,7 +11845,13 @@ document.addEventListener('error',hub.fallback,true);
               })
               if(document.hidden)return reply('等待返回游戏超时，未换队。')
               if(guard())return reply(guard())
-              if(!resolveTeam(getLatestParsedSave(),j,refs))return reply('队员练度或账号变化，请重新同步。')
+              if(!resolveTeam(getLatestParsedSave(),j,refs,size))return reply('队员练度或账号变化，请重新同步。')
+              if(cave){
+                if(!window.confirm('填入地下洞窟 '+(bay+1)+' 的空队伍？不会出征或更改常规队伍。\n'+team.map(x=>monName(x.id)+' Lv.'+x.level+' R'+x.rank).join('、')))return reply('已取消。')
+                hub.close?.()
+                reply('正在核对洞窟和三名队员，请保持前台。')
+                return reply(await hub.labFillCave(bay,theme,team,(deep=false)=>guard()||(deep&&!resolveTeam(getLatestParsedSave(),j,refs,3)?'队员有变，请重新同步。':'')))
+              }
               if(!window.confirm('替换当前常规队伍？不会修改保存的模板。战斗中将等待最多 60 秒，请保持游戏在前台。\n'+team.map(x=>monName(x.id)+(x.shiny?' ✦':'')+' Lv.'+x.level+' R'+x.rank).join('、')))return reply('已取消。')
               const until=Date.now()+60000
               let waiting=false
@@ -11831,7 +11868,7 @@ document.addEventListener('error',hub.fallback,true);
                 }
                 await new Promise(resolve=>setTimeout(resolve,350))
               }
-              if(!resolveTeam(getLatestParsedSave(),j,refs))return reply('队员练度或账号变化，请重新同步。')
+              if(!resolveTeam(getLatestParsedSave(),j,refs,size))return reply('队员练度或账号变化，请重新同步。')
               q('lab-cancel').hidden=true
               reply('正在打开常规队伍并核对六名队员…')
               hub.close?.()
@@ -16377,7 +16414,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 3.1.3</small>'
+            title.innerHTML='洛托姆 <small>Suite 3.1.4</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -16861,7 +16898,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '3.1.3';
+  const VERSION = '3.1.4';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -27454,6 +27491,71 @@ return makeEngine;
         if(Number.isFinite(delta))total+=Math.max(0,delta)
       }
       return total
+    }
+    // Only operate the game's empty draft. The player owns launch and starting floor.
+    hub.labFillCave=async (bay,theme,team,guard)=>{
+      const sleep=ms=>new Promise(r=>setTimeout(r,ms))
+      const root=()=>document.querySelector('#screen-underground.active')
+      const picker=()=>document.querySelector('#evt-pick.open')
+      const check=()=>{
+        const stop=guard()
+        if(stop)throw Error(stop)
+        const live=readSave(),u=live?.under
+        if(!root()||live?.adv?.battle)throw Error('请先在游戏打开地下洞窟，结束战斗后再填队。')
+        if(!theme||u?.next?.[bay]!==theme||u.slots?.some(x=>x?.bay===bay))throw Error('洞位正在出征或主题已变，请重新同步。')
+        for(const m of team){
+          if([0,1,2,3].some(i=>i!==bay&&live.eventTeams?.['under:'+i]?.includes(m.uid)))throw Error('队员已被其他洞位预选，请刷新洞位。')
+          const lock=undergroundLock(live,m.uid,bay)
+          if(lock)throw Error(lock.why)
+        }
+      }
+      let count=0
+      try{
+        check()
+        if(picker())return '请先关闭选队窗口，停在地下洞窟列表。'
+        const slot=root().querySelector('[data-ug-slot="'+bay+'.0"]')
+        if(!slot?.matches('.ug-slot.plus:enabled')||!slot.getClientRects().length||root().querySelectorAll('.ug-slot.plus[data-ug-slot^="'+bay+'."]').length!==3)return '请先解锁并清空洞窟 '+(bay+1)+' 的预选队伍。'
+        slot.click()
+        for(let i=0;i<25&&!picker();i++)await sleep(60)
+        const modal=picker(),pc=modal?.querySelector('#evt-pc')
+        const verify=()=>{
+          check()
+          if(!pc?.isConnected||!pc.clientHeight||picker()!==modal||!modal.querySelector('#evt-pick-head .ug-theme')||Number(modal.querySelector('#evt-pick-head h2')?.textContent.match(/\d+/)?.[0])!==bay+1)throw Error('无法核对洞窟选队窗口。')
+          const ids=[...modal.querySelectorAll('#evt-team .slot[data-uid]')].map(el=>el.dataset.uid).filter(Boolean)
+          if(ids.length!==count||ids.some((id,i)=>id!==String(team[i].uid)))throw Error('队伍与预期不符，请检查洞窟队员。')
+        }
+        await sleep(240)
+        // Scan virtualized BOX before selecting anyone, then locate each UID again after redraw.
+        const scan=async wanted=>{
+          const left=new Set(wanted.map(m=>String(m.uid)))
+          for(let y=0,i=0;i<180;i++){
+            if(guard())throw Error('填队已中止。')
+            pc.scrollTop=y
+            await sleep(55)
+            if(i%10===0)verify()
+            for(const el of pc.querySelectorAll('.pc-cell[data-uid]')){
+              if(!left.has(el.dataset.uid))continue
+              if(el.matches('.evt-lock,.ug-out,:disabled'))throw Error('队员已被占用，请检查其他洞窟或今日出征记录。')
+              left.delete(el.dataset.uid)
+              if(!left.size)return el
+            }
+            if(pc.scrollTop+pc.clientHeight>=pc.scrollHeight-1)break
+            y+=Math.max(1,Math.floor(pc.clientHeight*.82))
+          }
+          throw Error('找不到指定个体，请检查仓库筛选、借出或出征状态。')
+        }
+        await scan(team)
+        for(const m of team){
+          const el=await scan([m])
+          const stale=guard(true);if(stale)throw Error(stale)
+          verify()
+          for(const type of ['pointerdown','pointerup'])el.dispatchEvent(new PointerEvent(type,{pointerId:812,pointerType:'mouse',bubbles:true,cancelable:true,button:0,buttons:type==='pointerdown'?1:0}))
+          await sleep(150)
+          count++
+          verify()
+        }
+        return '洞窟 '+(bay+1)+' 已核对三名队员。请在游戏确认起始层并手动出征。'
+      }catch(e){return (e.message||'填队中止')+' 未出征，请检查预选队伍。'}
     }
     hub.labEligible=canJoinTeam
     hub.labBonus=(s,m)=>state.data?shinyBonusOf(state.data,s,m):undefined
