@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      3.1.6
+// @version      3.1.7
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='3.1.6';
+hub.version='3.1.7';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -16454,7 +16454,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 3.1.6</small>'
+            title.innerHTML='洛托姆 <small>Suite 3.1.7</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -16938,7 +16938,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '3.1.6';
+  const VERSION = '3.1.7';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -27541,7 +27541,8 @@ return makeEngine;
         const stop=guard()
         if(stop)throw Error(stop)
         const live=readSave(),u=live?.under
-        if(!root()||live?.adv?.battle)throw Error('请先在游戏打开地下洞窟，结束战斗后再填队。')
+        // The adventure battle belongs to the regular team. Cave drafts use eventTeams.
+        if(!root())throw Error('未能进入地下洞窟列表，请在游戏里打开地下洞窟后重试。')
         if(!theme||u?.next?.[bay]!==theme||u.slots?.some(x=>x?.bay===bay))throw Error('洞位正在出征或主题已变，请重新同步。')
         for(const m of team){
           if([0,1,2,3].some(i=>i!==bay&&live.eventTeams?.['under:'+i]?.includes(m.uid)))throw Error('队员已被其他洞位预选，请刷新洞位。')
@@ -27551,15 +27552,15 @@ return makeEngine;
       }
       let count=0
       try{
-        if(!root()&&!picker()&&!guard()&&!readSave()?.adv?.battle){
+        if(!root()&&!picker()&&!guard()){
           const tab=document.querySelector('#tabs [data-screen="underground"],.side-nav [data-screen="underground"]')
           if(tab&&!tab.matches(':disabled,[aria-disabled="true"]')){
             tab.click()
             for(let i=0;i<20&&!root()&&!guard();i++)await sleep(75)
           }
         }
-        check()
         if(picker())return '请先关闭选队窗口，停在地下洞窟列表。'
+        check()
         const slot=root().querySelector('[data-ug-slot="'+bay+'.0"]')
         if(!slot?.matches('.ug-slot.plus:enabled')||!slot.getClientRects().length||root().querySelectorAll('.ug-slot.plus[data-ug-slot^="'+bay+'."]').length!==3)return '请先解锁并清空洞窟 '+(bay+1)+' 的预选队伍。'
         slot.click()
