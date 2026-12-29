@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      3.0.0
+// @version      3.1.0
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='3.0.0';
+hub.version='3.1.0';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -10109,6 +10109,7 @@ document.addEventListener('error',hub.fallback,true);
     registerClient('app.b88fc5fa8a.js','v0.6.33','wild pity megaHours hordeDrops retry rounds swap eggs daily topup reduced singleShiny')
     registerClient('app.dcec7d513c.js','v0.6.34','wild eggs rounds reduced retry swap threeSlots manaphy mystery daily topup pity')
     registerClient('app.443c0fff1a.js','v0.6.35','wild eggs rounds reduced retry swap threeSlots manaphy mystery daily topup pity megaHours hordeDrops')
+    registerClient('app.a1d85fb417.js','v0.6.354','wild eggs rounds reduced retry swap threeSlots manaphy mystery daily topup pity megaHours hordeDrops')
     const remoteEggClients=new Set()
     const eggClients=new Set(['app.a96e004254.js'])
     const clientProfile=name=>clientProfiles.get(name)||(eggClients.has(name)?{eggs:true,label:'已核对培育屋规则'}:{})
@@ -11684,9 +11685,9 @@ document.addEventListener('error',hub.fallback,true);
         let isOpen = false
         const guideUI=(()=>{
           const box=$('fr-guide')
-          const sources=[['23Byz','0.6.252','23byz'],['leibnizxu-ship-it','0.6.231','leibnizxu-ship-it']]
+          const sources=[['23Byz','0.6.252','23byz'],['leibnizxu-ship-it','0.6.35','leibnizxu-ship-it']]
           const tools=[
-            ['Ranni · 配队与地区演进','BOX 配队 · 关卡模拟 · 图鉴速查','https://ranni0225.github.io/some-random-bugs/index.html'],
+            ['Ranni · 配队与地区演进','模板配队 · 关卡模拟 · 图鉴速查','https://ranni0225.github.io/some-random-bugs/index.html'],
             ['Victor · 评分总览','综合排名 · R5 口味 · 玩法权重','https://wddvictor.github.io/pokecatch-scorer/#tab=overall'],
             ['Edison · 攻略首页','开荒配队 · 挂机刷图 · 神兽路线','https://eeeeeeeedison.github.io/pokecatch-online-guide/']
           ]
@@ -11707,13 +11708,21 @@ document.addEventListener('error',hub.fallback,true);
             #fr-guide iframe{border:0;border-radius:8px;width:100%;min-height:0;flex:1;background:white}
             #fr-guide button:disabled{opacity:.5;cursor:default}
           </style>
+          <div style="background:#12323d;border:1px solid #327669;padding:14px;border-radius:12px;margin-bottom:15px">
+          <b>Fr3 配队研究所 · 个人 BOX</b>
+          <small>神奥地下、精英 Boss、联盟连战与地区关卡。点击同步，仅向 Fr3 配队站发送本次可用精灵的练度 MD，不含账号与真实 UID。</small>
+          <div class="fg-bar" style="margin:10px 0">
+          <button type="button" data-lab-start style="background:#78dfc1;color:#102337;font-weight:bold">同步练度并配队</button>
+          <button type="button" data-lab-copy>复制练度 MD</button>
+          <a href="https://fr3-team-lab.fr3zz.chatgpt.site/" target="_blank" rel="noopener noreferrer">独立打开 ↗</a></div>
+          <small data-lab-note role="status">选好阵容后可返回游戏确认换队。</small></div>
           <b>独立工具</b>
           <div class="fg-grid">${tools.map(([name,info],i)=>'<button type="button" data-tool="'+i+'"><b>'+name+'</b><small>'+info+'</small></button>').join('')}</div>
           <small>独立工具按需加载，插件不会向这些站点发送存档。</small>
           <hr style="border:0;border-top:1px solid #385373;margin:14px 0">
           <div class="fg-bar"><b>攻略工作台</b><select aria-label="攻略来源" data-site>${sources.map(([name,v],i)=>'<option value="'+i+'">'+name+' · v'+v+'</option>').join('')}</select></div>
           <p data-local></p>
-          <small>点击卡片加载第三方攻略。两站模型均早于游戏 v0.6.272，交易与实战以当前游戏为准。</small>
+          <small>点击卡片加载第三方攻略。第三方模型版本各异，交易与实战以当前游戏为准。</small>
           <div class="fg-grid">${pages.map(([key,title,info])=>'<button type="button" data-page="'+key+'"><b>'+title+'</b><small>'+info+'</small></button>').join('')}</div>
           <small>打开时不会发送游戏存档。需配队或计算库存时，可手动分享一次精简数据。站点可能保留上次导入，可在站内清除。</small>
           <div class="fg-bar"><a data-elite target="_blank" rel="noopener noreferrer">精英攻略 ↗</a>
@@ -11727,6 +11736,86 @@ document.addEventListener('error',hub.fallback,true);
           <button type="button" data-close>返回游戏</button></div>
           <small role="status" data-state></small></dialog>`
           const q=k=>box.querySelector('[data-'+k+']'),dialog=box.querySelector('dialog')
+          const labOrigin='https://fr3-team-lab.fr3zz.chatgpt.site'
+          let labSession=null,labBusy=false
+          const labNote=text=>q('lab-note').textContent=text
+          function teamDocument(s){
+            if(!s?.trainer||!Array.isArray(s.mons))return null
+            const refs=new Map(),seen=new Set(),rows=[]
+            for(const m of s.mons){
+              if(!m||!Number.isInteger(m.id)||!Number.isInteger(m.level)||m.uid==null||m.lent||seen.has(m.uid)||hub.labEligible?.(s,m)===false)continue
+              seen.add(m.uid)
+              const ref='b'+(refs.size+1)
+              const taste={up:{}}
+              if(Object.hasOwn(TASTE_STAT_ZH,m.taste?.h))taste.h=m.taste.h
+              for(const k of Object.keys(TASTE_STAT_ZH))if(Number.isFinite(m.taste?.up?.[k]))taste.up[k]=m.taste.up[k]
+              const t=formatTasteMd(taste)
+              const rank=Number.isInteger(m.rank)?m.rank:0
+              const boost=m.shiny?hub.labBonus?.(s,m):0
+              refs.set(ref,{uid:m.uid,id:m.id,rank,level:m.level,shiny:!!m.shiny,taste:JSON.stringify(taste)})
+              rows.push([formatDexId(m.id),monName(m.id),m.level,rank,m.shiny?'是':'否',t.hasTaste?'是':'否',t.inc,t.dec,ref,m.id,JSON.stringify(taste),boost??''])
+            }
+            if(!rows.length)return null
+            const md='# 练度信息\n\n## BOX\n\n'+formatMdTable(['编号','名称','等级','等阶','异色','宝可方块','增益属性','减益属性','临时编号','形态','口味','闪光加成'],rows)
+            return {md,refs,owner:JSON.stringify([s.trainer.id,s.trainer.since])}
+          }
+          function resolveTeam(s,session,keys){
+            if(!Array.isArray(keys)||keys.length!==6||new Set(keys).size!==6)return null
+            const live=teamDocument(s)
+            if(!live||live.owner!==session.owner)return null
+            const current=new Map([...live.refs.values()].map(x=>[x.uid,x]))
+            const team=keys.map(k=>session.refs.get(k))
+            return team.every(x=>x&&JSON.stringify(current.get(x.uid))===JSON.stringify(x))?team:null
+          }
+          q('lab-copy').onclick=async()=>{
+            const d=teamDocument(getLatestParsedSave())
+            labNote(!d?'暂无可用队员':await copyText(d.md)?'已复制 BOX 练度 MD，可在独立站导入。':'复制失败，请用顶部复制练度数据。')
+          }
+          q('lab-start').onclick=()=>{
+            if(labBusy)return
+            const d=teamDocument(getLatestParsedSave())
+            if(!d)return labNote('请先载入游戏并确认仓库有可用精灵。')
+            const peer=window.open(labOrigin+'/','_blank')
+            if(!peer)return labNote('请允许打开新窗口，或复制练度 MD 后手动导入。')
+            const j=labSession={...d,peer,nonce:crypto.randomUUID(),until:Date.now()+30000}
+            labNote('正在连接配队研究所…')
+            setTimeout(()=>{if(j===labSession&&!j.ack){labSession=null;labNote('同步未确认，请复制练度 MD 后在独立站导入。')}},30000)
+          }
+          window.addEventListener('message',async e=>{
+            const j=labSession
+            if(!j||e.source!==j.peer||e.origin!==labOrigin||!e.data||labBusy||Date.now()>j.until)return
+            const {type,nonce,refs}=e.data
+            if(type==='fr3-ready'&&!j.sent){
+              j.sent=true
+              j.peer.postMessage({type:'fr3-box',nonce:j.nonce,md:j.md},labOrigin)
+              j.md=null
+              return
+            }
+            if(!j.sent||nonce!==j.nonce)return
+            if(type==='fr3-received'&&!j.ack){
+              j.ack=true;j.until=Date.now()+3600000
+              return labNote('已同步 '+j.refs.size+' 只 · 更新练度后请重新同步。')
+            }
+            if(type!=='fr3-apply'||!j.ack)return
+            const reply=text=>{labNote(text);j.peer.postMessage({type:'fr3-status',nonce,text},labOrigin)}
+            const s=getLatestParsedSave(),team=resolveTeam(s,j,refs)
+            if(!team)return reply('仅支持完整六人队，练度或账号变动请重新同步。')
+            const busy=()=>hub.dexBusy?.()||hub.busyRoute?.()||getLatestParsedSave()?.adv?.battle
+            if(!hub.labApply||busy())return reply('请先结束战斗并停止其他任务，再应用阵容。')
+            labBusy=true
+            try{
+              reply('请在游戏中确认换队。')
+              if(document.hidden)await new Promise(resolve=>{
+                const finish=()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',finish);resolve()}
+                const timer=setTimeout(finish,45000);document.addEventListener('visibilitychange',finish)
+              })
+              if(document.hidden||busy()||j!==labSession||!resolveTeam(getLatestParsedSave(),j,refs))return reply('状态变化或等待超时，未换队。')
+              if(!window.confirm('替换当前常规队伍？不会修改保存的模板。\n'+team.map(x=>monName(x.id)+(x.shiny?' ✦':'')+' Lv.'+x.level+' R'+x.rank).join('、')))return reply('已取消。')
+              if(busy()||!resolveTeam(getLatestParsedSave(),j,refs))return reply('游戏状态已变化，请重新同步。')
+              hub.close?.()
+              reply(await hub.labApply(team))
+            }catch{reply('未能完成换队，请检查游戏中的队伍。')}finally{labBusy=false}
+          })
           const source=()=>sources[Number(q('site').value)]||sources[0]
           const status=s=>q('state').textContent=s
           let frame=null,origin='',waiting=false,timer
@@ -16319,7 +16408,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 3.0.0</small>'
+            title.innerHTML='洛托姆 <small>Suite 3.1.0</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -16803,7 +16892,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '3.0.0';
+  const VERSION = '3.1.0';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -27391,6 +27480,15 @@ return makeEngine;
         if(Number.isFinite(delta))total+=Math.max(0,delta)
       }
       return total
+    }
+    hub.labEligible=canJoinTeam
+    hub.labBonus=(s,m)=>state.data?shinyBonusOf(state.data,s,m):undefined
+    hub.labApply=async team=>{
+      const save=readSave()
+      if(save?.adv?.battle||!team.every(x=>save?.mons?.some(m=>m.uid===x.uid&&m.id===x.id&&!m.lent&&canJoinTeam(save,m))))return '队员不可用，请重新同步。'
+      const r=await applyTeam(team.map(mon=>({mon})))
+      const live=readSave()
+      return r.ok&&team.every((x,i)=>live?.team?.[i]===x.uid)?'六名队员已核对。':r.error||'部分位置未确认，请检查常规队伍。'
     }
     hub.trainingCap=s=>state.data?levelCap(state.data,s):null
     hub.stopAll=()=>{hub.stopSlots?.();hub.stopLab?.();hub.stopTradeRetry?.();hub.stopDex?.();for(const k of ["poke","hunt","loop"])hub.endRoute(k);hub.stopBadge?.();hub.cancelFarm?.()}
