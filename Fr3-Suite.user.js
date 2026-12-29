@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      3.1.0
+// @version      3.1.1
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='3.1.0';
+hub.version='3.1.1';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -228,7 +228,7 @@ hub.iconRev=()=>{
   }
   return hub.rev||''
 }
-hub.spriteUrl=(id,shiny=false)=>pixelKeys[+id]?'https://raw.githubusercontent.com/msikma/pokesprite/master/pokemon-gen8/'+(shiny?'shiny':'regular')+'/'+encodeURIComponent(pixelKeys[+id])+'.png':'/assets/pokemon/'+Number(id)+'.png'+hub.iconRev();
+hub.spriteUrl=(id,shiny=false)=>pixelKeys[+id]?'https://raw.githubusercontent.com/msikma/pokesprite/master/pokemon-gen8/'+(shiny?'shiny':'regular')+'/'+(pixelKeys[+id].endsWith('-female')?'female/'+encodeURIComponent(pixelKeys[+id].slice(0,-7)):encodeURIComponent(pixelKeys[+id]))+'.png':'/assets/pokemon/'+Number(id)+'.png'+hub.iconRev();
 hub.icon=(id,shiny=false)=>'<img alt="" loading="lazy" referrerpolicy="no-referrer" width="34" height="34" style="image-rendering:pixelated;vertical-align:middle;object-fit:contain" data-fr-pixel="'+Number(id)+'" src="'+hub.spriteUrl(id,shiny)+'">';
 hub.fallback=e=>{const img=e.target,id=img?.dataset?.frPixel;if(!id)return;if(img.dataset.tried){img.hidden=true;return}img.dataset.tried='1';img.src='/assets/pokemon/'+Number(id)+'.png'+hub.iconRev()};
 document.addEventListener('error',hub.fallback,true);
@@ -11685,13 +11685,7 @@ document.addEventListener('error',hub.fallback,true);
         let isOpen = false
         const guideUI=(()=>{
           const box=$('fr-guide')
-          const sources=[['23Byz','0.6.252','23byz'],['leibnizxu-ship-it','0.6.35','leibnizxu-ship-it']]
-          const tools=[
-            ['Ranni · 配队与地区演进','模板配队 · 关卡模拟 · 图鉴速查','https://ranni0225.github.io/some-random-bugs/index.html'],
-            ['Victor · 评分总览','综合排名 · R5 口味 · 玩法权重','https://wddvictor.github.io/pokecatch-scorer/#tab=overall'],
-            ['Edison · 攻略首页','开荒配队 · 挂机刷图 · 神兽路线','https://eeeeeeeedison.github.io/pokecatch-online-guide/']
-          ]
-          const pages=[['optimizer','公式配队','神兽 · 地下 · 联盟 · 首领'],['priority','三池养成榜','传说 · 稀有 · 罕见与普通'],['gems','升阶预算','属性宝石 · 库存缺口'],['calc','伤害计算','形态 · 口味 · 暴击区间'],['dex','六区图鉴','异色进度 · 获取途径'],['overview','副本速算','团本保底 · 双塔 · 破盾'],['taste','口味与方块','性格与培养参考'],['guides','攻略与解密','地区 · 任务 · 路线'],['secrets','隐藏线索','解密与特殊条件']]
+          const pages=[['optimizer','神奥地下','三人多队 · 守卫与营地'],['legend','精英 Boss','精英 I–V · 异色与 Mega'],['candy','糖果塔','按日期和属性排队'],['tower','对战塔','周主题 · 阶级与对手'],['world','世界首领','六人队 · 破盾伤害'],['bloc','方块首领','十人队 · 反击模拟'],['league','联盟连战','六地区 · 联盟与冠军'],['stage','地区关卡','道馆与主线'],['gems','宝石预算','双属性分配与合成'],['offline','离线收益','经验、升级与掉落估算'],['calc','伤害计算','招式与天气'],['taste','口味与养成榜','个体培养比较'],['overview','团本与孵蛋','保底、树果与破盾'],['dex','图鉴与克制','属性、形态和地区'],['guides','地区与解密','超级石与精英奖励']]
           box.innerHTML=`<style>
             #panel-tab-guide .panel-body{display:block;overflow:auto}
             #fr-guide{font-size:13px;white-space:normal;line-height:1.55;text-align:left;padding:8px}
@@ -11710,32 +11704,15 @@ document.addEventListener('error',hub.fallback,true);
           </style>
           <div style="background:#12323d;border:1px solid #327669;padding:14px;border-radius:12px;margin-bottom:15px">
           <b>Fr3 配队研究所 · 个人 BOX</b>
-          <small>神奥地下、精英 Boss、联盟连战与地区关卡。点击同步，仅向 Fr3 配队站发送本次可用精灵的练度 MD，不含账号与真实 UID。</small>
+          <small>神奥地下、精英 Boss、联盟连战与地区关卡。点击同步，仅向 Fr3 配队站发送可用精灵练度 MD、图鉴登录状态和属性宝石数量，不含账号与真实 UID。</small>
           <div class="fg-bar" style="margin:10px 0">
           <button type="button" data-lab-start style="background:#78dfc1;color:#102337;font-weight:bold">同步练度并配队</button>
           <button type="button" data-lab-copy>复制练度 MD</button>
           <a href="https://fr3-team-lab.fr3zz.chatgpt.site/" target="_blank" rel="noopener noreferrer">独立打开 ↗</a></div>
           <small data-lab-note role="status">选好阵容后可返回游戏确认换队。</small></div>
-          <b>独立工具</b>
-          <div class="fg-grid">${tools.map(([name,info],i)=>'<button type="button" data-tool="'+i+'"><b>'+name+'</b><small>'+info+'</small></button>').join('')}</div>
-          <small>独立工具按需加载，插件不会向这些站点发送存档。</small>
-          <hr style="border:0;border-top:1px solid #385373;margin:14px 0">
-          <div class="fg-bar"><b>攻略工作台</b><select aria-label="攻略来源" data-site>${sources.map(([name,v],i)=>'<option value="'+i+'">'+name+' · v'+v+'</option>').join('')}</select></div>
-          <p data-local></p>
-          <small>点击卡片加载第三方攻略。第三方模型版本各异，交易与实战以当前游戏为准。</small>
-          <div class="fg-grid">${pages.map(([key,title,info])=>'<button type="button" data-page="'+key+'"><b>'+title+'</b><small>'+info+'</small></button>').join('')}</div>
-          <small>打开时不会发送游戏存档。需配队或计算库存时，可手动分享一次精简数据。站点可能保留上次导入，可在站内清除。</small>
-          <div class="fg-bar"><a data-elite target="_blank" rel="noopener noreferrer">精英攻略 ↗</a>
-          <a href="${tools[2][2]}guide/legendary-route" target="_blank" rel="noopener noreferrer">神兽路线 ↗</a>
-          <a href="${tools[2][2]}guide/bloc-boss" target="_blank" rel="noopener noreferrer">方块首领 ↗</a>
-          <a href="https://www.pokecatch-shushu.xyz/" target="_blank" rel="noopener noreferrer">鼠鼠攻略 ↗</a></div>
-          <p><a data-repo target="_blank" rel="noopener noreferrer">查看来源 ↗</a></p>
-          <dialog aria-label="在线攻略工作台"><div class="fg-bar"><b data-name></b>
-          <button type="button" data-send disabled>导入精简数据</button>
-          <a data-out target="_blank" rel="noopener noreferrer">新窗口 ↗</a>
-          <button type="button" data-close>返回游戏</button></div>
-          <small role="status" data-state></small></dialog>`
-          const q=k=>box.querySelector('[data-'+k+']'),dialog=box.querySelector('dialog')
+          <p data-local></p><small>点击下方功能打开 Fr3 研究所并同步本次数据。无存档时使用示例 BOX。</small>
+          <div class="fg-grid">${pages.map(([key,title,info])=>'<button type="button" data-page="'+key+'"><b>'+title+'</b><small>'+info+'</small></button>').join('')}</div>`
+          const q=k=>box.querySelector('[data-'+k+']')
           const labOrigin='https://fr3-team-lab.fr3zz.chatgpt.site'
           let labSession=null,labBusy=false
           const labNote=text=>q('lab-note').textContent=text
@@ -11752,11 +11729,12 @@ document.addEventListener('error',hub.fallback,true);
               const t=formatTasteMd(taste)
               const rank=Number.isInteger(m.rank)?m.rank:0
               const boost=m.shiny?hub.labBonus?.(s,m):0
-              refs.set(ref,{uid:m.uid,id:m.id,rank,level:m.level,shiny:!!m.shiny,taste:JSON.stringify(taste)})
-              rows.push([formatDexId(m.id),monName(m.id),m.level,rank,m.shiny?'是':'否',t.hasTaste?'是':'否',t.inc,t.dec,ref,m.id,JSON.stringify(taste),boost??''])
+              const ban=Array.isArray(m.ban)?m.ban.filter(k=>typeof k==='string'&&/^[a-z0-9-]{1,45}$/.test(k)).slice(0,128).join(','):''
+              refs.set(ref,{ban,uid:m.uid,id:m.id,rank,level:m.level,shiny:!!m.shiny,taste:JSON.stringify(taste)})
+              rows.push([formatDexId(m.id),monName(m.id),m.level,rank,m.shiny?'是':'否',t.hasTaste?'是':'否',t.inc,t.dec,ref,m.id,JSON.stringify(taste),boost??'',ban])
             }
             if(!rows.length)return null
-            const md='# 练度信息\n\n## BOX\n\n'+formatMdTable(['编号','名称','等级','等阶','异色','宝可方块','增益属性','减益属性','临时编号','形态','口味','闪光加成'],rows)
+            const md='# 练度信息\n\n## BOX\n\n'+formatMdTable(['编号','名称','等级','等阶','异色','宝可方块','增益属性','减益属性','临时编号','形态','口味','闪光加成','禁用招式'],rows)
             return {md,refs,owner:JSON.stringify([s.trainer.id,s.trainer.since])}
           }
           function resolveTeam(s,session,keys){
@@ -11771,23 +11749,29 @@ document.addEventListener('error',hub.fallback,true);
             const d=teamDocument(getLatestParsedSave())
             labNote(!d?'暂无可用队员':await copyText(d.md)?'已复制 BOX 练度 MD，可在独立站导入。':'复制失败，请用顶部复制练度数据。')
           }
-          q('lab-start').onclick=()=>{
+          function startLab(section=''){
+            if(section==='optimizer')section='ug'
+            const url=labOrigin+'/'+(section?'#'+section:'')
             if(labBusy)return
             const d=teamDocument(getLatestParsedSave())
-            if(!d)return labNote('请先载入游戏并确认仓库有可用精灵。')
-            const peer=window.open(labOrigin+'/','_blank')
+            if(!d){window.open(url,'_blank','noopener,noreferrer');return labNote('暂无可用精灵，已尝试打开示例 BOX。')}
+            const peer=window.open(url,'_blank')
             if(!peer)return labNote('请允许打开新窗口，或复制练度 MD 后手动导入。')
-            const j=labSession={...d,peer,nonce:crypto.randomUUID(),until:Date.now()+30000}
+            const save=getLatestParsedSave(),gems={},dex={}
+            for(const [k,n] of Object.entries(save?.under?.gems||{}))if(/^(normal|fire|water|grass|electric|ice|fighting|poison|ground|flying|psychic|bug|rock|ghost|dragon|dark|steel|fairy):[0-4]$/.test(k)&&Number.isSafeInteger(n)&&n>=0)gems[k]=n
+            for(const [k,v] of Object.entries(save?.dex||{}))if(/^\d{1,6}$/.test(k)&&v)dex[k]={shiny:!!v.shiny}
+            const j=labSession={...d,section,info:{under:{gems},dex},peer,nonce:crypto.randomUUID(),until:Date.now()+30000}
             labNote('正在连接配队研究所…')
             setTimeout(()=>{if(j===labSession&&!j.ack){labSession=null;labNote('同步未确认，请复制练度 MD 后在独立站导入。')}},30000)
           }
+          q('lab-start').onclick=()=>startLab()
           window.addEventListener('message',async e=>{
             const j=labSession
             if(!j||e.source!==j.peer||e.origin!==labOrigin||!e.data||labBusy||Date.now()>j.until)return
             const {type,nonce,refs}=e.data
             if(type==='fr3-ready'&&!j.sent){
               j.sent=true
-              j.peer.postMessage({type:'fr3-box',nonce:j.nonce,md:j.md},labOrigin)
+              j.peer.postMessage({type:'fr3-box',nonce:j.nonce,md:j.md,info:j.info,section:j.section},labOrigin)
               j.md=null
               return
             }
@@ -11816,68 +11800,15 @@ document.addEventListener('error',hub.fallback,true);
               reply(await hub.labApply(team))
             }catch{reply('未能完成换队，请检查游戏中的队伍。')}finally{labBusy=false}
           })
-          const source=()=>sources[Number(q('site').value)]||sources[0]
-          const status=s=>q('state').textContent=s
-          let frame=null,origin='',waiting=false,timer
-          function reset(){
-            clearTimeout(timer);waiting=false;q('send').disabled=true
-            frame?.remove();frame=null;origin=''
-          }
-          function close(){reset();if(dialog.open)dialog.close()}
-          dialog.oncancel=ev=>{ev.preventDefault();close()}
-          q('close').onclick=close
-          q('site').onchange=()=>{q('repo').href='https://github.com/'+source()[0]+'/Pokecatch-guide'}
-          q('site').onchange()
+          const source=()=>labOrigin
           function local(){
             const s=getLatestParsedSave()
-            const z=s?.adv?.zone,base=tools[2][2]+"guide/"
-            q('elite').href=base+(Number.isInteger(z?.id)?'legendary-challenges?boss='+z.id+'&diff='+(+z.tier||0):'legendary-challenges')
-            const got=new Set(),stars=new Set()
-            for(const [k,v] of Object.entries(s?.dex||{})){
-              if(!v||+k>=90000||isMegaId(+k)||(+k>20100&&+k<=20127))continue
-              const n=baseIdOf(+k)
-              if(n>=1&&n<=721){got.add(n);if(v.shiny)stars.add(n)}
-            }
-            q('local').textContent=s?.trainer?'本地图鉴 '+got.size+' / 721　·　闪光 '+stars.size+' 种':'未读取到存档，仍可查攻略'
+            q('local').textContent=s?.trainer?'当前仓库 '+(s.mons?.length||0)+' 只 · 仅可用个体参与配队':'暂无本地存档'
           }
-          for(const btn of box.querySelectorAll('[data-page],[data-tool]'))btn.onclick=()=>{
-            reset()
-            const [name,v,host]=source()
-            const tool=btn.hasAttribute('data-tool')?tools[+btn.dataset.tool]:null
-            const url=tool?tool[2]:'https://'+host+'.github.io/Pokecatch-guide/#'+btn.dataset.page
-            origin=new URL(url).origin
-            q('send').hidden=!!tool
-            q('out').href=url;q('name').textContent=tool?tool[0]:name+' · v'+v
-            frame=document.createElement('iframe')
-            frame.title=q('name').textContent
-            frame.setAttribute('sandbox','allow-scripts allow-same-origin')
-            frame.referrerPolicy='no-referrer'
-            const node=frame
-            const canSend=!tool&&location.origin==='https://pokecatch-online.app'
-            status('正在加载。如页面空白，请用新窗口打开。')
-            node.onload=()=>{
-              if(node!==frame)return
-              clearTimeout(timer);waiting=false;q('send').disabled=!canSend
-              status(tool?'独立站点 · 不同步存档。若无法加载，请点「新窗口」。':canSend?'尚未发送本次存档。页面空白可用新窗口打开。':'仅主站支持导入，当前可直接查阅。')
-            }
-            node.src=url;dialog.append(node);dialog.showModal()
-          }
-          window.addEventListener('message',e=>{
-            if(!waiting||!frame||e.origin!==origin||e.source!==frame.contentWindow||e.data?.type!=='pokecatch-guide-ack')return
-            clearTimeout(timer);waiting=false;q('send').disabled=false;status('攻略站已确认导入。未提供的字段可能显示为零，更新进度请重新导入。')
-          })
-          q('send').onclick=()=>{
-            if(!frame||waiting||q('send').disabled||q('send').hidden||!sources.some(([, ,h])=>origin==='https://'+h+'.github.io'))return
-            const data=guideSnapshot(getLatestParsedSave())
-            if(!data)return status('找不到可用存档，请先进入游戏。')
-            if(!window.confirm('仅本次向 '+origin+' 分享图鉴、盒子与队伍、等级/阶级/口味、宝石、徽章及部分副本进度？第三方攻略可读取并在浏览器缓存这些数据，可能覆盖站内旧快照。不会发送账号、原始 UID 或完整存档。'))return
-            waiting=true;q('send').disabled=true;status('等待攻略站确认…')
-            timer=setTimeout(()=>{waiting=false;q('send').disabled=false;status('未收到确认，请检查页面是否加载完成。')},8000)
-            frame.contentWindow.postMessage({type:'pokecatch-save-sync',source:'userscript',saveJson:JSON.stringify(data),syncedAt:new Date().toISOString()},origin)
-          }
-          return {local,close,isShowing:()=>dialog.open}
+          for(const btn of box.querySelectorAll('[data-page]'))btn.onclick=()=>startLab(btn.dataset.page)
+          return {local,close(){},isShowing:()=>false}
         })()
-        hub.openGuide=()=>{setOpen(true);selectTab("tab-guide");$("fr-guide").querySelector('[data-page="optimizer"]')?.click()}
+        hub.openGuide=()=>{setOpen(true);selectTab("tab-guide")}
         function setupRetry(field){
           let active=null
           const note=document.createElement('div')
@@ -16408,7 +16339,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 3.1.0</small>'
+            title.innerHTML='洛托姆 <small>Suite 3.1.1</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -16892,7 +16823,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '3.1.0';
+  const VERSION = '3.1.1';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
