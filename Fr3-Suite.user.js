@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      3.1.1
+// @version      3.1.2
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='3.1.1';
+hub.version='3.1.2';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -11685,7 +11685,7 @@ document.addEventListener('error',hub.fallback,true);
         let isOpen = false
         const guideUI=(()=>{
           const box=$('fr-guide')
-          const pages=[['optimizer','神奥地下','三人多队 · 守卫与营地'],['legend','精英 Boss','精英 I–V · 异色与 Mega'],['candy','糖果塔','按日期和属性排队'],['tower','对战塔','周主题 · 阶级与对手'],['world','世界首领','六人队 · 破盾伤害'],['bloc','方块首领','十人队 · 反击模拟'],['league','联盟连战','六地区 · 联盟与冠军'],['stage','地区关卡','道馆与主线'],['gems','宝石预算','双属性分配与合成'],['offline','离线收益','经验、升级与掉落估算'],['calc','伤害计算','招式与天气'],['taste','口味与养成榜','个体培养比较'],['overview','团本与孵蛋','保底、树果与破盾'],['dex','图鉴与克制','属性、形态和地区'],['guides','地区与解密','超级石与精英奖励']]
+          const pages=[['optimizer','地下洞窟','平均最深层数 · 默认 1000 层'],['quad','四洞联排','四种主题 · 个体不重复'],['mega','Mega 传说','八个目标 · 精英 I–V'],['legend','精英 Boss','精英 I–V · 异色'],['candy','糖果塔','按日期和属性排队'],['tower','对战塔','周主题 · 阶级与对手'],['world','世界首领','六人队 · 破盾伤害'],['bloc','方块首领','十人队 · 反击模拟'],['league','联盟连战','六地区 · 联盟与冠军'],['stage','地区关卡','道馆与主线'],['gems','宝石预算','双属性分配与合成'],['offline','离线收益','经验、升级与掉落估算'],['calc','伤害计算','招式与天气'],['taste','口味与养成榜','个体培养比较'],['overview','团本与孵蛋','保底、树果与破盾'],['dex','图鉴与克制','属性、形态和地区'],['guides','地区与解密','超级石与精英奖励']]
           box.innerHTML=`<style>
             #panel-tab-guide .panel-body{display:block;overflow:auto}
             #fr-guide{font-size:13px;white-space:normal;line-height:1.55;text-align:left;padding:8px}
@@ -11704,7 +11704,7 @@ document.addEventListener('error',hub.fallback,true);
           </style>
           <div style="background:#12323d;border:1px solid #327669;padding:14px;border-radius:12px;margin-bottom:15px">
           <b>Fr3 配队研究所 · 个人 BOX</b>
-          <small>神奥地下、精英 Boss、联盟连战与地区关卡。点击同步，仅向 Fr3 配队站发送可用精灵练度 MD、图鉴登录状态和属性宝石数量，不含账号与真实 UID。</small>
+          <small>地下洞窟、精英 Boss、联盟连战与地区关卡。点击同步，仅向 Fr3 配队站发送可用精灵练度 MD、图鉴登录状态、地下主题与出征标记、属性宝石数量，不含账号与真实 UID。</small>
           <div class="fg-bar" style="margin:10px 0">
           <button type="button" data-lab-start style="background:#78dfc1;color:#102337;font-weight:bold">同步练度并配队</button>
           <button type="button" data-lab-copy>复制练度 MD</button>
@@ -11753,14 +11753,23 @@ document.addEventListener('error',hub.fallback,true);
             if(section==='optimizer')section='ug'
             const url=labOrigin+'/'+(section?'#'+section:'')
             if(labBusy)return
-            const d=teamDocument(getLatestParsedSave())
+            const save=getLatestParsedSave(),d=teamDocument(save)
             if(!d){window.open(url,'_blank','noopener,noreferrer');return labNote('暂无可用精灵，已尝试打开示例 BOX。')}
             const peer=window.open(url,'_blank')
             if(!peer)return labNote('请允许打开新窗口，或复制练度 MD 后手动导入。')
-            const save=getLatestParsedSave(),gems={},dex={}
+            const gems={},dex={}
             for(const [k,n] of Object.entries(save?.under?.gems||{}))if(/^(normal|fire|water|grass|electric|ice|fighting|poison|ground|flying|psychic|bug|rock|ghost|dragon|dark|steel|fairy):[0-4]$/.test(k)&&Number.isSafeInteger(n)&&n>=0)gems[k]=n
             for(const [k,v] of Object.entries(save?.dex||{}))if(/^\d{1,6}$/.test(k)&&v)dex[k]={shiny:!!v.shiny}
-            const j=labSession={...d,section,info:{under:{gems},dex},peer,nonce:crypto.randomUUID(),until:Date.now()+30000}
+            const under={gems},u=save.under
+            if(/^\d{4}-\d{2}-\d{2}$/.test(u?.day)){
+              under.day=u.day
+              under.sentRefs=[...d.refs].filter(([,m])=>Object.hasOwn(u.used||{},m.uid)&&u.used[m.uid]).map(([k])=>k)
+            }
+            if(u?.next||u?.slots?.length)under.themes=Array.from({length:4},(_,bay)=>{
+              const key=u.slots?.find?.(x=>x?.bay===bay)?.theme||u.next?.[bay]
+              return /^(flooded|volcanic|crystal|dark|ancient|galleries|lush|industrial|frozen|ossuary|hideout|meteor)$/.test(key)?key:null
+            })
+            const j=labSession={...d,section,info:{under,dex},peer,nonce:crypto.randomUUID(),until:Date.now()+30000}
             labNote('正在连接配队研究所…')
             setTimeout(()=>{if(j===labSession&&!j.ack){labSession=null;labNote('同步未确认，请复制练度 MD 后在独立站导入。')}},30000)
           }
@@ -16339,7 +16348,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 3.1.1</small>'
+            title.innerHTML='洛托姆 <small>Suite 3.1.2</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -16823,7 +16832,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '3.1.1';
+  const VERSION = '3.1.2';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
