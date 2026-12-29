@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      3.1.2
+// @version      3.1.3
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='3.1.2';
+hub.version='3.1.3';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -11685,7 +11685,7 @@ document.addEventListener('error',hub.fallback,true);
         let isOpen = false
         const guideUI=(()=>{
           const box=$('fr-guide')
-          const pages=[['optimizer','地下洞窟','平均最深层数 · 默认 1000 层'],['quad','四洞联排','四种主题 · 个体不重复'],['mega','Mega 传说','八个目标 · 精英 I–V'],['legend','精英 Boss','精英 I–V · 异色'],['candy','糖果塔','按日期和属性排队'],['tower','对战塔','周主题 · 阶级与对手'],['world','世界首领','六人队 · 破盾伤害'],['bloc','方块首领','十人队 · 反击模拟'],['league','联盟连战','六地区 · 联盟与冠军'],['stage','地区关卡','道馆与主线'],['gems','宝石预算','双属性分配与合成'],['offline','离线收益','经验、升级与掉落估算'],['calc','伤害计算','招式与天气'],['taste','口味与养成榜','个体培养比较'],['overview','团本与孵蛋','保底、树果与破盾'],['dex','图鉴与克制','属性、形态和地区'],['guides','地区与解密','超级石与精英奖励']]
+          const pages=[['optimizer','地下洞窟','平均最深层数 · 默认 1000 层'],['quad','四洞联排','四种主题 · 个体不重复'],['mega','Mega 传说','八个目标 · 速杀与稳定'],['legend','精英 Boss','精英 I–V · 异色与速杀'],['candy','糖果塔','按日期和属性排队'],['tower','对战塔','连续爬塔 · 默认 200 层'],['world','世界首领','六人队 · 破盾伤害'],['bloc','方块首领','十人队 · 反击模拟'],['league','联盟连战','六地区 · 联盟与冠军'],['stage','地区关卡','道馆与主线'],['gems','宝石预算','双属性分配与合成'],['offline','离线收益','经验、升级与掉落估算'],['calc','伤害计算','招式与天气'],['taste','口味与养成榜','个体培养比较'],['overview','团本与孵蛋','保底、树果与破盾'],['dex','图鉴与克制','属性、形态和地区'],['guides','地区与解密','超级石与精英奖励']]
           box.innerHTML=`<style>
             #panel-tab-guide .panel-body{display:block;overflow:auto}
             #fr-guide{font-size:13px;white-space:normal;line-height:1.55;text-align:left;padding:8px}
@@ -11709,13 +11709,22 @@ document.addEventListener('error',hub.fallback,true);
           <button type="button" data-lab-start style="background:#78dfc1;color:#102337;font-weight:bold">同步练度并配队</button>
           <button type="button" data-lab-copy>复制练度 MD</button>
           <a href="https://fr3-team-lab.fr3zz.chatgpt.site/" target="_blank" rel="noopener noreferrer">独立打开 ↗</a></div>
-          <small data-lab-note role="status">选好阵容后可返回游戏确认换队。</small></div>
+          <button type="button" data-lab-cancel hidden>取消等待换队</button><small data-lab-note role="status">选好阵容后可返回游戏确认换队。</small></div>
           <p data-local></p><small>点击下方功能打开 Fr3 研究所并同步本次数据。无存档时使用示例 BOX。</small>
           <div class="fg-grid">${pages.map(([key,title,info])=>'<button type="button" data-page="'+key+'"><b>'+title+'</b><small>'+info+'</small></button>').join('')}</div>`
           const q=k=>box.querySelector('[data-'+k+']')
           const labOrigin='https://fr3-team-lab.fr3zz.chatgpt.site'
           let labSession=null,labBusy=false
           const labNote=text=>q('lab-note').textContent=text
+          let cancelled=false
+          hub.cancelTeamWait=q('lab-cancel').onclick=()=>{cancelled=true}
+          function taskBlock(){
+            if(!hub.labApply)return '换队功能尚未加载，请刷新游戏后重新同步。'
+            const task=hub.dexBusy?.()?(hub.chasing?.()?'追闪':hub.cashActive?.()?'刷钱':'图鉴猎捕'):
+              hub.slotsActive?.()?'老虎机':hub.retryActive?.()?'交易重挂':hub.badgeActive?.()?'擦徽章':
+              hub.farming?.()?'刷道具':hub.busyRoute?.()?(hub.routeState?.().find(r=>r.on)?.title||'猎捕或循环'):''
+            return task?'「'+task+'」正在运行，请先停止该任务再换队。':''
+          }
           function teamDocument(s){
             if(!s?.trainer||!Array.isArray(s.mons))return null
             const refs=new Map(),seen=new Set(),rows=[]
@@ -11793,21 +11802,41 @@ document.addEventListener('error',hub.fallback,true);
             const reply=text=>{labNote(text);j.peer.postMessage({type:'fr3-status',nonce,text},labOrigin)}
             const s=getLatestParsedSave(),team=resolveTeam(s,j,refs)
             if(!team)return reply('仅支持完整六人队，练度或账号变动请重新同步。')
-            const busy=()=>hub.dexBusy?.()||hub.busyRoute?.()||getLatestParsedSave()?.adv?.battle
-            if(!hub.labApply||busy())return reply('请先结束战斗并停止其他任务，再应用阵容。')
-            labBusy=true
+            const reason=taskBlock()
+            if(reason)return reply(reason)
+            labBusy=true;cancelled=false
+            const guard=()=>cancelled?'已取消等待换队。':document.hidden?'游戏不在前台，已取消换队。':j.peer.closed||j!==labSession||Date.now()>j.until?'配队连接已失效，请重新同步。':taskBlock()
             try{
               reply('请在游戏中确认换队。')
               if(document.hidden)await new Promise(resolve=>{
                 const finish=()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',finish);resolve()}
                 const timer=setTimeout(finish,45000);document.addEventListener('visibilitychange',finish)
               })
-              if(document.hidden||busy()||j!==labSession||!resolveTeam(getLatestParsedSave(),j,refs))return reply('状态变化或等待超时，未换队。')
-              if(!window.confirm('替换当前常规队伍？不会修改保存的模板。\n'+team.map(x=>monName(x.id)+(x.shiny?' ✦':'')+' Lv.'+x.level+' R'+x.rank).join('、')))return reply('已取消。')
-              if(busy()||!resolveTeam(getLatestParsedSave(),j,refs))return reply('游戏状态已变化，请重新同步。')
+              if(document.hidden)return reply('等待返回游戏超时，未换队。')
+              if(guard())return reply(guard())
+              if(!resolveTeam(getLatestParsedSave(),j,refs))return reply('队员练度或账号变化，请重新同步。')
+              if(!window.confirm('替换当前常规队伍？不会修改保存的模板。战斗中将等待最多 60 秒，请保持游戏在前台。\n'+team.map(x=>monName(x.id)+(x.shiny?' ✦':'')+' Lv.'+x.level+' R'+x.rank).join('、')))return reply('已取消。')
+              const until=Date.now()+60000
+              let waiting=false
+              for(;;){
+                const stop=guard()
+                if(stop)return reply(stop)
+                if(Date.now()>=until)return reply('等待战斗结束超过 60 秒，未换队。请返回地图后重试。')
+                const live=getLatestParsedSave()
+                if(!live||JSON.stringify([live.trainer?.id,live.trainer?.since])!==j.owner)return reply('存档已变化，未换队。')
+                if(!live.adv?.battle)break
+                if(!waiting){
+                  waiting=true;q('lab-cancel').hidden=false
+                  reply('已确认，等待战斗结束后换队（最多 60 秒）。请保持游戏前台，可在攻略工作台取消。')
+                }
+                await new Promise(resolve=>setTimeout(resolve,350))
+              }
+              if(!resolveTeam(getLatestParsedSave(),j,refs))return reply('队员练度或账号变化，请重新同步。')
+              q('lab-cancel').hidden=true
+              reply('正在打开常规队伍并核对六名队员…')
               hub.close?.()
-              reply(await hub.labApply(team))
-            }catch{reply('未能完成换队，请检查游戏中的队伍。')}finally{labBusy=false}
+              reply(await hub.labApply(team,guard,until))
+            }catch{reply('未能完成换队，请检查游戏中的队伍。')}finally{labBusy=false;q('lab-cancel').hidden=true}
           })
           const source=()=>labOrigin
           function local(){
@@ -16348,7 +16377,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 3.1.2</small>'
+            title.innerHTML='洛托姆 <small>Suite 3.1.3</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -16832,7 +16861,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '3.1.2';
+  const VERSION = '3.1.3';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -22819,12 +22848,13 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 8. Team editing (drag & drop, the way the game does it)
    * ------------------------------------------------------------------ */
   /** Open the Team/PC screen (resuming the game first, and waiting out a running battle). */
-  async function gotoTeamScreen(tries = 60) {
+  async function gotoTeamScreen(tries = 60, guard, until=Infinity) {
     const ready = () => !!document.querySelector('#screen-team.active') && document.querySelectorAll('#team-slots .slot').length > 0;
     log('debug', 'team screen: opening');
     for (let i = 0; i < tries; i++) {
+      if(guard?.()||Date.now()>=until)return false
       if (ready()) { state.waiting = null; return true; }
-      const cont = findContinueBtn();
+      const cont = guard?null:findContinueBtn();
       if (cont) { log('debug', 'team screen: resuming the game'); cont.click(); await sleep(500); continue; }
       // the game refuses to switch screens while a battle runs: wait for it to end
       const save = readSave();
@@ -22923,9 +22953,11 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     return mini && mini.classList.contains('show') ? mini : document.querySelector('#team-slots');
   };
 
-  async function applyTeam(team) {
+  async function applyTeam(team,guard=()=>"",until=Infinity) {
     log('info', 'apply: start', { mons: team.length });
-    if (!await gotoTeamScreen()) { state.waiting = null; return { ok: false, error: '队伍界面不可用' }; }
+    if (!await gotoTeamScreen(100,guard,until)) { state.waiting = null; return { ok: false, error: guard()||'队伍界面不可用，请返回地图后重试。' }; }
+    const interrupted=()=>guard()||(!readSave()||readSave().adv?.battle||!document.querySelector('#screen-team.active')?'游戏状态变化，已停止换队，请核对队伍。':'')
+    if(interrupted())return {ok:false,error:interrupted()}
     if (!readSave()) return { ok: false, error: '无存档' };
     await clearPcFilters();   // 先清空 PC 筛选（类型/地区/稀有度/闪光等），否则目标精灵被筛掉、按图鉴号也检索不到
     const desired = team.slice(0, 6).map(t => t.mon.uid);
@@ -22933,6 +22965,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
     if (slotEls().length < 6) return { ok: false, error: '未找到队伍槽位' };
     let done = 0, same = 0, failed = 0;
     for (let i = 0; i < desired.length; i++) {
+      if(interrupted())return {ok:false,error:interrupted()}
       const uid = desired[i];
       if ((readSave().team || [])[i] === uid) { same++; continue; }   // already in the right slot
       let placed = false;
@@ -22950,6 +22983,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
         // already in the team -> swap the two slots, otherwise pull it from the PC
         const cell = from >= 0 ? slots[from] : await findPcCell(uid, cur);
         if (!cell) { log('warn', 'apply: mon not found in the PC', { slot: i, uid }); await clearPcSearch(); break; }
+        if(interrupted())return {ok:false,error:interrupted()}
         dragToSlot(cell, slots[i]);
         await sleep(700);
         await clearPcSearch();
@@ -27423,15 +27457,20 @@ return makeEngine;
     }
     hub.labEligible=canJoinTeam
     hub.labBonus=(s,m)=>state.data?shinyBonusOf(state.data,s,m):undefined
-    hub.labApply=async team=>{
+    hub.labApply=async (team,guard,until)=>{
       const save=readSave()
       if(save?.adv?.battle||!team.every(x=>save?.mons?.some(m=>m.uid===x.uid&&m.id===x.id&&!m.lent&&canJoinTeam(save,m))))return '队员不可用，请重新同步。'
-      const r=await applyTeam(team.map(mon=>({mon})))
+      const owner=JSON.stringify([save.trainer?.id,save.trainer?.since])
+      const check=()=>{
+        const live=readSave()
+        return guard()||(!live||JSON.stringify([live.trainer?.id,live.trainer?.since])!==owner?'账号已变化，已中止。':'')
+      }
+      const r=await applyTeam(team.map(mon=>({mon})),check,until)
       const live=readSave()
       return r.ok&&team.every((x,i)=>live?.team?.[i]===x.uid)?'六名队员已核对。':r.error||'部分位置未确认，请检查常规队伍。'
     }
     hub.trainingCap=s=>state.data?levelCap(state.data,s):null
-    hub.stopAll=()=>{hub.stopSlots?.();hub.stopLab?.();hub.stopTradeRetry?.();hub.stopDex?.();for(const k of ["poke","hunt","loop"])hub.endRoute(k);hub.stopBadge?.();hub.cancelFarm?.()}
+    hub.stopAll=()=>{hub.cancelTeamWait?.();hub.stopSlots?.();hub.stopLab?.();hub.stopTradeRetry?.();hub.stopDex?.();for(const k of ["poke","hunt","loop"])hub.endRoute(k);hub.stopBadge?.();hub.cancelFarm?.()}
     hub.render?.()
     log('info', 'boot', { version: VERSION, bundle: bundleUrl()?.split('/').pop() || null });
     // a prepared segment plan survives a reload (the templates live in the save)
