@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      4.0.1
+// @version      4.0.2
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='4.0.1';
+hub.version='4.0.2';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -10822,6 +10822,7 @@ document.addEventListener('error',hub.fallback,true);
             { id: "tab-cash", label: "金币猎人" },
             { id: "tab-stats", label: "挂机统计" },
             { id: "tab-cond", label: "地图事件时间监测", caption: "地图事件时间监测", headers: ["目标", "条件与地点", "状态", "接下来 3 次时间段"] },
+            { id: "tab-legends", label: "神兽捕获" },
             { id: "tab-mega", label: "超级石", caption: "超级石", headers: ["超级石", "获取方式", "时间与地点", "掉落 / 进度"] },
             { id: "tab-forms", label: "多形态宝可梦", type: "forms" },
             { id: "tab-riddles", label: "传说解谜", type: "riddles" }
@@ -10899,7 +10900,7 @@ document.addEventListener('error',hub.fallback,true);
         <div class="panels-wrap">
           ${TABS.map((t) => {
               const sel = t.id === prefs.activeTab
-              const inner = t.id==="tab-cash"?cashShell():t.id==="tab-eggs"?'<div id="egglab" class="lab"></div>':t.id==="tab-daily"?'<div id="daylab" class="lab"></div>':t.id==="tab-guide"?'<div id="fr-guide"></div>':t.id==="tab-trade"?'<div id="fr-trade"></div>':t.id==="tab-fr3"?'<div id="fr3-home"></div>':t.id==="tab-dexhunt"?dexShell():t.id==="tab-stats" ?'<div id="fr-ledger">等待训练家存档</div>':t.id==="tab-hunter"?hunterShell():t.id==="tab-shiny" ? shinyShell() :
+              const inner = t.id==="tab-legends"?'<div id="legend-board" class="lab"></div>':t.id==="tab-cash"?cashShell():t.id==="tab-eggs"?'<div id="egglab" class="lab"></div>':t.id==="tab-daily"?'<div id="daylab" class="lab"></div>':t.id==="tab-guide"?'<div id="fr-guide"></div>':t.id==="tab-trade"?'<div id="fr-trade"></div>':t.id==="tab-fr3"?'<div id="fr3-home"></div>':t.id==="tab-dexhunt"?dexShell():t.id==="tab-stats" ?'<div id="fr-ledger">等待训练家存档</div>':t.id==="tab-hunter"?hunterShell():t.id==="tab-shiny" ? shinyShell() :
                   t.id === "tab-forms"
                       ? `<div class="pkc-subtabs" id="form-subtabs" role="tablist" aria-label="多形态分类">${MULTI_FORM_TABS.map((ft) => `<button type="button" class="pkc-subtab${ft.id === prefs.formSubTab ? " is-on" : ""}" role="tab" aria-selected="${ft.id === prefs.formSubTab}" data-form-subtab="${ft.id}"><span>${esc(ft.label)}</span><span class="pkc-subtab-cnt" data-form-cnt="${ft.id}"></span></button>`).join("")}</div><div class="pkc-form-grid" id="grid-tab-forms"></div>`
                       : t.id === "tab-riddles"
@@ -11064,7 +11065,14 @@ document.addEventListener('error',hub.fallback,true);
           const eggs=$('egglab'),day=$('daylab')
           const style=document.createElement('style')
           style.textContent=`
-            :is(#panel-tab-daily,#panel-tab-eggs) .panel-body{display:block;overflow:auto}
+            #legend-board button[aria-pressed=true]{color:#112539;background:#86e2c8;font-weight:700}
+            #legend-board #lb-shiny[aria-pressed=true]{background:#ffda85}
+            #lb-q{min-width:0;width:155px;padding:8px;background:#132237;color:inherit;border:1px solid #435975;border-radius:8px}
+            .lb-item{display:grid;grid-template-columns:1.25fr 1fr .75fr;gap:8px;align-items:center;padding:10px 8px;border-bottom:1px solid #324660}
+            .lb-id{display:flex;align-items:center;gap:6px}.lb-item small{display:block;color:#adbed5}
+            .lb-item>div:last-child{text-align:right;color:#96ddf8}.lb-item.soon{background:#153c3b;border-radius:8px}.lb-item.soon>div:last-child,.lb-item.owned>div:last-child{color:#86e2c8}
+            @media(max-width:650px){.lb-item{grid-template-columns:1fr auto}.lb-item>div:nth-child(2){grid-area:2/1/3/3;font-size:12px}.lb-item small{font-size:11px}.lb-item>div:nth-child(2) small{display:inline;margin-left:8px}}
+            :is(#panel-tab-legends,#panel-tab-daily,#panel-tab-eggs) .panel-body{display:block;overflow:auto}
             .lab{font-size:14px;line-height:1.65;color:#e2eaf8;max-width:1100px;margin:auto;padding:5px 3px 24px;overflow-wrap:anywhere}
             .lab h3{font-size:16px;margin:15px 0 7px}.lab .mut{color:#abbdd5;font-size:12px}
             .lab .lead,.lab .tile{border:1px solid #38506b;background:#18263b;border-radius:12px;padding:12px;margin:6px 0}
@@ -11371,6 +11379,7 @@ document.addEventListener('error',hub.fallback,true);
             if($('lab-state').textContent!==message)$('lab-state').textContent=message
           }
           hub.paintLab=()=>{
+            if(prefs.activeTab==='tab-legends')return hub.paintLegendBoard?.()
             if(!['tab-eggs','tab-daily'].includes(prefs.activeTab)||document.hidden)return
             const s=getLatestParsedSave()
             updateOwner(s)
@@ -15601,6 +15610,94 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           const m=Math.round(minutes)
           return [m>=60?Math.floor(m/60)+' 小时':'',m%60?m%60+' 分钟':''].filter(Boolean).join(' ')
         }
+        function legendBoard(s,shiny,now,verified){
+          const held=new Set(),cache=new Map(),rows=[]
+          for(const m of iterLivingMons(s))held.add(m.id+':'+!!m.shiny)
+          const buff=s.buffs?.capture
+          const mult=buff?.until>now&&!(buff.side==='from'&&s.link?.side==='to')?
+            buff.key==='golden-razz-berry'?1.5:buff.key==='razz-berry'?1.25:1:1
+          for(const reg of ELITE_REGIONS){
+            const ids=reg.zones.slice()
+            if(reg.key==='hoenn')ids.push(38601,38602,38603)
+            if(reg.key==='unova')ids.push(64901,64902,64903,64904)
+            if(reg.key==='sinnoh')ids.push(489,490,493)
+            for(const id of ids){
+              const zone=id>=38601&&id<=38603?386:id
+              const mega=isMegaId(id),roam=!!ROAM_ZONE_ZH[id],world=id===493
+              const egg=id===489||id===490,rec=s.elite?.[zone]||{}
+              const tier=clampEliteTier(rec.r?rec.r.t:rec.t)
+              const data=shiny?(zone===386?rec.cxf?.[id]:rec.cx):mega?rec.mc:null
+              const recorded=!!data?.caught||(!shiny&&mega&&rec.got?.[1]==='capture')
+              const caught=recorded||held.has(id+':'+shiny)
+              const dex=shiny?!!s.dex?.[id]?.shiny:!!s.dex?.[id]
+              const regular=!shiny&&!mega&&!roam&&!world&&!egg
+              const tries=data?.tries??(!shiny&&!mega?s.legTries?.[id]??0:0)
+              const ramp=mega&&(verified||s.bossN!=null)
+              const bonus=Math.max(0,tries-249)*.001
+              const p=egg?null:regular?Math.min(.6,3/255+bonus)*mult:!shiny&&roam ? .04*mult:ramp?Math.min(1,.01+bonus):.01
+              const key=[p,regular,ramp,regular||ramp?tries:0].join('/')
+              let hit=null
+              if(!caught&&!egg&&Number.isSafeInteger(tries)&&tries>=0){
+                if(!cache.has(key))cache.set(key,bossSequence({trainer:s.trainer,bossN:s.bossN},{tries,p,regular,megaRamp:ramp,mult,limit:Infinity},verified))
+                hit=cache.get(key)
+              }
+              const kind=egg?'特殊获取':world?'世界首领':mega?'Mega':roam&&!shiny?'游走':'传说'
+              const phase=egg?'不走神兽投球':world?'按当期开放形态':shiny?'精英 '+tier+'/5':mega?'精英 I 胜后':roam?'不含大师球':CHAPTER_POOL_DATA.lz?.[zone]?.z||'传说区域'
+              rows.push({id,reg:reg.key,region:reg.zh,name:monName(id),kind,phase,tier,tries,p,hit,caught,dex,recorded})
+            }
+          }
+          return rows
+        }
+        function initLegendBoard(){
+          const box=$('legend-board')
+          let shiny=false,last='',snapshot=null
+          box.innerHTML='<div class="row"><strong>神兽捕获</strong><span id="lb-k"></span></div>'+
+            '<div class="row"><button id="lb-normal" aria-pressed="true">普通</button><button id="lb-shiny" aria-pressed="false">✦ 异色</button>'+
+            '<select id="lb-region" aria-label="地区"><option value="">全部地区</option>'+ELITE_REGIONS.map(r=>'<option value="'+r.key+'">'+r.zh+'</option>').join('')+'</select>'+
+            '<select id="lb-state" aria-label="捕获状态"><option value="">全部状态</option><option value="missing">未捕获</option><option value="next">下一球</option><option value="have">已捕获</option><option value="mega">Mega</option></select>'+
+            '<input type="search" id="lb-q" placeholder="精灵名 / 编号" aria-label="精灵名或编号"></div>'+
+            '<div id="lb-summary" role="status"></div><div id="lb-list"></div>'
+          function paint(){
+            if(!isOpen||document.hidden||prefs.activeTab!=='tab-legends')return
+            const s=getLatestParsedSave(),now=Date.now()
+            if(s?.trainer?.id==null||s.trainer.since==null){
+              snapshot=null;last='';$('lb-k').textContent='等待读取训练家存档';$('lb-list').innerHTML=$('lb-summary').innerHTML='';return
+            }
+            const verified=clientNow().label==='v0.6.401'
+            const reg=$('lb-region').value,state=$('lb-state').value,q=$('lb-q').value.trim().replace(/^#/,'').toLowerCase()
+            const k=s.bossN??(verified?0:null)
+            const active=now<(s.buffs?.capture?.until||0)
+            if(!snapshot||snapshot.s!==s||snapshot.active!==active||snapshot.shiny!==shiny||snapshot.verified!==verified||snapshot.k!==k)
+              snapshot={s,active,shiny,verified,k,rows:legendBoard(s,shiny,now,verified)}
+            const rows=snapshot.rows
+            const key=JSON.stringify([shiny,k,reg,state,q,verified,rows])
+            if(last===key)return
+            last=key
+            $('lb-k').textContent='当前 K '+(Number.isSafeInteger(k)&&k>=0?k:'待同步')
+            for(const mode of ['normal','shiny'])$('lb-'+mode).setAttribute('aria-pressed',String(shiny===(mode==='shiny')))
+            const all=rows.filter(r=>(!reg||reg===r.reg)&&(!q||[r.name,r.kind,r.id,formatDexId(r.id)].join(' ').toLowerCase().includes(q)))
+            const visible=all.filter(r=>!state||(state==='have'?r.caught:state==='missing'?!r.caught:state==='next'?r.hit?.balls===1:r.kind==='Mega'))
+            visible.sort((a,b)=>Number(a.caught)-Number(b.caught)||(a.hit?.balls??Infinity)-(b.hit?.balls??Infinity)||a.id-b.id)
+            const nearest=visible.find(r=>r.hit)?.hit
+            const next=all.filter(r=>r.hit?.balls===1).length,done=all.filter(r=>r.caught).length
+            $('lb-summary').innerHTML='<div class="lead">已捕获 <strong>'+done+' / '+all.length+'</strong>　未捕获 '+(all.length-done)+'　下一球预计命中 <strong>'+next+'</strong></div>'+
+              (nearest?'<div>最近命中 <strong>K '+nearest.k+'</strong> · 还需 '+nearest.balls+' 球 · '+visible.filter(r=>r.hit?.k===nearest.k).length+' 个候选</div>':'')+
+              '<p class="mut">各行从当前 K 单独推算，同一 K 只能用一次。按连续投同一目标、当前树果倍率不变计算，不代表已开放。'+
+              (shiny?'异色按精英挑战计算，不含每日团体战。':'普通与异色分开统计，图鉴记录不等于当前持有。')+
+              (verified?'':' 当前版本按存档参考推算。')+'</p>'
+            $('lb-list').innerHTML=visible.map(r=>{
+              const h=r.hit
+              const status=r.caught?(r.recorded?'✓ 已捕获':'✓ 已持有'):h?(h.balls===1?'下一球':'还需 '+h.balls+' 球'):r.p==null?'特殊获取':'待核对'
+              return '<div class="lb-item'+(h?.balls===1?' soon':r.caught?' owned':'')+'"><div class="lb-id">'+hub.icon(r.id,shiny)+'<div><b>'+esc(r.name)+'</b><small>'+esc(formatDexId(r.id))+' · '+r.region+' · '+r.kind+'</small></div></div>'+
+                '<div><b>'+esc(r.phase)+'</b><small>'+(r.dex?'已登记 · ':'')+(r.p==null?'—':r.caught?'已完成':'已投 '+r.tries+' 次 · '+(100*r.p).toFixed(2)+'%')+'</small></div>'+
+                '<div><b>'+status+'</b><small>'+(h?'命中 K '+h.k:'—')+'</small></div></div>'
+            }).join('')||'<p class="mut">没有符合条件的神兽</p>'
+          }
+          $('lb-normal').onclick=()=>{shiny=false;paint()}
+          $('lb-shiny').onclick=()=>{shiny=true;paint()}
+          $('lb-region').onchange=$('lb-state').onchange=$('lb-q').oninput=paint
+          hub.paintLegendBoard=paint
+        }
         function initTracker(){
           journal.bossKey=bossKey
           journal.trackBoss=sampleBoss
@@ -16108,6 +16205,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           });
           setInterval(()=>hub.measure("侧栏",safe),550);safe();
         }
+        initLegendBoard();
         initTracker();
 
         shinyUpdate=refreshShiny
@@ -16555,7 +16653,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 4.0.1</small>'
+            title.innerHTML='洛托姆 <small>Suite 4.0.2</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -16585,11 +16683,11 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             actions.prepend(packageBtn)
             hub.mountUpdates(actions,shell);
             const find=$("fr-find"),fav=$("fr-fav"),grip=$("fr-grip"),dense=$("fr-density")
-            const groups=[['首页与攻略','fr3','daily','guide','team'],['猎捕中心','shiny','hunter','dexhunt','cash','eggs'],['图鉴与事件','cond','mega','forms','riddles'],['交易与记录','trade','stats']]
+            const groups=[['首页与攻略','fr3','daily','guide','team'],['猎捕中心','shiny','hunter','dexhunt','cash','eggs'],['图鉴与事件','cond','legends','mega','forms','riddles'],['交易与记录','trade','stats']]
             const rankPage=id=>{const n=prefs.frOrder?.indexOf(id)??-1;return n<0?999:n}
             hub.arrange=()=>arrange()
             const pins=new Set(Array.isArray(prefs.frPins)?prefs.frPins.filter(id=>tabBtns.some(b=>b.id===id)):[])
-            const aliases={cash:'刷钱 金钱 金币 刷金 奇楠市 对战屋 闪焰队',eggs:'孵蛋 培育屋 亲代 闪光蛋 喂果',daily:'任务 每周 好友 树果 练级 历史 备份',guide:'攻略 模拟 图鉴 升阶 伤害 三池 宝石 口味 23Byz leibnizxu Ranni 配队 地区演进 Victor 评分 排名 Scorer Edison 攻略首页',trade:'交换 挂单 闪光 接受率 额度 报价',fr3:'首领 精英 阵容 攻略 副本 模拟 联盟',shiny:'异色 倒计时 树果',hunter:'异色 反查',dexhunt:'抓 捕获 缺图 自动',mega:'mega 石头 掉落',cond:'天气 事件',stats:'收益 金钱 时薪'}
+            const aliases={legends:'神兽捕获 传说 异色 闪神 K值 Mega 游走',cash:'刷钱 金钱 金币 刷金 奇楠市 对战屋 闪焰队',eggs:'孵蛋 培育屋 亲代 闪光蛋 喂果',daily:'任务 每周 好友 树果 练级 历史 备份',guide:'攻略 模拟 图鉴 升阶 伤害 三池 宝石 口味 23Byz leibnizxu Ranni 配队 地区演进 Victor 评分 排名 Scorer Edison 攻略首页',trade:'交换 挂单 闪光 接受率 额度 报价',fr3:'首领 精英 阵容 攻略 副本 模拟 联盟',shiny:'异色 倒计时 树果',hunter:'异色 反查',dexhunt:'抓 捕获 缺图 自动',mega:'mega 石头 掉落',cond:'天气 事件',stats:'收益 金钱 时薪'}
             let visible=[]
             function pinned(){
                 const on=pins.has(prefs.activeTab)
@@ -17039,7 +17137,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '4.0.1';
+  const VERSION = '4.0.2';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
