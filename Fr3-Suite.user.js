@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      4.0.2
+// @version      4.0.3
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='4.0.2';
+hub.version='4.0.3';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -15656,6 +15656,9 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             '<select id="lb-region" aria-label="地区"><option value="">全部地区</option>'+ELITE_REGIONS.map(r=>'<option value="'+r.key+'">'+r.zh+'</option>').join('')+'</select>'+
             '<select id="lb-state" aria-label="捕获状态"><option value="">全部状态</option><option value="missing">未捕获</option><option value="next">下一球</option><option value="have">已捕获</option><option value="mega">Mega</option></select>'+
             '<input type="search" id="lb-q" placeholder="精灵名 / 编号" aria-label="精灵名或编号"></div>'+
+            '<details id="lb-hunter"><summary style="cursor:pointer;padding:10px 0;color:#89e9ce">✦ 神兽猎人 · K−1 自动切换</summary>'+
+            '<div class="row"><label>目标 <select id="bh-target"></select></label><label>垫球 <select id="bh-fast"></select></label><button id="bh-start">开始追捕</button><button id="bh-stop" disabled>停止切换</button></div>'+
+            '<div id="bh-status" role="status"></div><p class="mut">选一只打得快的非 Mega 闪神垫球。按实际投球计数切换，抓到目标结束。仅列候选，开放以游戏为准，不含轮换代欧奇希斯与世界首领。保持前台，勿操作地图。停用切换不会退出游戏战斗。</p></details>'+
             '<div id="lb-summary" role="status"></div><div id="lb-list"></div>'
           function paint(){
             if(!isOpen||document.hidden||prefs.activeTab!=='tab-legends')return
@@ -15669,6 +15672,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const active=now<(s.buffs?.capture?.until||0)
             if(!snapshot||snapshot.s!==s||snapshot.active!==active||snapshot.shiny!==shiny||snapshot.verified!==verified||snapshot.k!==k)
               snapshot={s,active,shiny,verified,k,rows:legendBoard(s,shiny,now,verified)}
+            hub.paintHunter?.()
             const rows=snapshot.rows
             const key=JSON.stringify([shiny,k,reg,state,q,verified,rows])
             if(last===key)return
@@ -15697,6 +15701,155 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           $('lb-shiny').onclick=()=>{shiny=true;paint()}
           $('lb-region').onchange=$('lb-state').onchange=$('lb-q').oninput=paint
           hub.paintLegendBoard=paint
+        }
+        // A filler advances the common throw index only. Freeze the target's own pity.
+        function hunterHit(s,target,verified){
+          return bossSequence(s,{tries:target.tries,p:target.p,limit:Infinity},verified)
+        }
+        function hunterPool(s,rows){
+          return rows.filter(r=>{
+            const a=s.elite?.[r.id]
+            if(r.caught||!r.hit||![ '传说','Mega' ].includes(r.kind)||r.id===386||Math.floor(r.id/100)===386)return false
+            if(r.id>=64901&&r.id<=64904)return !!s.elite?.[649]?.cx?.caught
+            return r.kind==='Mega'?r.tier>=5&&!!(a?.mc?.caught||a?.got?.[1]==='capture'):r.tier>=5||!!a?.cx?.won
+          })
+        }
+        function hunterGo(r){
+          const mega=r.kind==='Mega',tab=mega?'raid':'map'
+          const active=()=>document.querySelector('#screen-'+tab+'.active')
+          if(!active())document.querySelector('#tabs [data-screen="'+tab+'"],.side-nav [data-screen="'+tab+'"]')?.click()
+          const find=q=>active()?.querySelector(q)
+          const go=()=>find(mega?'.mp-go[data-mr-go="'+r.id+'"][data-mr-tier="6"]':'.mp-go[data-zone="'+r.id+'"][data-tier="6"]')
+          if(!go()){
+            if(mega){
+              if(!find('[data-mr-view]'))find('[data-raid-drawer="mega"],[data-raid-page="mega"]')?.click()
+              find('[data-mr-view="raid"]:not(.on)')?.click()
+              find('[data-mr-see="'+r.id+'"]')?.click()
+            }else{
+              const row=()=>find('.mp-row[data-ch="Z'+r.id+'"]')
+              if(!row())find('.rg.open[data-rg="'+r.reg+'"]')?.click()
+              row()?.click()
+              if(!go())find('[data-lz-view="zone"]')?.click()
+            }
+          }
+          const b=go()
+          return b&&!b.disabled&&!b.closest('[hidden]')?b:null
+        }
+        function hunterZone(s,r){
+          const z=s.adv?.zone
+          return z?.id===r.id&&(z.chroma===1||z.chroma===2)&&!z.again&&!z.won
+        }
+        function initBossHunter(){
+          const box=$('lb-hunter'),target=$('bh-target'),fast=$('bh-fast'),start=$('bh-start'),stop=$('bh-stop')
+          let job=null,timer=null,tray=null,signature=''
+          const verified=()=>clientNow().label==='v0.6.401'
+          const index=s=>s?.bossN===undefined&&verified()?0:s?.bossN
+          const owner=s=>s?.trainer?.since+':'+s?.trainer?.id
+          const pool=s=>hunterPool(s,legendBoard(s,true,Date.now(),verified()))
+          const option=r=>'<option value="'+r.id+'">'+esc(r.name)+' · '+esc(r.region)+' '+r.kind+'</option>'
+          function status(msg){
+            $('bh-status').textContent=msg
+            if(tray)tray.firstChild.textContent='神兽猎人 · '+msg
+          }
+          function paint(reset=false){
+            if(job||!box.open)return
+            const s=getLatestParsedSave()
+            if(!reset&&signature&&paint.prev===s)return
+            paint.prev=s
+            const rows=s?.trainer?pool(s):[]
+            const key=rows.map(r=>r.id).join(',')+'/'+target.value
+            if(!reset&&signature===key)return
+            const old=target.value,f=fast.value
+            target.innerHTML='<option value="">选择目标闪神</option>'+rows.map(option).join('')
+            if(rows.some(r=>r.id===+old))target.value=old
+            const fillers=rows.filter(r=>r.id!==+target.value&&r.kind==='传说'&&r.p===.01)
+            fast.innerHTML='<option value="">直接挑战目标</option>'+fillers.map(option).join('')
+            if(fillers.some(r=>r.id===+f))fast.value=f
+            signature=rows.map(r=>r.id).join(',')+'/'+target.value
+          }
+          function finish(msg){
+            clearInterval(timer);job=null;timer=null
+            target.disabled=fast.disabled=start.disabled=false;stop.disabled=true
+            status(msg)
+            if(tray){tray.lastChild.textContent='关闭';tray.lastChild.onclick=()=>{tray.remove();tray=null}}
+            signature=''
+          }
+          // Request a normal save via the already selected speed, without changing it.
+          function sync(){
+            const b=document.querySelector('#speed-btns button.on[data-speed]')
+            if(b&&!b.disabled&&Number(b.dataset.speed)===getLatestParsedSave()?.adv?.speed)b.click()
+            return getLatestParsedSave()
+          }
+          function tick(){
+            if(!job)return
+            try{
+              const j=job,now=Date.now()
+              if(document.hidden)return finish('页面已隐藏，已停止切换，请检查游戏进度')
+              let s=getLatestParsedSave()
+              if(j.phase==='fast'&&j.k-j.n<=2&&now-j.sync>=800){
+                j.sync=now;s=sync()
+              }
+              const n=index(s)
+              if(!s?.adv||owner(s)!==j.owner||!Number.isSafeInteger(n)||n<j.n)return finish('存档变化，已停止切换')
+              if(s.elite?.[j.goal.id]?.cx?.caught)return finish('已捕获 ✦ '+j.goal.name+' · K '+n+'，任务完成')
+              if(s.adv.tower||s.adv.league||s.adv.event)return finish('已进入其他活动，停止切换')
+              const r=j.phase==='fast'?j.fast:j.goal
+              if(!hunterZone(s,r)&&!(j.phase==='fast'&&s.adv.zone?.id===r.id&&s.adv.zone?.chroma&&s.elite?.[r.id]?.cx?.caught&&n>=j.k)){
+                if(now<j.wait)return
+                return finish('未确认 '+r.name+' 的异色挑战，已停止切换')
+              }
+              if(j.phase==='fast'&&n>=j.k-1){
+                const b=hunterGo(j.goal)
+                if(!b)return finish('目标入口不可用，请立即手动切换到 '+j.goal.name)
+                j.phase='goal';j.wait=now+4000;j.late=n>=j.k
+                b.click()
+              }else if(j.phase==='fast'&&!j.ready&&now>=(j.next||0)){
+                j.next=now+1500
+                j.ready=!!hunterGo(j.goal)
+              }
+              j.n=n
+              status((j.phase==='fast'?r.name+' 垫球 · 再投 '+(j.k-1-n)+' 球切 '+j.goal.name:
+                (j.late?'已过预测点 · ':'')+'追捕 ✦ '+j.goal.name+'，等待实抓')+' · 当前 K '+n+(n<j.k?' / 预计 '+j.k:''))
+            }catch{finish('读取游戏异常，已停止切换')}
+          }
+          function begin(){
+            if(job)return
+            if(document.hidden||hub.busyRoute?.()||hub.dexBusy?.())return status('请保持前台并停止其他任务')
+            const s=sync(),n=index(s)
+            if(!s?.adv||s.adv.event||s.adv.tower||s.adv.league||!Number.isSafeInteger(n))return status('请先回到普通冒险并同步存档')
+            const rows=pool(s),goal=rows.find(r=>r.id===+target.value)
+            if(!goal)return status('请选择可挑战的目标闪神')
+            const hit=hunterHit(s,goal,verified())
+            if(!hit)return status('无法确定切换点')
+            const use=!!fast.value&&hit.k>n+1
+            const filler=use&&rows.find(r=>r.id===+fast.value&&r.id!==goal.id&&r.kind==='传说'&&r.p===.01)
+            if(use&&!filler)return status('请重新选择垫球神兽')
+            const running=hunterZone(s,goal)
+            if(!running&&!hunterGo(goal))return status('目标异色挑战未开放或无法进入，请检查地图或团体战')
+            const r=filler||goal
+            if(!hunterZone(s,r)){
+              const b=hunterGo(r)
+              if(!b)return status(r.name+' 的异色入口不可用，未启动')
+              const live=getLatestParsedSave()
+              if(index(live)!==n||owner(live)!==owner(s))return status('进度已变化，请重新开始')
+              b.click()
+            }
+            job={owner:owner(s),goal,fast:filler,n,k:hit.k,phase:use?'fast':'goal',wait:Date.now()+4000,sync:Date.now()}
+            target.disabled=fast.disabled=start.disabled=true;stop.disabled=false
+            tray?.remove();tray=document.createElement('div')
+            tray.style.cssText='position:fixed;right:12px;bottom:64px;z-index:2147483646;padding:10px;max-width:min(420px,85vw);border-radius:12px;background:#132239;color:#a6ffe2;font:14px/1.5 system-ui;box-shadow:0 3px 16px #0008'
+            tray.innerHTML='<span></span> <button type="button">停止切换</button>'
+            tray.lastChild.onclick=stop.onclick
+            document.body.appendChild(tray)
+            setOpen(false)
+            timer=setInterval(tick,220);tick()
+          }
+          hub.legendActive=()=>!!job
+          hub.stopLegend=stop.onclick=()=>{if(job)finish('已停止切换，游戏内战斗仍可继续')}
+          hub.paintHunter=()=>paint()
+          box.ontoggle=target.onchange=()=>paint(true)
+          start.onclick=()=>{try{begin()}catch{finish('启动异常，请检查当前挑战')}}
+          document.addEventListener('visibilitychange',()=>{if(job&&document.hidden)tick()})
         }
         function initTracker(){
           journal.bossKey=bossKey
@@ -16206,6 +16359,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           setInterval(()=>hub.measure("侧栏",safe),550);safe();
         }
         initLegendBoard();
+        initBossHunter();
         initTracker();
 
         shinyUpdate=refreshShiny
@@ -16653,7 +16807,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 4.0.2</small>'
+            title.innerHTML='洛托姆 <small>Suite 4.0.3</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -17034,7 +17188,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
                 if(prefs.activeTab==="tab-fr3")hub.render?.()
                 const text=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value}
                 text('fr-shiny',$('tab-shiny').textContent.replace('闪光预测 · ','下一闪 · '))
-                text('fr-job',hub.retryActive?.()?"交易重挂中":hub.badgeActive?.()?"擦徽章中":hub.cashActive?.()?'刷钱中':hub.dexBusy?.()?'图鉴追踪中':hub.busyRoute?.()?'猎捕或循环中':optionLabel+' + S 开关面板')
+                text('fr-job',hub.legendActive?.()?'神兽猎人':hub.retryActive?.()?"交易重挂中":hub.badgeActive?.()?"擦徽章中":hub.cashActive?.()?'刷钱中':hub.dexBusy?.()?'图鉴追踪中':hub.busyRoute?.()?'猎捕或循环中':optionLabel+' + S 开关面板')
             }
             new MutationObserver(pinned).observe(tabs,{subtree:true,attributes:true,attributeFilter:['aria-selected']})
             new MutationObserver(()=>{if(isOpen){clear();sync()}if(phone.matches)mobileMenu(null)}).observe(shell,{attributes:true,attributeFilter:['aria-hidden']})
@@ -17137,7 +17291,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '4.0.2';
+  const VERSION = '4.0.3';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -27728,7 +27882,7 @@ return makeEngine;
 
 
   function boot() {
-    hub.busyRoute=()=>!!(hub.slotsActive?.()||hub.retryActive?.()||hub.badgeActive?.()||state.farmBusy||state.hunt?.running||state.poke?.running||state.loop?.running);
+    hub.busyRoute=()=>!!(hub.legendActive?.()||hub.slotsActive?.()||hub.retryActive?.()||hub.badgeActive?.()||state.farmBusy||state.hunt?.running||state.poke?.running||state.loop?.running);
     hub.cancelFarm=()=>{if(state.farmBusy){state.farmGen++;state.farmBusy=false;state.farmStatus="已停止，请核对游戏地图"}}
     hub.farming=()=>state.farmBusy
 
@@ -27863,7 +28017,7 @@ return makeEngine;
       return r.ok&&team.every((x,i)=>live?.team?.[i]===x.uid)?'六名队员已核对。':r.error||'部分位置未确认，请检查常规队伍。'
     }
     hub.trainingCap=s=>state.data?levelCap(state.data,s):null
-    hub.stopAll=()=>{hub.cancelTeamWait?.();hub.stopSlots?.();hub.stopLab?.();hub.stopTradeRetry?.();hub.stopDex?.();for(const k of ["poke","hunt","loop"])hub.endRoute(k);hub.stopBadge?.();hub.cancelFarm?.()}
+    hub.stopAll=()=>{hub.stopLegend?.();hub.cancelTeamWait?.();hub.stopSlots?.();hub.stopLab?.();hub.stopTradeRetry?.();hub.stopDex?.();for(const k of ["poke","hunt","loop"])hub.endRoute(k);hub.stopBadge?.();hub.cancelFarm?.()}
     hub.render?.()
     log('info', 'boot', { version: VERSION, bundle: bundleUrl()?.split('/').pop() || null });
     // a prepared segment plan survives a reload (the templates live in the save)
