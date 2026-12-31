@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      4.0.0
+// @version      4.0.1
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='4.0.0';
+hub.version='4.0.1';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -15482,6 +15482,24 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           return {id,kind:'普通传说 / 幻之宝可梦',regular:true,tries,done:!!z.won,limit:Infinity,p:odds(tries),
             mean,median,p90,p95,in50,in100,mult}
         }
+        function bossSequence(s,f,verified){
+          if(!f||f.done||s.trainer?.id==null||s.trainer.since==null)return null
+          if(s.bossN===undefined&&!verified)return null
+          const n=s.bossN===undefined?0:s.bossN
+          if(!Number.isSafeInteger(n)||n<0||n>Number.MAX_SAFE_INTEGER-5000)return null
+          if(f.regular&&s.adv?.battle?.rate!=null&&s.adv.battle.rate!==3)return null
+          const seed=s.trainer.since+":"+s.trainer.id
+          for(let i=1;i<=Math.min(f.limit,5000);i++){
+            const bonus=Math.max(0,f.tries+i-250)*.001
+            const p=f.regular?Math.min(.6,3/255+bonus)*f.mult:
+              f.megaRamp?Math.min(1,.01+bonus):i===f.limit?1:f.p
+            const threshold=Math.pow(p,.25)
+            let j=0
+            while(j<4&&casinoFixedRoll(seed,"bosscatch",n+i,j)<threshold)j++
+            if(j===4)return {n,k:n+i,balls:i,p}
+          }
+          return null
+        }
         function bossForecast(s,now=Date.now()){
           const z=s?.adv?.zone,e=s?.adv?.event
           let id,done,kind,tries,limit=Infinity,p=.01
@@ -15518,7 +15536,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               if(n===50)in50=1-left
               if(n===100)in100=1-left
             }
-            return {id,kind:kind+' · 递增保底',done,tries,limit:Math.max(1,1240-tries),p:chance(tries),mean,median,p90,p95,in50,in100}
+            return {id,kind:kind+' · 递增保底',megaRamp:true,done,tries,limit:Math.max(1,1240-tries),p:chance(tries),mean,median,p90,p95,in50,in100}
           }
           const m=catchMetrics(1,p),by=n=>n>=limit?1:-Math.expm1(n*Math.log1p(-p))
           return {id,kind,done,tries,limit,p:limit===1?1:p,mean:limit===1?1:-Math.expm1(limit*Math.log1p(-p))/p,
@@ -15880,7 +15898,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
           function bossBadge(f){
             const zone=document.getElementById('zone-panel')
             const head=zone?.querySelector('.zone-box .zone-head .muted')
-            const valid=head&&f&&!f.done&&!Number.isFinite(f.limit)&&zone.querySelector('.zone-cell[data-id="'+f.id+'"]')
+            const valid=head&&f&&!f.done&&(!Number.isFinite(f.limit)||f.megaRamp)&&zone.querySelector('.zone-cell[data-id="'+f.id+'"]')
             let tag=zone?.querySelector('[data-fr-boss-odds]')
             if(tag&&(!valid||tag.parentNode!==head)){tag.remove();tag=null}
             if(!valid)return
@@ -15890,9 +15908,9 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               tag.style.cssText='display:inline-block;margin-left:5px;color:var(--green,#71d6ba);font-size:11px;white-space:nowrap'
               head.append(tag)
             }
-            const line='胜后 '+pct(f.p)+' · 平均还需 '+(+f.mean.toFixed(1))+' 球'
+            const line=f.hit?'预计第 '+f.hit.balls+' 球抓到 · K '+f.hit.k:'胜后 '+pct(f.p)+' · 平均还需 '+(+f.mean.toFixed(1))+' 球'
             if(tag.textContent!==line)tag.textContent=line
-            tag.title=f.regular?'累计 250 次失败后逐球提升。详见捕获预期。':'按有效投球计算，无保底。详见捕获预期。'
+            tag.title=f.hit?'从下一球开始计数，其他 Boss 投球会推进序号。':f.regular?'累计 250 次失败后逐球提升。详见捕获预期。':'按有效投球计算，无保底。详见捕获预期。'
           }
           function renderBoss(f,now){
             const raid=Number.isFinite(f.limit)
@@ -15906,8 +15924,9 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               '<small>'+(pace.windows?pace.windows+'<br>':'')+(pace.latest&&pace.fights>1?'上一把 '+pace.latest+' · ':'')+pace.fights+' 把投球 '+pace.throws+' 次</small><br>':
               '<small>'+(lastS.adv.paused?'已暂停，恢复后重新计时':'正在计时，完成一整把后估算')+'</small><br>'
             const timing=valid?' · 约 '+eta(f.mean)+'<br>折合约 '+num(f.mean*pace.fights/pace.throws)+' 把':''
-            const extra=f.regular?'累计失败 250 次后基础概率每球增加 0.1 个百分点 · 树果 ×'+f.mult:raid?'第 150 次保底 · 含本次最多 '+f.limit+' 次':'无保底 · 树果不加成'
+            const extra=f.megaRamp?'累计失败 250 次后每球递增 0.1 个百分点':f.regular?'累计失败 250 次后基础概率每球增加 0.1 个百分点 · 树果 ×'+f.mult:raid?'第 150 次保底 · 含本次最多 '+f.limit+' 次':'无保底 · 树果不加成'
             put('detail','<div class="fr-detail"><b>'+name+'</b> · 已失败 '+num(f.tries)+' 次<br>'+
+              (f.hit?'<strong>预计'+(f.hit.balls===1?'下一球':'再投 '+f.hit.balls+' 球')+'捕获'+(valid?' · 约 '+eta(f.hit.balls):'')+'</strong><br>当前 K '+f.hit.n+' → 命中 K '+f.hit.k+'<br><small>按当前存档连续投同一目标，其他 Boss 投球会推进 K。'+(f.regular||raid&&!f.megaRamp?'假设树果倍率不变。':'')+'</small><br>':'')+
               '胜后单次 <strong>'+pct(f.p)+'</strong> · '+extra+'<br>'+speed+
               '<strong>平均还需 '+(+f.mean.toFixed(1))+' 球'+timing+'</strong><br>'+
               (valid?'50% 约 '+eta(f.median)+' · 90% 约 '+eta(f.p90)+'<br>':'')+
@@ -15994,6 +16013,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const a=s?.adv;
             const empty=msg=>{listKey="";clearTimeout(scanTimer);scan=null;stamp='';result=null;put('list','');if(!boss){put('detail','');say('head','')}put('route','');say('foot','');say('sub',msg);say('gems','')};
             const boss=s?.trainer?bossForecast(s,now):null
+            if(boss)boss.hit=bossSequence(s,boss,clientNow().label==='v0.6.401')
             if(boss&&lastMmRaw!==lastRaw)readSync(false)
             bossBadge(boss)
             if(hidden.capture)return
@@ -16535,7 +16555,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 4.0.0</small>'
+            title.innerHTML='洛托姆 <small>Suite 4.0.1</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -17019,7 +17039,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '4.0.0';
+  const VERSION = '4.0.1';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
