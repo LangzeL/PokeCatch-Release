@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      4.0.3
+// @version      4.0.4
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='4.0.3';
+hub.version='4.0.4';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -11795,6 +11795,52 @@ document.addEventListener('error',hub.fallback,true);
               hub.farming?.()?'刷道具':hub.busyRoute?.()?(hub.routeState?.().find(r=>r.on)?.title||'猎捕或循环'):''
             return task?'「'+task+'」正在运行，请先停止该任务再换队。':''
           }
+          // Only the active encounter can identify live weather and party members.
+          function labField(save){
+            const adv=save?.adv
+            if(!adv)return null
+            const raid=adv.event?.raid?adv.event:null
+            const zone=adv.zone,id=raid?.id??zone?.id
+            const loans=(save.under?.slots||[]).filter(x=>Number.isInteger(x.bay)&&x.bay>=0&&x.bay<4&&x.fb>0&&x.fb<=.5).map(x=>({bay:x.bay,fb:+x.fb}))
+            if(!Number.isSafeInteger(id))return {loans}
+            const node=adv.nodes?.[adv.node],out={loans,id,raid:!!raid}
+            const clean=k=>['storm','snow','sun','sand','rain','ash','breeze','gale','psyche','fog','blizzard'].includes(k)?k:null
+            if(raid){
+              const boss=adv.nodes?.find(n=>n?.raid&&n.id===id)
+              if(boss){
+                out.weather=clean(boss.weather)
+                out.damage={}
+                for(const t of ['normal','fire','water','grass','electric','ice','fighting','poison','ground','flying','psychic','bug','rock','ghost','dragon','dark','steel','fairy']){
+                  const v=boss.weatherDamage?.[t]
+                  if(Number.isFinite(v)&&v>=0&&v<=4)out.damage[t]=v
+                }
+                if(Number.isFinite(boss.hpPower)&&boss.hpPower>0)out.hp=boss.hpPower
+                if(Number.isFinite(boss.power)&&boss.power>0)out.power=boss.power
+              }
+              const foe=adv.battle?.raid&&adv.battle.enemies?.[0]?.id
+              if(Number.isSafeInteger(foe))out.foe=foe
+              const mine=save.eventTeams?.[(raid.fete?'fete15:':'raid:')+raid.reg]
+              if(Array.isArray(mine))out.mine=mine.slice(0,2).map(k=>save.mons?.find(m=>m.uid===k)).filter(m=>m&&Number.isInteger(m.level)).map(m=>({level:m.level,rank:Number.isInteger(m.rank)?m.rank:0,shiny:!!m.shiny}))
+              out.allies=(Array.isArray(save.raids?.allies)?save.raids.allies:[]).slice(0,4).filter(m=>Number.isSafeInteger(m?.id)&&Number.isInteger(m.level)&&m.level>0&&m.level<=100).map(m=>{
+                const taste={up:{}}
+                if(Object.hasOwn(TASTE_STAT_ZH,m.taste?.h))taste.h=m.taste.h
+                for(const k of Object.keys(TASTE_STAT_ZH))if(Number.isFinite(m.taste?.up?.[k]))taste.up[k]=m.taste.up[k]
+                return {id:m.id,level:m.level,rank:Number.isInteger(m.rank)?Math.max(0,Math.min(5,m.rank)):0,shiny:!!m.shiny,
+                  statMult:Number.isFinite(m.statMult)&&m.statMult>0&&m.statMult<=3?m.statMult:1,taste,
+                  ...m.shiny&&Number.isFinite(m.sb)&&m.sb>=0&&m.sb<=100?{shinyBonus:m.sb/100}:{}}
+              })
+            }else if(node){
+              const arena=document.querySelector?.('#screen-adventure.active #arena')
+              if(node.weather!==undefined){out.weather=clean(node.weather);out.source='node'}
+              else if(arena&&node.zone===id){out.weather=clean(arena.dataset.weather);out.source='arena'}
+              else if(typeof buildMinimapAdvContext==='function'){
+                try{const v=buildMinimapAdvContext(save)?.curWeatherInfo
+                  if(v){out.weather=clean(v.wxKey);out.source='estimate'}
+                }catch{}
+              }
+            }
+            return out
+          }
           function teamDocument(s){
             if(!s?.trainer||!Array.isArray(s.mons))return null
             const refs=new Map(),seen=new Set(),rows=[]
@@ -11864,6 +11910,39 @@ document.addEventListener('error',hub.fallback,true);
               try{d.showModal()}catch(err){clearTimeout(timer);d.remove();reject(err)}
             })
           }
+          function visibleLoans(save,d,taken){
+            const result=[],seen=new Set(),used=save.fl?.used||{}
+            const map=d.loanMap??=new Map()
+            const key=k=>{if(!map.has(k))map.set(k,map.size+1);return map.get(k)}
+            for(const grid of document.querySelectorAll?.('.evt-lend-grid')||[]){
+              const head=grid.previousElementSibling
+              if(!grid.getClientRects().length||!head?.matches('.evt-lend-lv'))continue
+              const text=head.querySelector('em')?.textContent.trim()||''
+              const bonus=Number(text.match(/\+(\d+)\s*[%％]/)?.[1]||0)
+              if(text&&!([3,6,10,15].includes(bonus)))continue
+              for(const el of grid.querySelectorAll('.pc-cell[data-uid^="f:"]:not(.evt-lock)')){
+                const uid=el.dataset.uid,prefix=uid.slice(0,uid.lastIndexOf(':')+1)
+                if(!el.getClientRects().length||seen.has(uid)||taken.has(uid)||used[uid]||save.under?.used?.[uid])continue
+                const left=3-[...new Set([...Object.keys(used),...taken])].filter(k=>String(k).startsWith(prefix)).length
+                if(left<1)continue
+                const copy=save.fl?.copies?.[uid]
+                const src=el.querySelector('img[src*="assets/pokemon/"]')?.src||''
+                const id=Number(src.match(/\/(\d+)\.(?:png|gif)(?:\?|$)/)?.[1]||copy?.id)
+                const level=Number(el.querySelector('.lvl')?.textContent.match(/\d+/)?.[0]||el.title.split(' · ')[0].match(/\d+\D*$/)?.[0].match(/\d+/)?.[0]||copy?.level)
+                const rank=['','I','II','III','IV','V'].indexOf(el.querySelector('.rk-n')?.textContent.trim()||'')
+                if(!(id>0&&level>=1&&level<=100&&rank>=0))continue
+                const m={key:key(uid),owner:key(prefix),left,id,level,rank,shiny:src?src.includes('/shiny/'):!!copy?.shiny,fb:bonus/100}
+                if(copy?.id===id){
+                  if(Number.isFinite(copy.sb)&&copy.sb>=0&&copy.sb<=100)m.shinyBonus=copy.sb/100
+                  m.taste={up:{}}
+                  for(const k of Object.keys(TASTE_STAT_ZH))if(Number.isFinite(copy.taste?.up?.[k]))m.taste.up[k]=copy.taste.up[k]
+                  if(Object.hasOwn(TASTE_STAT_ZH,copy.taste?.h))m.taste.h=copy.taste.h
+                }
+                seen.add(uid);result.push(m)
+              }
+            }
+            return result
+          }
           function caveInfo(save,d,gems){
             const under={gems},u=save.under
             const god=m=>m?.id===493||m?.id>=49301&&m?.id<=49317
@@ -11884,6 +11963,8 @@ document.addEventListener('error',hub.fallback,true);
               const taken=new Set([0,1,2,3].flatMap(i=>save.eventTeams?.['under:'+i]||[]))
               for(const x of u?.slots||[])for(const m of x?.mons||[])taken.add(m.uid)
               for(const m of save.candy?.run?.mons||[])taken.add(m.src)
+              const offers=visibleLoans(save,d,taken)
+              if(offers.length)under.offers=offers
               const busy=[...(save.mons||[]),...(u?.slots||[]).flatMap(v=>v.mons||[])].filter(m=>god(m)&&taken.has(m.uid))
               under.blockedRefs=[...d.refs].filter(([,m])=>taken.has(m.uid)||god(m)&&busy.some(x=>!!x.shiny===!!m.shiny)).map(([k])=>k)
               const count=Math.min(4,Math.max(1+Math.min(3,Number(u?.extra)||0),u?.slots?.length||0))
@@ -11912,7 +11993,7 @@ document.addEventListener('error',hub.fallback,true);
             for(const [k,n] of Object.entries(save?.under?.gems||{}))if(/^(normal|fire|water|grass|electric|ice|fighting|poison|ground|flying|psychic|bug|rock|ghost|dragon|dark|steel|fairy):[0-4]$/.test(k)&&Number.isSafeInteger(n)&&n>=0)gems[k]=n
             for(const [k,v] of Object.entries(save?.dex||{}))if(/^\d{1,6}$/.test(k)&&v)dex[k]={shiny:!!v.shiny}
             const under=caveInfo(save,d,gems)
-            const j=labSession={...d,section,info:{under,dex},peer,nonce:crypto.randomUUID(),until:Date.now()+30000}
+            const j=labSession={...d,section,info:{under,dex,...save.adv?{field:labField(save)}:{}},peer,nonce:crypto.randomUUID(),until:Date.now()+30000}
             labNote('正在连接配队研究所…')
             setTimeout(()=>{if(j===labSession&&!j.ack){labSession=null;labNote('同步未确认，请复制练度 MD 后在独立站导入。')}},30000)
           }
@@ -11931,6 +12012,11 @@ document.addEventListener('error',hub.fallback,true);
             if(type==='fr3-received'&&!j.ack){
               j.ack=true;j.until=Date.now()+3600000
               return labNote('已同步 '+j.refs.size+' 只 · 更新练度后请重新同步。')
+            }
+            if(type==='fr3-field-request'&&j.ack){
+              const s=getLatestParsedSave()
+              const same=s&&JSON.stringify([s.trainer?.id,s.trainer?.since])===j.owner
+              return j.peer.postMessage({type:'fr3-field',nonce,field:same?labField(s):null},labOrigin)
             }
             if(type==='fr3-ug-refresh'&&j.ack&&hub.labFillCave){
               const save=getLatestParsedSave()
@@ -16807,7 +16893,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 4.0.3</small>'
+            title.innerHTML='洛托姆 <small>Suite 4.0.4</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -17291,7 +17377,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '4.0.3';
+  const VERSION = '4.0.4';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
