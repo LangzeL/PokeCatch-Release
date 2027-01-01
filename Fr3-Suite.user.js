@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fr3 PokeCatch Suite
 // @namespace    https://pokecatch-online.app/
-// @version      4.0.4
+// @version      4.1.0
 // @updateURL    https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.meta.js
 // @downloadURL  https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/Fr3-Suite.user.js
 // @description  洛托姆、攻略站配队、模板测试、实战记录与图鉴猎人
@@ -56,7 +56,7 @@ hub.review=(state,s,now,forecast)=>{
 }
 
 // Cloud update channel. The server supplies only data, never an executable URL.
-hub.version='4.0.4';
+hub.version='4.1.0';
 hub.releaseRoot='https://raw.githubusercontent.com/LangzeL/PokeCatch-Release/main/';
 hub.parseUpdate=text=>{
   if(typeof text!=='string'||text.length>8192)throw Error('版本信息异常');
@@ -7029,14 +7029,14 @@ document.addEventListener('error',hub.fallback,true);
       if(s.fmt===2||decodedV2.has(s))return true
       return s.v===2&&s.mz==null&&Array.isArray(s.mons)&&Array.isArray(s.team)
     }
-    function aidInfo(p,modern){
-      const helpers=p.mons.filter(v=>v?.sup&&v.mon).map(v=>v.mon)
-      const ditto=(modern?helpers:p.mons.map(v=>v?.mon)).find(m=>m?.id===132)
+    function aidInfo(p,modern,newRates=false){
+      const helpers=p.mons.filter(v=>v?.sup&&!v.lay&&v.mon).map(v=>v.mon)
+      const ditto=p.mons.find(v=>v?.lay&&v.mon?.id===132)?.mon||(modern?helpers:p.mons.map(v=>v?.mon)).find(m=>m?.id===132)
       const nurse=helpers.find(m=>[113,242,440].includes(m.id))
       const rank=m=>Math.min(5,Math.max(0,Math.floor(+m?.rank||0)))+(helpers.some(x=>x.id===494)?1:0)
-      const sd=modern&&ditto?.shiny?[1.03,1.05,1.08,1.12,1.18,1.25,1.3][rank(ditto)]:1
-      const twin=nurse?[5,7,10,13,16,20,25][rank(nurse)]:0
-      const hatch=nurse?[265,260,250,240,230,210,210][rank(nurse)]:modern?270:240
+      const sd=modern&&ditto?.shiny?(newRates?[1.05,1.08,1.1,1.15,1.2,1.25,1.3]:[1.03,1.05,1.08,1.12,1.18,1.25,1.3])[rank(ditto)]:1
+      const twin=nurse?(newRates?[10,12,14,16,18,20,25]:[5,7,10,13,16,20,25])[rank(nurse)]:0
+      const hatch=nurse?(newRates?[260,250,240,230,220,210,210]:[265,260,250,240,230,210,210])[rank(nurse)]:modern?270:240
       const open=Math.min(4,Math.max(p.open?.eggs||1,1+[800,13000,44000].filter(t=>+p.pts>=t).length,p.eggs.length))
       return {sd,twin,hatch,open,modern,hasDitto:!!ditto}
     }
@@ -7082,9 +7082,9 @@ document.addEventListener('error',hub.fallback,true);
       const start=p.laid??((+s.stats?.hatched||0)+(p.eggs?.length||0))
       if(!Number.isSafeInteger(start)||start<0)return {error:'无法核对产蛋序号'}
       const pool=eggPool(s),bx=Math.max(0,+p.bx||0),seed=eggSeed(s)
-      const aid=aidInfo(p,!!clientProfile(build).support||p.mons.some(v=>v?.sup)||p.pts!=null)
+      const aid=aidInfo(p,!!clientProfile(build).support||p.mons.some(v=>v?.sup)||p.pts!=null,clientProfile(build).nursery42)
       let pause=''
-      if(!aid.hasDitto)pause=aid.modern?'请将百变怪放入援助位':'缺少百变怪'
+      if(!aid.hasDitto)pause=clientProfile(build).nursery42?'请放入普通百变怪（右侧专位）或闪光百变怪（援助位）':aid.modern?'请将百变怪放入援助位':'缺少百变怪'
       else if(!pool.length)pause='没有可产蛋亲代'
       else if(p.wait?.length)pause='有排队中的赠蛋，入槽后重新计算'
       else if((p.eggs?.length||0)>=aid.open)pause='蛋槽已满，先孵化'
@@ -10148,6 +10148,7 @@ document.addEventListener('error',hub.fallback,true);
     registerClient('app.443c0fff1a.js','v0.6.35','wild eggs rounds reduced retry swap threeSlots manaphy mystery daily topup pity megaHours hordeDrops')
     registerClient('app.a1d85fb417.js','v0.6.354','wild eggs rounds reduced retry swap threeSlots manaphy mystery daily topup pity megaHours hordeDrops')
     registerClient('app.95b6422fe0.js','v0.6.401','wild eggs support rounds reduced retry swap threeSlots manaphy mystery daily topup pity megaHours hordeDrops megaPity')
+    registerClient('app.5af94fde34.js','v0.6.42','wild eggs support nursery42 rounds reduced retry swap threeSlots manaphy mystery daily topup pity megaHours hordeDrops megaPity')
     const remoteEggClients=new Set()
     const eggClients=new Set(['app.a96e004254.js'])
     const clientProfile=name=>clientProfiles.get(name)||(eggClients.has(name)?{eggs:true,label:'已核对培育屋规则'}:{})
@@ -11251,7 +11252,7 @@ document.addEventListener('error',hub.fallback,true);
               const away=8+(+p.prep?.away||0)/36e5
               live+='<h3>培育屋研究所</h3><div class="grid">'+tile('闪率倍率','×'+a.sd)+tile('双胞胎',a.twin+'%')+tile('孵化',a.hatch+' 分')+tile('蛋位',a.open+' 格')+'</div>'+
                 mut('全程有果、及时收蛋、不加速 · 约 '+production.toFixed(3)+' 颗/时 · '+(base*production).toFixed(4)+' 闪/时 · 离线计时上限 '+away.toFixed(1)+' 小时')+
-                mut(!a.hasDitto?'优先将百变怪放入援助位。':a.sd===1?'闪光百变怪可提高每颗蛋的闪率。':!a.twin?'推荐第二援助位使用高阶吉利蛋家族，提高双胞胎率。':'双胞胎共享亲代，分别消耗序号和树果。')
+                mut(!a.hasDitto?'普通百变怪放专位，闪光百变怪放援助位。':a.sd===1?'闪光百变怪可提高每颗蛋的闪率。':!a.twin?'推荐第二援助位使用高阶吉利蛋家族，提高双胞胎率。':'双胞胎共享亲代，分别消耗序号和树果。')
               if(a.hasDitto&&r?.next&&!a.pause){
                 const batches=r.next.batches
                 live+=mut('下一颗闪蛋预计产出 · '+Math.ceil(Math.max(0,batches*240-(+p.egg||0)/60000))+' 分钟（有空槽且不加速）')
@@ -11945,6 +11946,15 @@ document.addEventListener('error',hub.fallback,true);
           }
           function caveInfo(save,d,gems){
             const under={gems},u=save.under
+            if(u&&hub.gameBuild?.()==='app.5af94fde34.js'){
+              const valid=k=>underKey.test(k)?k:null
+              const underKey=/^(flooded|volcanic|crystal|dark|ancient|galleries|lush|industrial|frozen|ossuary|hideout|meteor)$/
+              const day=tradeDay.format(new Date())
+              under.reroll={day,count:u.day===day&&Number.isSafeInteger(u.rr)&&u.rr>=0?u.rr:0,
+                shards:Number.isSafeInteger(save.items?.['event-shard'])?save.items['event-shard']:null,
+                seen:[0,1,2,3].map(i=>Array.isArray(u.seen?.[i])?u.seen[i].filter(valid).slice(-12):[]),
+                next:[0,1,2,3].map(i=>valid(u.next?.[i]))}
+            }
             const god=m=>m?.id===493||m?.id>=49301&&m?.id<=49317
             under.faces=new Set([...(save.mons||[]),...(save.pension?.mons||[]).map(v=>v.mon)].filter(m=>god(m)&&m.rank>=5).map(m=>m.id)).size
             under.loans=[...d.refs].filter(([,m])=>String(m.uid).startsWith('f:')).map(([k])=>k)
@@ -12240,7 +12250,14 @@ document.addEventListener('error',hub.fallback,true);
             const check=()=>checkJob(job)
             const wait=async(fn,why,ms=6500)=>{
               const until=Date.now()+ms
-              do{check();const v=fn();if(v)return v;await sleep(125)}while(Date.now()<until)
+              do{
+                check()
+                const v=fn();if(v)return v
+                const alert=one(document,'.modal:not(.ot-dlg)')||modal()
+                const dialog=alert&&!alert.querySelector('.ot-grid,.ot-cell')?alert.textContent:''
+                if(/Offre de shiny déjà en cours|Limite du jour atteinte|limite atteinte|已达今日上限|今日额度已满|daily limit reached/i.test(dialog))throw Error('游戏提示已有闪光挂单或今日额度已满，已停止。请核对当前挂单和盒子。')
+                await sleep(125)
+              }while(Date.now()<until)
               throw Error(why+'，已停止')
             }
             const click=b=>{
@@ -15752,7 +15769,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             if(s?.trainer?.id==null||s.trainer.since==null){
               snapshot=null;last='';$('lb-k').textContent='等待读取训练家存档';$('lb-list').innerHTML=$('lb-summary').innerHTML='';return
             }
-            const verified=clientNow().label==='v0.6.401'
+            const verified=!!clientNow().megaPity
             const reg=$('lb-region').value,state=$('lb-state').value,q=$('lb-q').value.trim().replace(/^#/,'').toLowerCase()
             const k=s.bossN??(verified?0:null)
             const active=now<(s.buffs?.capture?.until||0)
@@ -15828,7 +15845,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
         function initBossHunter(){
           const box=$('lb-hunter'),target=$('bh-target'),fast=$('bh-fast'),start=$('bh-start'),stop=$('bh-stop')
           let job=null,timer=null,tray=null,signature=''
-          const verified=()=>clientNow().label==='v0.6.401'
+          const verified=()=>!!clientNow().megaPity
           const index=s=>s?.bossN===undefined&&verified()?0:s?.bossN
           const owner=s=>s?.trainer?.since+':'+s?.trainer?.id
           const pool=s=>hunterPool(s,legendBoard(s,true,Date.now(),verified()))
@@ -16349,7 +16366,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
             const a=s?.adv;
             const empty=msg=>{listKey="";clearTimeout(scanTimer);scan=null;stamp='';result=null;put('list','');if(!boss){put('detail','');say('head','')}put('route','');say('foot','');say('sub',msg);say('gems','')};
             const boss=s?.trainer?bossForecast(s,now):null
-            if(boss)boss.hit=bossSequence(s,boss,clientNow().label==='v0.6.401')
+            if(boss)boss.hit=bossSequence(s,boss,!!clientNow().megaPity)
             if(boss&&lastMmRaw!==lastRaw)readSync(false)
             bossBadge(boss)
             if(hidden.capture)return
@@ -16893,7 +16910,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
               #hud-shell.fr-phone .fr-scroll td::before{content:none}
             `
             root.append(style)
-            title.innerHTML='洛托姆 <small>Suite 4.0.4</small>'
+            title.innerHTML='洛托姆 <small>Suite 4.1.0</small>'
             title.title='拖动标题栏移动面板 · '+optionLabel+' + S 开关'
             const nav=document.createElement("nav"),foot=document.createElement("footer")
             nav.id='fr-nav';nav.setAttribute('aria-label','洛托姆功能')
@@ -17377,7 +17394,7 @@ function forecastMaps(save,mode="auto",rank=0,now=Date.now(),plan={}){
    * 0. Small helpers
    * ------------------------------------------------------------------ */
   const SAVE_KEY = 'gachamon-save-v1';
-  const VERSION = '4.0.4';
+  const VERSION = '4.1.0';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
